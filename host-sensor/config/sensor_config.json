@@ -1,0 +1,49 @@
+{
+  "sensor_id": "host-sensor-001",
+  "mqtt": {
+    "broker_host": "localhost",
+    "broker_port": 1883,
+    "client_id": "vetraguard_host_sensor",
+    "topic": "vetraguard/telemetry/host",
+    "qos": 1,
+    "username": "",
+    "password": "",
+    "keep_alive_seconds": 60,
+    "reconnect_interval_seconds": 5
+  },
+  "batching": {
+    "interval_seconds": 30,
+    "max_events_per_batch": 1000
+  },
+  "compression": {
+    "enabled": true,
+    "level": 6
+  },
+  "collectors": {
+    "process_monitoring": {
+      "enabled": true
+    },
+    "file_monitoring": {
+      "enabled": true,
+      "monitored_directories": [
+        "C:\\Windows\\System32",
+        "C:\\Program Files",
+        "C:\\Users"
+      ],
+      "exclude_patterns": [
+        "*.tmp",
+        "*.log",
+        "*~"
+      ]
+    },
+    "network_monitoring": {
+      "enabled": true,
+      "polling_interval_seconds": 5
+    }
+  },
+  "logging": {
+    "level": "INFO",
+    "log_to_file": true,
+    "log_file_path": "C:\\ProgramData\\VetraGuard\\sensor.log"
+  }
+}
