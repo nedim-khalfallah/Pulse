@@ -22,6 +22,12 @@ bool MqttClient::Connect() {
       connected_ = false;
     });
 
+    // Handle auto-reconnect success
+    client_->set_connected_handler([this](const std::string &cause) {
+      std::cout << "MQTT reconnected successfully" << std::endl;
+      connected_ = true;
+    });
+
     mqtt::connect_options conn_opts;
     conn_opts.set_keep_alive_interval(config_.keep_alive_seconds);
     conn_opts.set_clean_session(true);
