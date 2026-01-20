@@ -1,0 +1,128 @@
+# Network Sensor Detection Rules
+
+- id: "NET-001"
+  name: "Port Scan Detected"
+  description: "Port scan detected from {src_ip} targeting {dst_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "port_scan_detected"
+  conditions:
+    - field: "src_ip"
+      operator: "exists"
+  actions:
+    - type: "alert"
+      priority: "high"
+  recommended_actions:
+    - "Investigate source IP"
+    - "Block IP if confirmed malicious"
+    - "Review firewall rules"
+  tags:
+    - "reconnaissance"
+    - "network_scan"
+  mitre_attack:
+    tactic: "Discovery"
+    technique: "T1046 - Network Service Scanning"
+
+- id: "NET-002"
+  name: "SYN Flood Attack"
+  description: "SYN flood attack detected targeting {dst_ip}"
+  severity: "critical"
+  sensor_type: "network"
+  event_type: "syn_flood_detected"
+  conditions:
+    - field: "dst_ip"
+      operator: "exists"
+  recommended_actions:
+    - "Enable SYN cookies on target"
+    - "Rate limit connections"
+    - "Contact ISP for upstream mitigation"
+  tags:
+    - "dos"
+    - "tcp"
+  mitre_attack:
+    tactic: "Impact"
+    technique: "T1499 - Endpoint Denial of Service"
+
+- id: "NET-003"
+  name: "SQL Injection Attempt"
+  description: "SQL injection detected in HTTP request to {host}{uri}"
+  severity: "critical"
+  sensor_type: "network"
+  event_type: "protocol_violation"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "SQL injection"
+  recommended_actions:
+    - "Block source IP"
+    - "Review web application code"
+    - "Enable WAF rules"
+    - "Patch vulnerable application"
+  tags:
+    - "web_attack"
+    - "sql_injection"
+  mitre_attack:
+    tactic: "Initial Access"
+    technique: "T1190 - Exploit Public-Facing Application"
+
+- id: "NET-004"
+  name: "XSS Attack Detected"
+  description: "Cross-site scripting detected in HTTP request"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "protocol_violation"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "XSS"
+  recommended_actions:
+    - "Sanitize user input"
+    - "Enable Content Security Policy"
+    - "Review application security"
+  tags:
+    - "web_attack"
+    - "xss"
+
+- id: "NET-005"
+  name: "DNS Tunneling Detected"
+  description: "Possible DNS tunneling from {src_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "dns_query"
+  conditions:
+    - field: "is_suspicious"
+      operator: "equals"
+      value: true
+    - field: "details"
+      operator: "contains"
+      value: "tunneling"
+  recommended_actions:
+    - "Investigate DNS queries"
+    - "Block suspicious domain"
+    - "Review outbound DNS traffic"
+  tags:
+    - "exfiltration"
+    - "dns"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1071.004 - Application Layer Protocol: DNS"
+
+- id: "NET-006"
+  name: "Suspicious UDP Amplification"
+  description: "Potential amplification attack detected on port {dst_port}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "suspicious_traffic"
+  conditions:
+    - field: "protocol"
+      operator: "equals"
+      value: "UDP"
+    - field: "details"
+      operator: "contains"
+      value: "amplification"
+  recommended_actions:
+    - "Disable amplification services"
+    - "Rate limit UDP responses"
+  tags:
+    - "amplification"
+    - "dos"

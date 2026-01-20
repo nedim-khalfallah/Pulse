@@ -3,7 +3,6 @@
 #include <mqtt/async_client.h>
 #include <thread>
 
-
 namespace vetraguard {
 
 // PIMPL implementation class
@@ -32,6 +31,16 @@ public:
 
         if (connection_lost_callback_) {
           connection_lost_callback_(cause);
+        }
+      });
+
+      // Handle auto-reconnect success
+      client_->set_connected_handler([this](const std::string &cause) {
+        std::cout << "MQTT reconnected successfully" << std::endl;
+        connected_ = true;
+
+        if (connection_success_callback_) {
+          connection_success_callback_();
         }
       });
 

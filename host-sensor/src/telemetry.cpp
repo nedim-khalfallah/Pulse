@@ -1,94 +1,91 @@
 #include "telemetry.h"
 #include <cstring>
 #include <iomanip>
+#include <nlohmann/json.hpp>
 #include <sstream>
 
+using json = nlohmann::json;
 
 namespace vetraguard {
 
-// Helper: Serialize string
-static void SerializeString(std::vector<uint8_t> &buffer,
-                            const std::string &str) {
-  uint32_t size = static_cast<uint32_t>(str.size());
-  buffer.insert(buffer.end(), reinterpret_cast<uint8_t *>(&size),
-                reinterpret_cast<uint8_t *>(&size) + sizeof(size));
-  buffer.insert(buffer.end(), str.begin(), str.end());
-}
-
-// Helper: Serialize uint32_t
-static void SerializeUInt32(std::vector<uint8_t> &buffer, uint32_t value) {
-  buffer.insert(buffer.end(), reinterpret_cast<uint8_t *>(&value),
-                reinterpret_cast<uint8_t *>(&value) + sizeof(value));
-}
-
-// Helper: Serialize uint16_t
-static void SerializeUInt16(std::vector<uint8_t> &buffer, uint16_t value) {
-  buffer.insert(buffer.end(), reinterpret_cast<uint8_t *>(&value),
-                reinterpret_cast<uint8_t *>(&value) + sizeof(value));
-}
-
-// Helper: Serialize uint8_t
-static void SerializeUInt8(std::vector<uint8_t> &buffer, uint8_t value) {
-  buffer.push_back(value);
-}
-
-// Helper: Serialize timestamp
-static void SerializeTimestamp(std::vector<uint8_t> &buffer,
-                               const Timestamp &ts) {
-  uint64_t ms = TimeUtils::TimestampToUnixMs(ts);
-  buffer.insert(buffer.end(), reinterpret_cast<uint8_t *>(&ms),
-                reinterpret_cast<uint8_t *>(&ms) + sizeof(ms));
+static std::string EventTypeToString(EventType type) {
+  switch (type) {
+  case EventType::PROCESS_CREATE:
+    return "process_created";
+  case EventType::PROCESS_TERMINATE:
+    return "process_terminated";
+  case EventType::FILE_CREATE:
+    return "file_created";
+  case EventType::FILE_MODIFY:
+    return "file_modified";
+  case EventType::FILE_DELETE:
+    return "file_deleted";
+  case EventType::NETWORK_CONNECT:
+    return "connection_established";
+  case EventType::NETWORK_DISCONNECT:
+    return "connection_closed";
+  default:
+    return "unknown";
+  }
 }
 
 // TelemetryBatch implementation
 
 std::vector<uint8_t> TelemetryBatch::Serialize() const {
-  std::vector<uint8_t> buffer;
+  json j;
+  j["sensor_id"] = sensor_id;
+  j["timestamp_ms"] = TimeUtils::TimestampToUnixMs(batch_timestamp);
+  j["batch_id"] = sequence_number;
 
-  // Serialize header
-  SerializeString(buffer, sensor_id);
-  SerializeTimestamp(buffer, batch_timestamp);
-  SerializeUInt32(buffer, sequence_number);
-
-  // Serialize process events
-  SerializeUInt32(buffer, static_cast<uint32_t>(process_events.size()));
+  // Process events
+  json process_events_json = json::array();
   for (const auto &event : process_events) {
-    SerializeUInt8(buffer, static_cast<uint8_t>(event.type));
-    SerializeTimestamp(buffer, event.timestamp);
-    SerializeUInt32(buffer, event.process_id);
-    SerializeUInt32(buffer, event.parent_process_id);
-    SerializeString(buffer, event.executable_path);
-    SerializeString(buffer, event.command_line);
-    SerializeString(buffer, event.username);
-    SerializeUInt32(buffer, event.session_id);
+    json e;
+    e["event_type"] = EventTypeToString(event.type);
+    e["timestamp_ms"] = TimeUtils::TimestampToUnixMs(event.timestamp);
+    e["process_id"] = event.process_id;
+    e["parent_process_id"] = event.parent_process_id;
+    e["process_name"] = event.executable_path;
+    e["command_line"] = event.command_line;
+    e["user"] = event.username;
+    e["session_id"] = event.session_id;
+    process_events_json.push_back(e);
   }
+  j["process_events"] = process_events_json;
 
-  // Serialize file events
-  SerializeUInt32(buffer, static_cast<uint32_t>(file_events.size()));
+  // File events
+  json file_events_json = json::array();
   for (const auto &event : file_events) {
-    SerializeUInt8(buffer, static_cast<uint8_t>(event.type));
-    SerializeTimestamp(buffer, event.timestamp);
-    SerializeString(buffer, event.file_path);
-    SerializeUInt32(buffer, event.process_id);
-    SerializeString(buffer, event.process_name);
+    json e;
+    e["event_type"] = EventTypeToString(event.type);
+    e["timestamp_ms"] = TimeUtils::TimestampToUnixMs(event.timestamp);
+    e["file_path"] = event.file_path;
+    e["process_id"] = event.process_id;
+    e["process_name"] = event.process_name;
+    file_events_json.push_back(e);
   }
+  j["file_events"] = file_events_json;
 
-  // Serialize network events
-  SerializeUInt32(buffer, static_cast<uint32_t>(network_events.size()));
+  // Network events
+  json network_events_json = json::array();
   for (const auto &event : network_events) {
-    SerializeUInt8(buffer, static_cast<uint8_t>(event.type));
-    SerializeTimestamp(buffer, event.timestamp);
-    SerializeUInt32(buffer, event.process_id);
-    SerializeString(buffer, event.process_name);
-    SerializeString(buffer, event.local_address);
-    SerializeUInt16(buffer, event.local_port);
-    SerializeString(buffer, event.remote_address);
-    SerializeUInt16(buffer, event.remote_port);
-    SerializeString(buffer, event.protocol);
-    SerializeString(buffer, event.state);
+    json e;
+    e["event_type"] = EventTypeToString(event.type);
+    e["timestamp_ms"] = TimeUtils::TimestampToUnixMs(event.timestamp);
+    e["process_id"] = event.process_id;
+    e["process_name"] = event.process_name;
+    e["source_ip"] = event.local_address;
+    e["source_port"] = event.local_port;
+    e["destination_ip"] = event.remote_address;
+    e["destination_port"] = event.remote_port;
+    e["protocol"] = event.protocol;
+    e["state"] = event.state;
+    network_events_json.push_back(e);
   }
+  j["network_events"] = network_events_json;
 
-  return buffer;
+  std::string dump = j.dump();
+  return std::vector<uint8_t>(dump.begin(), dump.end());
 }
 
 TelemetryBatch TelemetryBatch::Deserialize(const std::vector<uint8_t> &data) {
