@@ -1,0 +1,112 @@
+# Host Sensor Detection Rules
+
+- id: "HOST-001"
+  name: "Suspicious Process Execution"
+  description: "Suspicious process {process_name} executed by {user}"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "process_name"
+      operator: "in"
+      value:
+        - "powershell.exe"
+        - "cmd.exe"
+        - "wscript.exe"
+        - "cscript.exe"
+    - field: "command_line"
+      operator: "contains"
+      value: "-enc"  # Encoded PowerShell
+  recommended_actions:
+    - "Investigate process execution context"
+    - "Check for malware"
+    - "Review user account activity"
+  tags:
+    - "execution"
+    - "powershell"
+  mitre_attack:
+    tactic: "Execution"
+    technique: "T1059.001 - Command and Scripting Interpreter: PowerShell"
+
+- id: "HOST-002"
+  name: "Critical File Modification"
+  description: "Critical system file modified: {file_path}"
+  severity: "critical"
+  sensor_type: "host"
+  event_type: "file_modified"
+  conditions:
+    - field: "file_path"
+      operator: "contains"
+      value: "System32"
+  recommended_actions:
+    - "Verify file integrity"
+    - "Investigate process that modified file"
+    - "Restore from backup if compromised"
+  tags:
+    - "persistence"
+    - "system_file"
+  mitre_attack:
+    tactic: "Defense Evasion"
+    technique: "T1564 - Hide Artifacts"
+
+- id: "HOST-003"
+  name: "Unauthorized Network Connection"
+  description: "Suspicious outbound connection to {destination_ip}:{destination_port}"
+  severity: "medium"
+  sensor_type: "host"
+  event_type: "connection_established"
+  conditions:
+    - field: "destination_port"
+      operator: "in"
+      value: [4444, 5555, 8888, 9999]  # Common C2 ports
+  recommended_actions:
+    - "Block destination IP"
+    - "Investigate process making connection"
+    - "Check for malware"
+  tags:
+    - "c2"
+    - "network"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1071 - Application Layer Protocol"
+
+- id: "HOST-004"
+  name: "Privilege Escalation Attempt"
+  description: "Possible privilege escalation by {process_name}"
+  severity: "critical"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "privilege"
+  recommended_actions:
+    - "Investigate user account"
+    - "Review security logs"
+    - "Disable compromised account"
+  tags:
+    - "privilege_escalation"
+  mitre_attack:
+    tactic: "Privilege Escalation"
+    technique: "T1068 - Exploitation for Privilege Escalation"
+
+- id: "HOST-005"
+  name: "Suspicious Scheduled Task"
+  description: "Scheduled task created: {details}"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "scheduled_task_created"
+  conditions:
+    - field: "event_type"
+      operator: "equals"
+      value: "scheduled_task_created"
+  recommended_actions:
+    - "Review scheduled task details"
+    - "Delete if malicious"
+    - "Investigate creator account"
+  tags:
+    - "persistence"
+    - "scheduled_task"
+  mitre_attack:
+    tactic: "Persistence"
+    technique: "T1053.005 - Scheduled Task/Job: Scheduled Task"

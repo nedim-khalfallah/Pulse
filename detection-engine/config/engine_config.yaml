@@ -1,0 +1,45 @@
+mqtt:
+  broker_host: localhost
+  broker_port: 1883
+  client_id: vetraguard_detection_engine
+  topics:
+    - vetraguard/telemetry/host
+    - vetraguard/telemetry/network
+  qos: 1
+  keepalive: 60
+
+database:
+  host: localhost
+  port: 5432
+  database: vetraguard
+  user: postgres
+  password: changeme
+  pool_size: 10
+
+logging:
+  level: INFO
+  format: json
+  file: logs/detection-engine.log
+  console: true
+
+rules:
+  directory: config/rules
+  reload_interval: 300  # seconds
+
+correlation:
+  enabled: true
+  time_window: 300  # seconds
+  max_events: 1000
+
+alerts:
+  deduplication_window: 60  # seconds
+  storage:
+    - database
+    - syslog
+  notification:
+    email:
+      enabled: false
+      smtp_server: smtp.example.com
+      from: alerts@vetraguard.local
+      to:
+        - security@example.com
