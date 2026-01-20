@@ -1,0 +1,9 @@
+.mainWrapper {
+    transition: margin-left var(--transition-normal);
+    margin-left: 0;
+}
+
+.mainWrapper.shifted {
+    margin-left: 76px;
+    /* 60px sidebar + 16px gap */
+}
