@@ -1,0 +1,62 @@
+'use client';
+
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import Sidebar from "@/components/layout/Sidebar";
+import Navbar from "@/components/layout/Navbar";
+import { isAuthenticated } from '@/lib/api-client';
+
+export default function MainLayout({ children }: { children: React.ReactNode }) {
+    const pathname = usePathname();
+    const router = useRouter();
+    const isLoginPage = pathname === '/login';
+    const [isAuth, setIsAuth] = useState<boolean | null>(null);
+
+    useEffect(() => {
+        // Check authentication status on mount and path change
+        const checkAuth = () => {
+            const authenticated = isAuthenticated();
+            setIsAuth(authenticated);
+
+            if (!authenticated && !isLoginPage) {
+                router.push('/login');
+            } else if (authenticated && isLoginPage) {
+                router.push('/');
+            }
+        };
+
+        checkAuth();
+
+        // Add event listener for storage changes (handle logout from other tabs)
+        window.addEventListener('storage', checkAuth);
+        return () => window.removeEventListener('storage', checkAuth);
+    }, [pathname, isLoginPage, router]);
+
+    // Show loading or nothing while checking auth to prevent flash
+    if (isAuth === null) {
+        return <div className="min-h-screen bg-bg-primary flex items-center justify-center text-text-secondary">Loading...</div>;
+    }
+
+    if (isLoginPage) {
+        return <main className="min-h-screen bg-bg-primary">{children}</main>;
+    }
+
+    // Only render guarded layout if authenticated
+    if (!isAuth) {
+        return null; // Will redirect in useEffect
+    }
+
+    return (
+        <>
+            <Navbar />
+            <div className="flex pt-[var(--navbar-height)] min-h-screen">
+                <Sidebar />
+                <main className="flex-1 ml-[var(--sidebar-width)] p-[var(--page-padding)] bg-bg-primary overflow-x-hidden">
+                    <div className="max-w-[var(--page-max-width)] mx-auto animate-fade-in">
+                        {children}
+                    </div>
+                </main>
+            </div>
+        </>
+    );
+}

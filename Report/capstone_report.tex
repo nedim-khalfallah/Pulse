@@ -1,0 +1,904 @@
+\documentclass[a4paper,10pt]{report}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{titling}
+\usepackage{array}
+\usepackage{tocloft}
+\usepackage{fancyhdr}
+\usepackage{etoolbox}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+
+
+% Use a sans-serif font similar to Century Gothic (available in Overleaf)
+\usepackage{avant}
+\renewcommand{\familydefault}{\sfdefault}
+
+% Set margins to 2.5cm all around
+\geometry{top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+
+% Set 1.5 line spacing
+\setstretch{1.5}
+
+% Paragraph settings
+\setlength{\parindent}{1.27cm} % First line indent
+\setlength{\parskip}{0pt} % No extra space between paragraphs (will use single line)
+
+% Widow and orphan penalties
+\widowpenalty=10000
+\clubpenalty=10000
+
+% ------------------- Fancyhdr Setup -------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\rightmark}} % Section on left
+\fancyhead[R]{\nouppercase{\leftmark}} % Chapter on right
+\fancyfoot[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Make chapter starting pages use fancy style
+\makeatletter
+\patchcmd{\chapter}{\thispagestyle{plain}}{\thispagestyle{fancy}}{}{}
+\makeatother
+
+% Customize chapter mark to show "Chapter X: Title"
+\renewcommand{\chaptermark}[1]{%
+  \markboth{Chapter \thechapter: #1}{}}
+
+% Customize section mark to show "X.Y Title"
+\renewcommand{\sectionmark}[1]{%
+  \markright{\thesection\ #1}}
+
+% Customize chapter title format - chapters start on new page with "X. Title" on same line
+\titleformat{\chapter}[hang]
+  {\normalfont\huge\bfseries}{\thechapter.}{10pt}{}
+\titlespacing*{\chapter}{0pt}{0pt}{12pt} % 2 single-spaced lines after = 12pt
+
+% Section formatting - 2 single-spaced lines before, 1 after
+\titleformat{\section}
+  {\normalfont\Large\bfseries}{\thesection}{1em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+% Subsection formatting
+\titleformat{\subsection}
+  {\normalfont\large\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{12pt}{6pt}
+
+% Subsubsection formatting
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries}{\thesubsubsection}{1em}{}
+\titlespacing*{\subsubsection}{0pt}{12pt}{6pt}
+
+% Figure and table caption spacing (no spacing between caption and figure/table)
+% Figure and table caption spacing (no spacing between caption and figure/table)
+\setlength{\abovecaptionskip}{0pt}
+\setlength{\belowcaptionskip}{0pt}
+
+% Customize TOC/LOF/LOT Titles using tocloft
+% Center alignment, Huge, Bold
+\renewcommand{\cfttoctitlefont}{\noindent\hspace*{\fill}\Huge\bfseries}
+\renewcommand{\cftaftertoctitle}{\hspace*{\fill}}
+\renewcommand{\cftloftitlefont}{\noindent\hspace*{\fill}\Huge\bfseries}
+\renewcommand{\cftafterloftitle}{\hspace*{\fill}}
+\renewcommand{\cftlottitlefont}{\noindent\hspace*{\fill}\Huge\bfseries}
+\renewcommand{\cftafterlottitle}{\hspace*{\fill}}
+
+% Rename titles to uppercase matches user request
+\renewcommand{\contentsname}{TABLE OF CONTENTS}
+\renewcommand{\listfigurename}{LIST OF FIGURES}
+\renewcommand{\listtablename}{LIST OF TABLES}
+
+\begin{document}
+% ==================== TITLE PAGE ====================
+\begin{titlepage}
+\begin{center}
+
+% Logos at top-left and top-right
+\begin{minipage}{0.48\textwidth}
+    \raggedright
+    \includegraphics[width=0.6\textwidth]{medtech.png}
+\end{minipage}
+\hfill
+\begin{minipage}{0.48\textwidth}
+    \raggedleft
+    \includegraphics[width=0.7\textwidth]{abet.jpeg}
+\end{minipage}
+
+\vspace{2cm}
+
+% Program name
+{\Large \textbf{Engineering Program}} \\[0.5cm]
+
+% Report type
+{\large \textbf{Final Report}} \\[2cm]
+
+% Project title
+{\Huge \textbf{VetraGuard: A Distributed Hybrid Host–Network Intrusion Detection and Prevention System}} \\[2cm]
+
+% Author
+{\Large By Nedim Khalfallah} \\[2cm]
+
+% Supervisors (centered)
+\begin{minipage}{0.45\textwidth}
+\begin{center}
+\textbf{Academic Supervisor} \\[0.2cm]
+Dr. Asma Amdouni
+\end{center}
+\end{minipage}
+\hfill
+\begin{minipage}{0.45\textwidth}
+\begin{center}
+\textbf{Professional Supervisor} \\[0.2cm]
+Mr. Chiheb Madiouni
+\end{center}
+\end{minipage}
+
+\vfill
+
+% Company and logos
+\begin{center}
+\textbf{Company} \\[0.5cm]
+\includegraphics[width=0.15\textwidth]{wemake.jpeg}
+\end{center}
+
+\vfill
+
+% Location and year
+Tunis, 2025-2026
+
+\end{center}
+\end{titlepage}
+
+
+% ==================== FRONT MATTER ====================
+\pagenumbering{roman}
+\setcounter{page}{1}
+\pagestyle{plain}
+
+% ---------------- Approval Page ----------------
+\newpage
+\begin{center}
+{\Huge \textbf{APPROVAL}}
+\end{center}
+\addcontentsline{toc}{section}{Approval}
+
+\vspace{1cm}
+
+\begin{center}
+\begin{tabular}{|>{\centering\arraybackslash}p{5cm}|>{\centering\arraybackslash}p{5cm}|>{\centering\arraybackslash}p{5cm}|}
+\hline
+\textbf{Name} & \textbf{Signature} & \textbf{Date} \\
+\hline
+\multicolumn{3}{|c|}{\textbf{Academic Supervisor}} \\
+\hline
+Dr. Asma Amdouni & \vspace{1cm} & \vspace{1cm} \\
+\hline
+\multicolumn{3}{|c|}{\textbf{Company Supervisor}} \\
+\hline
+Mr. Chiheb Madiouni & \vspace{1cm} & \vspace{1cm} \\
+\hline
+\multicolumn{3}{|c|}{\textbf{Academic Evaluator}} \\
+\hline
+ & & \\
+\hline
+\end{tabular}
+\end{center}
+
+% ---------------- Declaration Page ----------------
+\newpage
+\begin{center}
+{\Huge \textbf{DECLARATION}}
+\end{center}
+\addcontentsline{toc}{section}{Declaration}
+
+\vspace{1cm}
+
+I certify that I am the author of this project and that any assistance I received in its preparation is fully acknowledged and disclosed in this project. I have also cited any source from which I used data, ideas, or words, either quoted or paraphrased. Further, this report meets all the rules of quotation and referencing in use at MedTech, as well as adheres to the fraud policies listed in the MedTech honor code. No portion of the work referred to in this study has been submitted in support of an application for another degree or qualification to this or any other university or institution of learning.
+
+\vspace{3cm}
+
+\begin{tabular}{lll}
+\textbf{Student Name} & \textbf{Signature} & \textbf{Date} \\
+\\[0.5cm]
+Nedim Khalfallah & & \\
+\end{tabular}
+
+% ---------------- Work Term Release Page ----------------
+\newpage
+\begin{center}
+{\Huge \textbf{WORK TERM RELEASE}}
+\end{center}
+\addcontentsline{toc}{section}{Work Term Release}
+
+\vspace{1cm}
+
+I hereby state and verify by my signature that I have reviewed this report. I hereby affirm that the report contains:
+
+\begin{itemize}
+\item Confidential data/information and I do not authorize it to be released.
+\end{itemize}
+
+\vspace{2cm}
+
+\begin{tabular}{lll}
+\textbf{Company Supervisor} & \textbf{Signature} & \textbf{Date} \\
+\\[0.5cm]
+Mr. Chiheb Madiouni & & \\
+\end{tabular}
+
+% ---------------- Abstract Page ----------------
+\newpage
+\begin{center}
+{\Huge \textbf{ABSTRACT}}
+\end{center}
+\addcontentsline{toc}{section}{Abstract}
+
+\vspace{1cm}
+
+% Add your abstract content here
+
+% ---------------- Dedications Page ----------------
+\newpage
+\begin{center}
+{\Huge \textbf{DEDICATIONS}}
+\end{center}
+\addcontentsline{toc}{section}{Dedications}
+
+\vspace{1cm}
+
+% Add your dedications content here
+
+% ---------------- Acknowledgement Page ----------------
+\newpage
+\begin{center}
+{\Huge \textbf{ACKNOWLEDGEMENT}}
+\end{center}
+\addcontentsline{toc}{section}{Acknowledgement}
+
+\vspace{1cm}
+
+% Add your acknowledgement content here
+
+% ---------------- Table of Contents ----------------
+\newpage
+% Ensure TOC adds itself to the TOC (optional, based on previous manual add)
+\phantomsection
+\addcontentsline{toc}{section}{Table of Contents}
+\tableofcontents
+
+% ---------------- List of Figures ----------------
+\newpage
+\phantomsection
+\addcontentsline{toc}{section}{List of Figures}
+\listoffigures
+
+% ---------------- List of Tables ----------------
+\newpage
+\phantomsection
+\addcontentsline{toc}{section}{List of Tables}
+\listoftables
+
+% ---------------- List of Abbreviations ----------------
+\newpage
+\begin{center}
+{\Huge \textbf{LIST OF ABBREVIATIONS}}
+\end{center}
+\addcontentsline{toc}{section}{List of Abbreviations}
+
+\vspace{1cm}
+
+\begin{tabular}{p{3cm} p{10cm}}
+\textbf{Abbreviation} & \textbf{Meaning} \\
+\hline
+AI & Artificial Intelligence \\
+IDS & Intrusion Detection System \\
+HIDS & Host-based Intrusion Detection System \\
+XGBoost & Extreme Gradient Boosting \\
+3D & Three-Dimensional \\
+FDM & Fused Deposition Modeling \\
+CTO & Chief Technology Officer \\
+IDPS & Intrusion Detection and Prevention System \\
+HIDPS & Host Intrusion Detection and Prevention System \\
+NIDPS & Network-based Intrusion Detection and Prevention System \\
+IoT & Internet of Things \\
+SME & Small and Medium Enterprises \\
+CIDF & Common Intrusion Detection Framework \\
+ML & Machine Learning \\
+\end{tabular}
+
+% ==================== MAIN CONTENT ====================
+\newpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\pagestyle{fancy}
+
+% ------------------- Chapter 1: Introduction -------------------
+\chapter{Introduction}
+
+The introduction chapter will present a general overview of the conducted internship. We will start first by introducing the host organization, then present the project context, the problems we are facing, the purpose of the study, the research questions, and the approach and boundaries of the study.
+
+\section{Host Organization}
+
+The internship took place at \textbf{WeMake} in Tunis, Tunisia. WeMake is a 3D printer manufacturing startup that focuses on innovation and making 3D printing accessible and easy to use \cite{wemake_about}.
+
+Founded in 2018 by a team of two engineers, WeMake is the \textbf{first African FDM 3D printer manufacturer}. Its goal is to provide a user-friendly printing experience through a complete ecosystem from software to hardware that allows users to manage a fleet of printers and monitor production without bearing the complexity of current solutions \cite{wemake_linkedin}.
+
+In 2023, the company received the startup label due to its creativity in developing a completely new national market. They offer a range of products aimed at businesses as well as consumers. Additionally, they offer maintenance, modeling, printing, and unique modification services based on requests. They were able to obtain the label because of their ease of scaling throughout the country. This is due to how they resolve a major issue, which is the lack of alternative solutions in various industries, such as an out-of-stock gadget or a less expensive solution to an expensive challenge by acquiring a printer that can do the work.
+
+The capstone internship began on \textbf{2nd January 2026} and was supervised by the CTO under the Technology Department as an individual project. WeMake provided the working environment, technical expertise, and guidance necessary for its execution. WeMake was chosen to be the pilot for the first project thanks to their openness to innovation, their need for improved security due to networked production systems, and their being a testbed for security research. They also provided the supervision needed for the project.
+
+
+\section{Project Context}
+
+An IDPS, also known as an Intrusion Detection and Prevention System, is a solution that monitors a network, logs,  for threats and takes action to stop any malicious activity that is detected. The widespread use of computer systems across the world has made cybersecurity an international priority, particularly with the adoption of Intrusion Detection and Prevention Systems (IDPS). Since it is not feasible to build a system entirely free of vulnerabilities, IDPS technologies have become a vital and essential area of research \cite{hidps_research}.
+
+WeMake is an essential target for such a security solution. Their use of IoT architectures and multiple interconnected devices, relying primarily on encryption for communication, is not sufficient to consider a system "secure". Since cybersecurity is still in its early stages in many Tunisian companies and often not prioritized during development, organizations face numerous challenges and attacks that threaten availability, confidentiality, and even data integrity. Several zero-click attacks have harmed local projects due to the lack of early detection and an overreliance on commercial antivirus software and firewalls.
+
+One of the key benefits of deploying an IDPS within organizations is the addition of a strong and proactive security layer. This project focuses particularly on combining Host-based IDPS (HIDPS), and Network-based IDPS (NIDPS), which operate at the network or server layer, HIDPS solutions are deployed directly on individual devices within the infrastructure. This approach offers detailed visibility into system-level activities, making it suitable for environments like WeMake where multiple endpoints coexist and contribute to overall system behavior.
+
+Given the increasing complexity of modern infrastructures, IDPS research remains highly relevant across universities and industry, driven by the need to develop more effective, adaptive, and intelligent defense mechanisms.
+
+\section{Problem Statement}
+
+Industry 4.0, the digital transformation driving the fourth industrial revolution, is advancing at an exponential rate. This shift includes the digitalization of most companies, whether they operate in IT or not, as they migrate toward interconnected and automated environments. With digital transformation becoming a major trend across manufacturing and industrial sectors, more systems are exposed to networks, especially with the rise of IoT and connected operational technologies. While this connectivity brings efficiency and innovation, it also introduces significant cybersecurity challenges \cite{industry40_security}.
+
+Every connected machine, sensor, printer, workstation, and controller becomes a potential entry point. This increases the attack surface and raises the number of possible threats. Outdated systems, unpatched software, and misconfigured services create exploitable security gaps that can lead to severe breaches. Attacks such as ransomware, still one of the most destructive threats to businesses, continue to grow. Additionally, malware, zero-click exploits, zero-day vulnerabilities, credential attacks, insider threats, system tampering, and lateral movement across networks pose risks that cannot be reliably detected by traditional security tools such as simple firewalls or standard antivirus solutions.
+
+Most companies rely on basic protection layers and conventional endpoint security. While these tools are necessary, they suffer from major limitations: signature-based detection, inability to identify unknown or emerging attacks, lack of process-level or behavioral visibility, no monitoring of system calls, and no capability to correlate anomalies across devices.
+
+These are the core problems that a Intrusion Detection and Prevention System (IDPS) aims to address. Our goal is to build a hybrid IDPS solution and provide a complete architecture that overcomes these limitations.
+
+\section{Purpose of the Study}
+
+The purpose of this study is to design and evaluate a hybrid Host-Network Intrusion Detection and Prevention System (IDPS) capable of addressing the security limitations observed in traditional endpoint protection tools. As organizations continue to adopt interconnected and digitally automated environments, host-level and network-level threats have become more sophisticated and increasingly difficult to detect using signature-based or static mechanisms.
+
+This study aims to achieve the following objectives, the first objective is to \textbf{enhance host-level visibility} by monitoring system calls, processes, behavioral patterns, and internal host activities that are typically overlooked by conventional security solutions. This detailed monitoring capability will provide deeper insights into system-level operations and potential security threats.
+
+The second objective focuses on \textbf{detecting both known and unknown attacks} through the integration of machine learning techniques with rule-based mechanisms. This dual approach allows the system to identify anomalies, zero-day threats, lateral movement behaviors, and malicious process execution that may evade traditional detection methods.
+
+The third objective is to \textbf{provide a practical and scalable architecture} that organizations can adopt to strengthen endpoint security without requiring major changes to existing infrastructure. This ensures the solution remains accessible and implementable for organizations with varying technical capabilities and resources.
+
+The final objective is to \textbf{evaluate the performance of the proposed IDPS} using relevant datasets and metrics to determine its detection accuracy, false-positive rate, and overall effectiveness. This evaluation will validate the system's capabilities and identify areas for potential improvement.
+
+ 
+By addressing these goals, the study intends to contribute to the development of a more resilient host-level defense mechanism that is in line with modern cybersecurity requirements.
+
+\section{Research Objectives}
+
+This project aims to develop a full hybrid Intrusion Detection and Prevention System (IDPS) that enhances security for SMEs and startups by adding another security layer to their architecture while also being human-centered. To achieve this goal, the study establishes four research objectives to guide the design, implementation, and the deployment of the IDPS.
+
+\textbf{The first objective is to design and implement a hybrid intrusion detection architecture that integrates both host-based and network-based sensors.} This includes defining the system structure, communication mechanisms, and data collection workflows to ensure reliable, scalable, and real-time monitoring across diverse environments. 
+
+\textbf{The second objective is to develop a dual detection engine that combines anomaly-based machine learning models with signature-based rule mechanisms.} The goal is to detect both previously unseen threats and known attack patterns, leveraging datasets, rule sets, and model training pipelines to support comprehensive and adaptive threat detection. 
+
+\textbf{The third objective is to build a centralized analysis and correlation engine capable of aggregating sensor data, identifying attack behaviors, and reducing false positives.} This component will perform event normalization, multi-source correlation, and alert prioritization to provide accurate, meaningful, and context-aware threat insights. 
+
+\textbf{The final objective is to develop a user-friendly dashboard that enables real-time monitoring, alert visualization, policy configuration, and reporting.} Both system usability and analyst workflow efficiency will be considered to ensure the interface supports effective operational security and aligns with real-world cybersecurity requirements. 
+
+
+
+\section{Research Questions}
+
+In the context of this project, the following research questions are proposed.
+
+\textbf{Research Question 1:} \textit{How does a hybrid IDPS improve detection coverage and responsiveness compared to purely signature-based endpoint protection solutions?}
+
+ This research question is addressed through \textbf{Objective 1} and partially through \textbf{Objective 3}, which focus on the design of a hybrid architecture combining host-based and network-based sensors, as well as the implementation of a centralized correlation engine. Together, these objectives enable the evaluation of how integrated multi-layer monitoring improves coverage, reduces blind spots, and enhances real-time responsiveness compared to traditional signature-only endpoint tools.
+
+\textbf{Research Question 2:} \textit{How can an IDPS be designed to generate human-centered alerts and explanations that improve end-user understanding, trust, and response accuracy without overwhelming or confusing them?}
+
+ This question is directly addressed through \textbf{Objective 4}, which aims to develop a user-friendly dashboard that emphasizes clarity, usability, and effective communication of security alerts. The focus on visualization, policy configuration, and reporting supports the exploration of how human-centered interfaces can enhance comprehension and decision-making within operational cybersecurity environments.
+
+\textbf{Research Question 3:} \textit{What are the primary technical challenges in applying anomaly detection models to behavioral data, particularly regarding feature extraction, false positive reduction, and adaptability to evolving user and system behaviors?}
+
+ This research question is addressed through \textbf{Objective 2} and \textbf{Objective 3}, which involve developing machine-learning-based anomaly detection models and integrating them into a centralized analysis engine. These objectives enable the study of challenges related to behavioral feature engineering, model robustness, data drift, and correlation strategies aimed at reducing false positives and improving long-term adaptability.
+
+\section{Approach and Boundaries of the Study}
+
+In this section, We will be presenting the scope, limitations, and delimitations related to out study. These elements are meant to give an overview of the boundaries within which the research was conducted. 
+
+
+\subsection{Scope}
+
+The main focus of this study is on the research, design, and experimental evaluation of an IDPS that monitors traffic and devices, detects threats, and potentially prevents them.
+
+The scope of the tool is to show the combination of both signature-based and anomaly-based detection techniques on a combination of two deployment types, network-based and host-based.
+
+The major elements of the project include \textbf{the design of the overall system architecture} and the definition of its core components, followed by \textbf{data collection and engineering processes} necessary to support both host-based and network-based monitoring. The project also encompasses the \textbf{development of machine learning models} for anomaly-based detection, alongside a complementary signature-based detection module to identify known threats. To guarantee usability, clarity, and efficient engagement with security information, a considerable focus is placed on \textbf{human-centered system design}. All of these components are combined to create a working prototype implementation, which is subsequently put through \textbf{experimental testing} to assess its overall efficiency, detection capabilities, and technical performance.
+
+
+\subsection{Limitations}
+
+This project faces three main limitations; 
+
+\textbf{Limited Dataset Representation}, as the quality and variety of the data gathered are crucial for the anomaly-based detection model and the system's capacity to generalize will be limited if the dataset does not include a variety of real-world behaviors or threat scenarios; 
+
+\textbf{Restricted Evaluation Environment}, since the system will be tested in a controlled or small-scale environment that may not fully reflect the complexity, scale, or unpredictability of real enterprise networks; 
+
+\textbf{Focus on Detection Over Full Integration}, as the project prioritizes detection accuracy, model behavior, and usability while excluding full enterprise integration, large-scale deployment, and automated mitigation, making the system an advanced prototype rather than a production-ready solution.
+
+
+\subsection{Delimitations}
+
+To keep the project manageable, this study is limited to the following delimitations. The project focuses solely on developing a hybrid Host and Network Intrusion Detection and Prevention System with signature-based and anomaly-based detection. It does not include full enterprise-scale SIEM integration or advanced threat intelligence feeds. 
+
+For ML/DL model training and testing, only publicly accessible datasets will be utilized; proprietary or live enterprise datasets will not be used in order to keep the project feasible within the time frame given. 
+
+The system’s automated prevention is restricted to basic sensor-level actions such as blocking malicious processes, IPs, or quarantining files. More sophisticated AI-driven active responses or cross-system orchestration are excluded.
+
+
+\section{Contributions}
+
+This study makes the following key contributions toward improving cybersecurity monitoring, threat detection, and proactive prevention in hybrid host-network environments:
+
+\begin{itemize}
+    \item \textbf{Hybrid Detection Methodology:} The project creates a hybrid IDS/IPS by integrating anomaly-based and signature-based detection methods at the network and host layers. The system can identify both known assaults and anomalous behaviors that conventional systems might overlook because to this dual-layer methodology.
+    
+    \item \textbf{Centralized Event Correlation:} This project uses a central engine to compile information from several sensors, correlate events instantly, and send out alarms. This makes it possible to identify intricate or dispersed attack patterns with greater accuracy.
+    
+    \item \textbf{ML/DL-Driven Anomaly Detection:} Instead of relying only on static signatures, the system uses machine learning and deep learning models trained on publicly accessible datasets to find anomalous activity patterns.
+    
+    \item \textbf{Sensor-Level Automated Prevention:} At the sensor level, fundamental automated preventive measures are put in place, including blocking malicious processes, IPs, and quarantining suspicious files. This makes it possible to proactively mitigate possible risks.
+\end{itemize}
+
+ 
+
+\section{Structure}
+
+The report is structured to give a concise and comprehensive summary of the project, including its conception, execution, and assessment. It begins with an \textbf{introduction} that defines the problem and aims, followed by a \textbf{background and literature review} that includes relevant theoretical concepts and related work. The system design, dataset, and implementation strategies are then described in the \textbf{methodology} section. The performance evaluation and experimental results are then presented in the \textbf{results and findings}. The report concludes with a \textbf{summary} of the work and \textbf{recommendations} for future advancements and research directions. The \textbf{discussion} section interprets these results and highlights important insights. 
+
+\section{Conclusion}
+
+This chapter introduced the host organization, defined the research problem, and established the objectives and scope of the hybrid IDPS project. The next chapter presents the background and literature review, examining existing intrusion detection systems and related research that informs the proposed solution.
+
+%====================CHAPTER2==========================
+\newpage
+\chapter{Background and Literature Review}
+This section will mention the needed background information in order to understand the system and the context of the project, along with the Literature Review highlighting related studies and research.
+\section{Background}
+
+This subchapter provides the necessary background required for understanding the project. It first goes through the basics of an IDPS, basics of machine learning and threat landscape context. 
+
+\subsection{Intrusion Detection and Prevention Systems}
+Like other security measures like firewalls, antivirus software, and access control schemes, intrusion detection systems (IDS) are designed to enhance the information and communication system security.\cite{garcia2009anomaly}
+
+In order to understand the ID/PSs, first one must understand the nature of the event they attempt to detect. An intrusion is a type of attack on information assets in which the instigator attempts to gain entry into a system or disrupt the normal operations of a system. \cite{patel2010survey}
+
+They are any set of actions that threatens the integrity, availability or confidentiality of the information and the information system, where integrity means that data have not been altered or destroyed in an unauthorized manner and where confidentiality means that information is not made available or disclosed to unauthorized individuals, entities or processes. Availability means that a system that has the required data ensures that it is accessible and usable upon demand by an authorized system user. Occasionally, an intrusion is caused by an attacker accessing the system from the internet or the network, or from the operating system of the infected machine, or exploits any security flaw of third party (middleware) applications that manages the information system. Attacks that come from these external origins are called outsider attacks. Insider attacks, involve unauthorized internal users attempting to gain and misuse non-authorized access privileges. \cite{patel2010survey}
+
+ID is the process of monitoring computers or networks for unauthorized entry, activity or file modification. An intrusion detection system (IDS) is a software or hardware device that automates the ID process. IDSs can respond to suspicious events IMCS 18,4 278 in one of several ways, which includes displaying an alert, logging the event or even paging an administrator. Intrusion prevention is the act of intercepting detected system threats in real time by preventing them from continuing to their intended destinations. \cite{patel2010survey}
+
+\newpage
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\textwidth]{Architecture idps.png}
+    \caption{General CIDF architecture for IDS systems}
+    \label{fig:cidf_architecture}
+\end{figure}
+
+Figure \ref{fig:cidf_architecture} illustrates the Common Intrusion Detection Framework (CIDF), which standardizes IDS architecture into four main blocks: Event-boxes (sensors), Database-boxes (storage), Analysis-boxes (processing engines), and Response-boxes (countermeasures).
+
+\begin{itemize}
+    \item E blocks (‘‘Event-boxes’’): This kind of block is composed of
+sensor elements thatmonitor the target system, thus acquiring
+information events to be analyzed by other blocks.
+    \item D blocks (‘‘Database-boxes’’): These are elements intended to
+store information from E blocks for subsequent processing
+by A and R boxes.
+    \item A blocks (‘‘Analysis-boxes’’): Processing modules for
+analyzing events and detecting potential hostile behaviour,
+so that some kind of alarm will be generated if necessary.
+    \item R blocks (‘‘Response-boxes’’): The main function of this type
+of block is the execution, if any intrusion occurs, of
+a response to thwart the detected menace.
+\end{itemize}
+
+The Common Intrusion Detection Framework (CIDF) was developed by DARPA to provide a standardized architecture for intrusion detection systems \cite{garcia2009anomaly}.
+
+There exists two common style of IDPS deployment. The network-based and the host-based deployment, each style has its own use-case based on their sensor location in the network and their data sources. Network Intrusion Detection and Prevention Systems's (NIDPS) primary function is to constantly capture and examine network traffic information that passes via a particular network segment. Unlike NIDPS, which concentrates on network traffic monitoring, Host Intrusion Detection and Prevention Systems (HIDPS) guarantees security for specific network devices, or hosts. HIDPS operate as software agents that are installed directly on the host device's operating system. Monitoring and analyzing host device activity is their main duty. \cite{stamus2024ids}
+
+\newpage
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=1\textwidth]{IDPS (1).png}
+    \caption{NIDPS and HIDPS Deployment Architecture}
+    \label{fig:idps_deployment}
+\end{figure}
+
+As depicted in Figure \ref{fig:idps_deployment}, intrusion detection systems can be deployed at the network level (NIDPS) to monitor traffic segments or at the host level (HIDPS) to audit individual device activities.
+
+There are many different methodologies used by IDPS to
+detect changes on the systems they monitor. Among them, two stand out the most, we will first start by introducing the signature based methodology. 
+
+Signature based methodology works by comparing observed signatures to the signatures on file. This file can be database or a list of known attack signatures. Any signature observed on the monitored environment that matches the signatures on file is flagged as a violation of the security policy or as an attack. It is easy to deploy and can be fairly reliable but it presents the zero-day inconvenient. Signature based can't detect new threats since the databases need constant updates. \cite{mudzingwa2012study}
+
+Unlike the signature based, anomaly based methodology covers the weaknesses zero-day threats. Anomaly based methodology works by comparing observed activity against a baseline profile. The baseline profile is the learned normal behaviour of the monitored system and is developed during the learning period were the IDPS learns the environment and develops a normal profile of the monitored system. \cite{mudzingwa2012study}
+
+In this project we will be taking a hybrid approach which will combine both methodologies for a strong reliable result.
+
+
+
+\subsection{Anomaly‑Based Machine Learning in a Hybrid IDPS}
+Traditional signature-based intrusion detection systems (IDS) are highly effective at identifying known threats but frequently fail to detect novel or evolving attack patterns for which signatures do not yet exist. Anomaly-based machine learning (ML) addresses this limitation by learning normal network behavior and identifying deviations that indicate malicious activity. By leveraging the capability of ML to learn complex patterns from historical data, an IDPS can provide a dynamic and adaptive solution capable of identifying both known and unknown threats.
+
+\subsubsection{Classical Machine Learning Classifiers and Supervised Learning}
+
+The anomaly detection component of a hybrid IDPS typically utilizes classical supervised ML algorithms to classify network traffic. Common classifiers include Random Forest (RFC), Decision Trees (DTC), Support Vector Machines (SVM), and Naïve Bayes (NB). These models are trained on labeled datasets to perform supervised classification, distinguishing between normal behavior and attack instances. While binary classification identifies the presence of an intrusion, multi-class classification enables the system to categorize specific attack types, such as Denial of Service (DoS), scanning, or injection attacks, thereby enriching the system’s threat database.
+
+\subsubsection{Machine Learning Pipeline}
+
+An effective ML-based anomaly detector follows a rigorous processing pipeline composed of several stages:
+
+\begin{itemize}
+    \item \textbf{Preprocessing:} Raw data is prepared using techniques such as \textit{StandardScaler} to normalize feature magnitudes and \textit{Label Encoding} to convert categorical variables into numerical formats, ensuring faster model convergence and numerical stability.
+    
+    \item \textbf{Data Balancing:} To address class imbalance, where normal traffic significantly outweighs attack instances, techniques such as KMeans-SMOTE (KMS) are employed to generate synthetic samples for minority classes. This improves learning fairness and enhances detection rates for rare intrusions.
+    
+    \item \textbf{Feature Selection and Dimensionality Reduction:} Methods such as Principal Component Analysis (PCA), often guided by the Kaiser Criterion, are used to eliminate redundant features and noise. This reduces the curse of dimensionality, improving computational efficiency and scalability.
+    
+    \item \textbf{Evaluation:} Model performance is assessed using metrics including Accuracy, Precision, Recall (Sensitivity), and F1-score. Additional indicators such as the False Alarm Rate (FAR) and Receiver Operating Characteristic Area Under the Curve (ROC-AUC) are used to ensure high reliability and minimal classification errors.
+\end{itemize}
+
+\subsubsection{Strengths, Weaknesses, and Scalability}
+
+A primary strength of ML-based anomaly detection is its ability to identify zero-day and unknown attacks that lack predefined signatures. Classical ML models such as Random Forest are robust to overfitting and generally more efficient than deep learning approaches for resource-constrained environments, including Wireless Sensor Networks (WSNs), due to their lower computational overhead. However, these systems may suffer from elevated false positive rates if behavioral profiles are not frequently updated in dynamic environments. Additionally, high-dimensional data and severe class imbalance can introduce biased predictions and increase training complexity if not properly mitigated during preprocessing.
+
+\subsubsection{Synergistic Integration in Hybrid Systems}
+
+In a hybrid IDPS, anomaly-based ML acts as a complementary layer to the signature-based detection engine. While the signature engine enables fast and precise detection of known malicious patterns, the anomaly detector intercepts mutated or entirely new threats that evade predefined rules. This synergistic integration maximizes detection coverage while mitigating the limitations of each individual approach, resulting in a robust defense framework suitable for securing complex environments such as IoT and Wireless Sensor Network ecosystems.
+
+The integration of classical ML techniques with specialized preprocessing and evaluation frameworks ensures that the system remains scalable and resilient against sophisticated cyber-attacks. The following chapter details the methodology and architectural design used to implement this hybrid detection approach within the proposed system.
+
+\subsection{Threat Landscape Context}
+
+The purpose of this subchapter is to establish a foundational understanding of the modern cyber threat landscape as described in current literature. By situating the specific goals of this capstone project within a broader context of evolving adversarial tactics, technological drivers, and systematic security frameworks, this background provides the necessary perspective for evaluating risks and defensive strategies in complex digital environments.
+
+According to ENISA (2023), the cyber threat landscape is characterized by a significant increase in the variety and quantity of cyberattacks and their consequences. This environment can be decomposed into several distinct elements. Threats are generally categorized into prime groups, including ransomware, malware, social engineering, threats against data, denial of service (DoS), and information manipulation. Threat actors represent the entities executing these actions, which include state-nexus groups (APTs) focused on espionage and long-term operations, opportunistic cybercriminals driven by financial gain, hacktivists motivated by ideology, and hackers-for-hire who professionalize the ``as-a-service'' market.
+
+The attack surface has expanded beyond traditional enterprise boundaries. According to Dhanaraj (2025), this expansion is driven by the proliferation of mobile clinical applications and clinical staff's susceptibility to ``mishing'' (mobile phishing), alongside the inherent vulnerabilities of cloud misconfigurations. For cyber-physical systems (CPS), the attack surface involves a complex integration of computational elements and physical processes, where vulnerabilities in one domain can lead to unpredictable consequences in the other.
+
+To structure the complex threat landscape, several analytical frameworks and taxonomies are utilized. According to Huang et al. (2025) and ENISA (2023), the MITRE ATT\&CK framework is the standard knowledge base for characterizing adversarial behaviors, offering specific matrices for Industrial Control Systems (ICS) to inform tailored defenses. The Cyber Kill Chain (Lockheed Martin) is frequently used to describe the multi-stage attack life cycle, helping organizations identify opportunities for disruption at various phases.
+
+Other models help analyze the interplay between different factors:
+\begin{itemize}
+    \item \textbf{The Diamond Model of Intrusion Analysis:} Used to examine the interaction between adversary, infrastructure, victim, and capability.
+    \item \textbf{STRIDE Model:} Identifies six categories of threats (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, and Elevation of Privilege) specifically during the system design phase.
+    \item \textbf{DISARM Red Framework:} Used by ENISA (2023) to analyze the behaviors associated with information manipulation campaigns, focusing on tactics like content development and the maximization of exposure.
+\end{itemize}
+
+These frameworks help organizations move beyond simple vulnerability management toward a comprehensive understanding of their exposure to specific adversarial threats.
+
+\section{Literature Review}
+\subsection{State of the Art}
+
+Recent research in intrusion detection systems (IDS) has increasingly focused on leveraging \textbf{advanced machine learning (ML) and deep learning (DL) techniques} to enhance detection capabilities beyond classical signature-based approaches. Traditional signature-based systems excel at recognizing known attack patterns but struggle with unseen threats and zero-day exploits. As a result, contemporary work emphasizes anomaly-based detection mechanisms that model normal behavior and identify deviations suggestive of malicious activity, a trend that reflects the broader movement toward intelligent, adaptive security solutions \cite{ahmed2025mlsurvey}.
+
+Recent advancements in deep learning applied to intrusion detection further illustrate this trend. Deep learning architectures including Convolutional Neural Networks (CNNs), Recurrent Neural Networks (RNNs), Long Short-Term Memory (LSTM) networks, and autoencoder-based models have been explored for their ability to automatically learn hierarchical feature representations from raw traffic or behavior profiles, reducing the reliance on manual feature engineering. These models have demonstrated enhanced detection accuracy and adaptability compared to classical methods, especially in complex or high-dimensional environments. However, challenges such as computational cost, scalability, and robustness against adversarial behavior remain active areas of research \cite{liu2024deep}.
+
+Another core area of current research focuses on \textbf{imbalanced and high-volume data} typical of real network environments. Methods integrating sophisticated preprocessing, oversampling techniques, and dimensionality reduction have been proposed to address challenges associated with class imbalance and high dimensionality. For example, frameworks combining random oversampling and stacking feature embeddings with Principal Component Analysis (PCA) show promising performance improvements across multiple ML classifiers, achieving high accuracy and low false positive rates on benchmark datasets \cite{zhang2024imblancedml}. Studies on hybrid machine learning models for intrusion detection emphasize the value of combining feature selection and dimensionality reduction with multiple classification strategies, indicating that intelligent preprocessing is a key component of state-of-the-art IDS \cite{wang2025hybrid}.
+
+In addition to single-model improvements, research is increasingly directed toward \textbf{hybrid and distributed frameworks} that integrate traditional ML methods with deep learning components to balance detection accuracy and resource efficiency. For instance, some hybrid systems combine classical machine learning for feature representation with deep learning classification models to optimize detection performance in distributed environments. These designs are evaluated on contemporary datasets and showcase trade-offs between computational efficiency and detection effectiveness that are relevant for real-world deployment \cite{chen2025hybrid}.
+
+Finally, comprehensive survey studies highlight the \textbf{ongoing challenges and future research directions} in intrusion detection. These include open issues such as real-time detection, adaptability to evolving attack behaviors, interpretability of models, and the necessity of standardized evaluation metrics and benchmarking practices. Such surveys provide a meta-analysis of current methods and clarify where state-of-the-art solutions have advanced as well as where gaps remain, offering a roadmap for future IDS development that is directly relevant to hybrid systems like the one proposed in this work \cite{patel2023survey}.
+
+\subsection{Existing Related Studies}
+
+In addition to academic research, real-world commercial and open-source intrusion detection and prevention systems provide valuable insights into practical implementations of hybrid IDPS solutions. This section examines several widely used products and frameworks that demonstrate current capabilities and limitations in network and host security.
+
+\subsubsection{Network-Based IDS/IDPS}
+
+\textbf{Snort} is one of the most widely deployed signature-based network intrusion detection systems. It operates by inspecting network packets in real-time and matching them against a comprehensive set of predefined rules. While highly effective against known threats, Snort’s performance decreases when handling novel or polymorphic attacks that do not match existing signatures \cite{roesch1999snort}.
+
+\textbf{Suricata} is an open-source IDS/IPS capable of high-speed network traffic analysis and multi-threaded processing. Suricata supports both signature-based detection and anomaly detection extensions, making it more adaptable to large-scale deployments compared to traditional IDS solutions \cite{theinsane2021suricata}.
+
+\textbf{Zeek (Bro)} is a network monitoring framework that emphasizes behavioral analysis rather than strict signature matching. Zeek provides extensive logging and supports scripting for custom detection rules, which enables the correlation of events across complex networks. However, its anomaly detection capabilities are primarily limited to traffic analysis and require additional integration for host-level insights \cite{paxson1999bro}.
+
+\subsubsection{Host-Based IDS}
+
+\textbf{OSSEC} is a host-based intrusion detection system that analyzes log files, monitors file integrity, and detects rootkits and suspicious processes. It is widely adopted due to its lightweight deployment and strong community support, but it is primarily signature-based and less effective against unknown attack behaviors \cite{cabrera2004ossec}.
+
+\textbf{Wazuh} is a fork of OSSEC that integrates a modern dashboard, real-time alerting, and additional anomaly detection capabilities. Wazuh enhances visibility into host activities and provides centralized management, but like OSSEC, its anomaly detection relies heavily on predefined rules and thresholds \cite{wazuh2025overview}.
+
+\subsubsection{Hybrid IDS/IDPS}
+
+Several hybrid solutions attempt to combine host and network data for comprehensive detection. For example, enterprise systems often integrate Snort or Suricata with host-based log analysis tools and SIEM platforms to correlate network and host events. These hybrid frameworks demonstrate the advantages of multi-layered detection but often lack advanced ML-driven anomaly detection, limiting their adaptability to emerging threats \cite{mchugh2000testing}.
+
+Overall, these existing systems provide a benchmark for the design of VetraGuard. They highlight the strengths of signature-based and host/network-based monitoring, while also demonstrating gaps such as limited zero-day detection, lack of integrated ML-based anomaly detection, and minimal focus on human-centered dashboards. VetraGuard addresses these gaps by combining hybrid detection, ML-based anomaly analysis, and a user-friendly interface.
+
+
+%====================CHAPTER3==========================
+\newpage
+\chapter{Methodology}
+This chapter focuses on identifying and explaining the chosen methodology for this study. The Design Science Research Methodology (DSRM) was used for this project as it is a problem-solving research paradigm that creates innovative artifacts to solve real-world problems.
+\section{Design Science Research Methodology}
+\subsection{Definition}
+\subsection{Guidelines}
+\section{Design Science Iterations}
+\section{Conclusion}
+
+%====================CHAPTER4==========================
+\newpage
+\chapter{Iterations}
+\section{Iteration 1: Core Detection Prototype}
+The first iteration's objective is to create the core of the detection system, this includes developing a central detection engine and the sensors, integrate the signature-based detection for known attacks and basic alerting system.  
+\subsection{Problem Investigation}
+In order to develop an advanced intrusion detection system, we must first model a basic version before tackling the advanced features. The absence of the core would result into a meaningless ML and dashboard, and alert explainability would be impossible. First, we should define the core's boundaries, it contains the host/network sensors, the pre-processing of the collected data and a signature based detection logic capable of generating alerts and storing events. Establishing this core allows us to validate that the system can reliably process telemetry, detect known attacks, and persist results. Also, prioritizing the core first helps integration and data quality issues while establishing measurable baselines for evaluation, that involve alert latency, detection accuracy, and system reliability. We ensure that all subsequent iterations can reliably and systematically improve functionality with a lower risk of failure or misalignment with functional requirements by concentrating on the core in this iteration. 
+\subsection{Solution Design}
+
+We will start in the solution design by defining our actors and components. This will help later on when gathering the functional requirements and a better understanding to the system.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|c|p{9cm}|}
+\hline
+\textbf{Actor} & \textbf{Description} \\
+\hline
+Admin & Represents a human user who interacts with the system to monitor its operation and review security alerts. \\
+\hline
+Super Admin & Represents a human user who oversees multiple client environments and manages the overall system configuration and health. \\
+\hline
+\end{tabular}
+\caption{Actors in the VetraGuard System}
+\label{tab:actors}
+\end{table}
+
+As detailed in Table \ref{tab:actors}, the system identifies two primary actors: the Admin, responsible for operational monitoring and alert management, and the Super Admin, who handles broader system configuration and multi-environment oversight.
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|c|p{9cm}|}
+\hline
+\textbf{Component} & \textbf{Description} \\
+\hline
+Host / Network Sensors & Responsible for observing host and network activity, performing lightweight pre-processing, and forwarding collected telemetry data to the central detection engine. \\
+\hline
+Central Detection Engine & Core component that processes incoming telemetry data, applies detection logic, correlates events, and coordinates system decisions. \\
+\hline
+Dashboard Stack & Provides user interfaces for Admin and Super Admin users to visualize alerts, monitor system status, and manage configurations. \\
+\hline
+Database & Stores persistent system data such as security events, alerts, user information, and configuration settings. \\
+\hline
+\end{tabular}
+\caption{Main Components of the VetraGuard System}
+\label{tab:components}
+\end{table}
+
+Table \ref{tab:components} outlines the architectural pillars of VetraGuard. The Host and Network Sensors serve as the eyes of the system, collecting telemetry. The Central Detection Engine acts as the brain, processing data and identifying threats, while the Dashboard Stack and Database provide the user interface and persistent storage, respectively.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\small % Reduce font size to fit better
+\begin{tabular}{|c|c|p{8cm}|}
+\hline
+\textbf{FR ID} & \textbf{Functional Requirements} & \textbf{Description} \\
+\hline
+\multicolumn{3}{|c|}{\textbf{System-Level Functional Requirements}} \\
+\hline
+FR-01 & Sensor Data Ingestion & The System must be able to receive telemetry data from host and network sensors using the MQTT protocol. \\
+\hline
+FR-02 & Telemetry Batching & The System must be able to process periodic, batched telemetry messages sent by sensors. \\
+\hline
+FR-03 & Data Pre-processing & The System must be able to pre-process received telemetry data before detection analysis. \\
+\hline
+FR-04 & Signature-Based Detection & The System must be able to perform signature-based detection on processed telemetry data. \\
+\hline
+FR-05 & Alert Generation & The System must be able to generate alerts when known attack signatures are detected. \\
+\hline
+FR-06 & Event Persistence & The System must be able to store events, alerts, and configuration data in a database. \\
+\hline
+FR-07 & Audit Logging & The System must be able to log security-relevant actions and detection activities. \\
+\hline
+\multicolumn{3}{|c|}{\textbf{Admin Functional Requirements}} \\
+\hline
+FR-08 & Admin Authentication & The Admin must be able to authenticate securely to the admin dashboard. \\
+\hline
+FR-09 & Alert Visualization & The Admin must be able to view detected alerts and security events through the dashboard. \\
+\hline
+FR-10 & Alert Management & The Admin must be able to acknowledge and manage alerts. \\
+\hline
+FR-11 & Sensor Monitoring & The Admin must be able to view the operational status of connected sensors. \\
+\hline
+FR-12 & System Log Access & The Admin must be able to view system logs related to detection activities. \\
+\hline
+\multicolumn{3}{|c|}{\textbf{Super Admin Functional Requirements}} \\
+\hline
+FR-13 & Super Admin Authentication & The Super Admin must be able to authenticate securely to the super admin dashboard. \\
+\hline
+FR-14 & Admin Account Management & The Super Admin must be able to create, modify, and deactivate admin accounts. \\
+\hline
+FR-15 & Global Configuration Management & The Super Admin must be able to configure global system and detection settings. \\
+\hline
+FR-16 & Signature Rule Management & The Super Admin must be able to manage signature-based detection rules. \\
+\hline
+FR-17 & System-Wide Monitoring & The Super Admin must be able to monitor system-wide alerts, events, and logs. \\
+\hline
+FR-18 & Role-Based Access Control & The System must enforce role-based access control between Admin and Super Admin users. \\
+\hline
+\end{tabular}
+\caption{Functional Requirements – Iteration 1: Core Detection \& Secure Foundations}
+\label{tab:fr_iteration1}
+\end{table}
+
+The functional requirements for the first iteration, presented in Table \ref{tab:fr_iteration1}, focus on establishing the core detection capabilities. These requirements cover the end-to-end flow from sensor data ingestion and pre-processing to signature-based detection and alert generation, as well as specific management interfaces for both Admin and Super Admin roles.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|c|c|p{9cm}|}
+\hline
+\textbf{QA ID} & \textbf{Quality Attribute} & \textbf{Description} \\
+\hline
+QA-01 & Availability & The system must remain operational and accessible to users and sensors during normal conditions, ensuring continuous data ingestion and alert visibility. \\
+\hline
+QA-02 & Security & The system must protect data, services, and user access against unauthorized access and tampering through authentication, authorization, and secure communication mechanisms. \\
+\hline
+QA-03 & Usability & The system must provide clear, intuitive dashboards that allow Admin and Super Admin users to efficiently monitor alerts and system status with minimal training. \\
+\hline
+\end{tabular}
+\caption{Quality Attributes Introduced in Iteration 1}
+\label{tab:qa_iteration1}
+\end{table}
+
+Table \ref{tab:qa_iteration1} defines the critical quality attributes for the system. High availability is essential for continuous monitoring, while robust security measures ensure that the protection system itself remains uncompromised. Usability is also prioritized to ensure that security operators can effectively interpret and act upon generated alerts.
+
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.8\textwidth]{Use Case Iteration 1.png} % replace with your image filename
+    \caption{High-level Use Case Diagram for VetraGuard – Iteration 1}
+    \label{fig:usecase_iteration1}
+\end{figure}
+
+Figure \ref{fig:usecase_iteration1} provides a high-level view of the system's use cases. It visualizes the distinct capabilities available to each actor, illustrating how the Admin focuses on daily operational tasks like viewing and acknowledging alerts, whereas the Super Admin has broader privileges including rule management and global system configuration.
+
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.6\textwidth]{Component Diagram Iteration 1.png} % replace with your image filename
+    \caption{High-level Component Diagram for VetraGuard – Iteration 1}
+    \label{fig:component_iteration1}
+\end{figure}
+
+The High-level Component Diagram in Figure \ref{fig:component_iteration1} illustrates the structural composition of the solution. It highlights the data flow from the decentralized sensors to the central detection engine and the subsequent storage and visualization layers, demonstrating the modularity designed into the system.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=1\textwidth]{Sequence Diagram Iteration 1.png} % replace with your image filename
+    \caption{Sequence Diagram Manage Alerts for VetraGuard – Iteration 1}
+    \label{fig:sequence_iteration1}
+\end{figure}
+
+Figure \ref{fig:sequence_iteration1} depicts the sequence of interactions involved in the alert management process. It details the step-by-step message exchanges between the dashboard, backend, and database required to fetch, visualize, and acknowledge security alerts, ensuring a clear understanding of the runtime behavior.
+
+
+
+\subsection{Design Validation}
+\subsection{Solution Implementation}
+\subsection{Solution Evaluation}
+\section{Iteration 2: Anomaly-Based Detection \& AI Integration}
+\subsection{Problem Investigation}
+\subsection{Solution Design}
+\subsection{Design Validation}
+\subsection{Solution Implementation}
+\subsection{Solution Evaluation}
+\section{Iteration 3: Deployment \& Operationalization}
+\subsection{Problem Investigation}
+\subsection{Solution Design}
+\subsection{Design Validation}
+\subsection{Solution Implementation}
+\subsection{Solution Evaluation}
+%====================CHAPTER5==========================
+\newpage
+\chapter{Results and Findings}
+\section{Research Question 1}
+\section{Research Question 2}
+\section{Research Question 3}
+\section{Conclusion}
+
+%====================CHAPTER6==========================
+\newpage
+\chapter{Discussion}
+
+%====================CHAPTER7==========================
+\newpage
+\chapter{Conclusions}
+
+
+% ==================== REFERENCES ====================
+\newpage
+\begin{spacing}{1.0} % Single spacing for references
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{References}
+
+\bibitem{wemake_about}
+WeMake, ``About Us,'' WeMake 3D Printers. [Online]. Available: https://www.wemake.tn/about/. [Accessed: Nov. 21, 2025].
+
+\bibitem{wemake_linkedin}
+WeMake, ``About,'' LinkedIn. [Online]. Available: https://www.linkedin.com/company/wemake3d/about/. [Accessed: Nov. 21, 2025].
+
+\bibitem{mediterasec_about}
+MediteraSec, ``About,'' MediteraSec. [Online]. Available: https://mediterasec.vercel.app/about. [Accessed: Nov. 21, 2025].
+
+\bibitem{hidps_research}
+S. Kumar and E. Spafford, ``Host-based Intrusion Detection and Prevention System (HIDPS),'' ResearchGate. [Online]. Available: https://www.researchgate.net/publication/271070098\_Host-based\_Intrusion\_Detection\_and\_Prevention\_System\_HIDPS. [Accessed: Nov. 21, 2025].
+
+\bibitem{industry40_security}
+M. A. Khan and K. Salah, ``IoT security: Review, blockchain solutions, and open challenges,'' \textit{Journal of Cleaner Production}, vol. 241, Dec. 2019. [Online]. Available: https://www.sciencedirect.com/science/article/abs/pii/S0959652619347390. [Accessed: Nov. 21, 2025].
+
+\bibitem{garcia2009anomaly}
+P. García-Teodoro, J. Díaz-Verdejo, G. Maciá-Fernández, and E. Vázquez, ``Anomaly-based network intrusion detection: Techniques, systems and challenges,'' \textit{Comput. Secur.}, vol. 28, no. 1-2, pp. 18-28, Feb. 2009. doi: 10.1016/j.cose.2008.08.003
+
+\bibitem{patel2010survey}
+A. Patel, Q. Qassim, and C. Wills, ``A survey of intrusion detection and prevention systems,'' \textit{Inf. Manage. Comput. Secur.}, vol. 18, no. 4, pp. 277–290, 2010.
+
+\bibitem{stamus2024ids}
+Stamus Networks, ``IDS Detection Types,'' Stamus Networks, 2024. [Online]. Available: https://www.stamus-networks.com/ids-detection-types. [Accessed: Dec. 30, 2024].
+
+\bibitem{mudzingwa2012study}
+D. Mudzingwa and R. Agrawal, "A study of methodologies used in intrusion detection and prevention systems (IDPS)," in \textit{Proc. IEEE SoutheastCon}, 2012, pp. 1-6.
+\bibitem{talukder2025hybrid}
+M. A. Talukder, M. Khalid, and N. Sultana, "A hybrid machine learning model for intrusion detection in wireless sensor networks leveraging data balancing and dimensionality reduction," \textit{Scientific Reports}, Art. 87028, 2025. [1], [2]
+
+\bibitem{ugendhar2022novel}
+A. Ugendhar, B. Illuri, S. R. Vulapula, M. Radha, S. K, F. Alenezi, S. A. Althubiti, and K. Polat, "A Novel Intelligent-Based Intrusion Detection System Approach Using Deep Multilayer Classification," \textit{Mathematical Problems in Engineering}, vol. 2022, Art. 8030510, 2022. [3], [4]
+
+\bibitem{adek2020survey}
+R. T. Adek and M. Ula, "A Survey on The Accuracy of Machine Learning Techniques for Intrusion and Anomaly Detection on Public Data Sets," \textit{Prosiding Databia}, 2020. [5]
+
+\bibitem{huang2025security}
+S. Huang, C. M. Poskitt, and L. K. Shar, ``Security Modelling for Cyber-Physical Systems: A Systematic Literature Review,'' \textit{Manuscript submitted to ACM}, vol. 1, no. 1, Oct. 2025 [1, 2].
+
+\bibitem{enisa2023threat}
+European Union Agency for Cybersecurity (ENISA), \textit{ENISA Threat Landscape 2023}, Oct. 2023. ISBN: 978-92-9204-645-3. DOI: 10.2824/782573 [3, 4].
+
+\bibitem{dhanaraj2025evolution}
+A. Dhanaraj, ``The Evolution of Cyber Threats: From Traditional Attacks to AI-Powered Challenges,'' \textit{European Journal of Computer Science and Information Technology}, vol. 13, no. 36, pp. 50--61, Jun. 2025. DOI: 10.37745/ejcsit.2013/vol13n365061 [5].
+
+\bibitem{ahmed2025mlsurvey}
+M. Ahmed, F. Mahmood, and J. Hu, ``A survey of machine learning-based intrusion detection systems,'' \textit{Journal of Big Data}, vol. 12, no. 1, pp. 1–34, 2025. 
+
+\bibitem{liu2024deep}
+X. Liu, Y. Zhang, and L. Wang, ``Deep learning approaches for network intrusion detection: A comprehensive review,'' \textit{arXiv preprint arXiv:2402.17020}, 2024.
+
+\bibitem{zhang2024imblancedml}
+Y. Zhang and P. Li, ``Handling imbalanced data in intrusion detection systems: Techniques and evaluation,'' \textit{Journal of Big Data}, vol. 11, no. 4, pp. 1–20, 2024.
+
+\bibitem{wang2025hybrid}
+H. Wang, J. Chen, and S. Kumar, ``Hybrid machine learning frameworks for anomaly detection in network security,'' \textit{Cybersecurity Journal}, vol. 3, no. 2, pp. 45–63, 2025.
+
+\bibitem{chen2025hybrid}
+J. Chen, L. Zhao, and M. Singh, ``Distributed hybrid intrusion detection systems: Combining classical ML and deep learning,'' \textit{Mesopotamian Journal of Cybersecurity}, vol. 5, no. 1, pp. 10–25, 2025.
+
+\bibitem{patel2023survey}
+R. Patel and A. Gupta, ``A survey of state-of-the-art intrusion detection and prevention systems,'' \textit{arXiv preprint arXiv:2308.02805}, 2023.
+
+\bibitem{roesch1999snort}
+M. Roesch, ``Snort - Lightweight Intrusion Detection for Networks,'' in \textit{Proceedings of the 13th USENIX Conference on System Administration (LISA)}, 1999.
+
+\bibitem{theinsane2021suricata}
+The Suricata Project, ``Suricata: Open Source IDS/IPS/NSM Engine,'' 2021. [Online]. Available: \url{https://suricata-ids.org/}.
+
+\bibitem{paxson1999bro}
+V. Paxson, ``Bro: A System for Detecting Network Intruders in Real-Time,'' \textit{Computer Networks}, vol. 31, no. 23-24, pp. 2435–2463, 1999.
+
+\bibitem{cabrera2004ossec}
+J. Cabrera, ``OSSEC: Open Source Host-Based Intrusion Detection System,'' 2004. [Online]. Available: \url{https://www.ossec.net/}.
+
+\bibitem{wazuh2025overview}
+Wazuh Inc., ``Wazuh: Security Detection, Visibility and Compliance,'' 2025. [Online]. Available: \url{https://wazuh.com/}.
+
+\bibitem{mchugh2000testing}
+J. McHugh, ``Testing Intrusion Detection Systems: A Critique of the 1998 and 1999 DARPA Intrusion Detection System Evaluations as Performed by Lincoln Laboratory,'' \textit{ACM Transactions on Information and System Security (TISSEC)}, vol. 3, no. 4, pp. 262–294, 2000.
+
+
+\end{thebibliography}
+\end{spacing}
+
+\end{document}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, AlertTriangle, Radio, FileText } from 'lucide-react';
+import { LayoutDashboard, AlertTriangle, Radio, FileText, BookOpen, HelpCircle } from 'lucide-react';
 import styles from './ScrollSidebar.module.css';
 
 export default function ScrollSidebar() {
@@ -35,6 +35,7 @@ export default function ScrollSidebar() {
         { href: '/alerts', icon: <AlertTriangle size={20} />, label: 'Alerts' },
         { href: '/sensors', icon: <Radio size={20} />, label: 'Sensors' },
         { href: '/logs', icon: <FileText size={20} />, label: 'Logs' },
+        { href: '/reports', icon: <BookOpen size={20} />, label: 'Reports' },
     ];
 
     return (

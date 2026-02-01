@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { LayoutGrid, Table as TableIcon, Clock, Eye, Check, X as XIcon } from 'lucide-react';
-import { getAlerts } from '@/lib/mock-data';
+import { alertsService } from '@/lib/api-services';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
 import AlertModal from '@/components/ui/AlertModal';
 import { Alert } from '@/lib/types';
+import { useTranslation } from '@/i18n/provider';
 import styles from './alerts.module.css';
 
 export default function AlertsPage() {
@@ -14,42 +15,64 @@ export default function AlertsPage() {
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
     const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
+    const [alerts, setAlerts] = useState<Alert[]>([]);
+    const [total, setTotal] = useState(0);
+    const [isLoading, setIsLoading] = useState(true);
+    const { t } = useTranslation();
 
-    const { alerts, total } = getAlerts({
-        severity: severityFilter,
-        status: statusFilter,
-        page: 1,
-        pageSize: 50,
-    });
+    // Fetch alerts from backend
+    useEffect(() => {
+        async function fetchAlerts() {
+            try {
+                setIsLoading(true);
+                const response = await alertsService.getAlerts({
+                    severity: severityFilter !== 'all' ? severityFilter : undefined,
+                    state: statusFilter !== 'all' ? statusFilter : undefined,
+                });
+                setAlerts(response.alerts);
+                setTotal(response.total);
+            } catch (error) {
+                console.error('Failed to fetch alerts:', error);
+                // Fallback to mock data
+                const { getAlerts } = await import('@/lib/mock-data');
+                const mockData = getAlerts({ severity: severityFilter, status: statusFilter });
+                setAlerts(mockData.alerts);
+                setTotal(mockData.total);
+            } finally {
+                setIsLoading(false);
+            }
+        }
+        fetchAlerts();
+    }, [severityFilter, statusFilter]);
 
     const tableColumns = [
         {
             key: 'timestamp',
-            label: 'Time',
+            label: t('alerts.table.time'),
             sortable: true,
             render: (alert: Alert) => new Date(alert.timestamp).toLocaleString(),
         },
         {
             key: 'severity',
-            label: 'Severity',
+            label: t('alerts.table.severity'),
             sortable: true,
-            render: (alert: Alert) => <Badge variant={alert.severity}>{alert.severity}</Badge>,
+            render: (alert: Alert) => <Badge variant={alert.severity}>{t(`alerts.severity.${alert.severity}`)}</Badge>,
         },
         {
             key: 'ruleName',
-            label: 'Rule',
+            label: t('alerts.table.rule'),
             sortable: true,
         },
         {
             key: 'sensorId',
-            label: 'Sensor',
+            label: t('alerts.table.sensor'),
             sortable: true,
         },
         {
             key: 'status',
-            label: 'Status',
+            label: t('alerts.table.status'),
             sortable: true,
-            render: (alert: Alert) => <Badge variant={alert.status}>{alert.status}</Badge>,
+            render: (alert: Alert) => <Badge variant={alert.status}>{t(`alerts.status.${alert.status}`)}</Badge>,
         },
     ];
 
@@ -58,14 +81,14 @@ export default function AlertsPage() {
             <button
                 className={styles.actionBtn}
                 onClick={() => setSelectedAlert(alert)}
-                title="View Details"
+                title={t('alerts.actions.viewDetails')}
             >
                 <Eye size={14} />
             </button>
-            <button className={styles.actionBtn} title="Acknowledge">
+            <button className={styles.actionBtn} title={t('alerts.actions.acknowledge')}>
                 <Check size={14} />
             </button>
-            <button className={styles.actionBtn} title="Dismiss">
+            <button className={styles.actionBtn} title={t('alerts.actions.dismiss')}>
                 <XIcon size={14} />
             </button>
         </div>
@@ -75,8 +98,8 @@ export default function AlertsPage() {
         <div className={styles.page}>
             <div className={styles.header}>
                 <div>
-                    <h1 className={styles.title}>Security Alerts</h1>
-                    <p className={styles.subtitle}>Monitor and respond to security events</p>
+                    <h1 className={styles.title}>{t('alerts.title')}</h1>
+                    <p className={styles.subtitle}>{t('alerts.subtitle')}</p>
                 </div>
                 <div className={styles.viewToggle}>
                     <button
@@ -84,14 +107,14 @@ export default function AlertsPage() {
                         onClick={() => setViewMode('card')}
                     >
                         <LayoutGrid size={16} />
-                        Cards
+                        {t('alerts.viewCards')}
                     </button>
                     <button
                         className={`${styles.toggleBtn} ${viewMode === 'table' ? styles.active : ''}`}
                         onClick={() => setViewMode('table')}
                     >
                         <TableIcon size={16} />
-                        Table
+                        {t('alerts.viewTable')}
                     </button>
                 </div>
             </div>
@@ -102,11 +125,11 @@ export default function AlertsPage() {
                     onChange={(e) => setSeverityFilter(e.target.value)}
                     className={styles.filter}
                 >
-                    <option value="all">All Severities</option>
-                    <option value="critical">Critical</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low</option>
+                    <option value="all">{t('alerts.allSeverities')}</option>
+                    <option value="critical">{t('alerts.severity.critical')}</option>
+                    <option value="high">{t('alerts.severity.high')}</option>
+                    <option value="medium">{t('alerts.severity.medium')}</option>
+                    <option value="low">{t('alerts.severity.low')}</option>
                 </select>
 
                 <select
@@ -114,14 +137,14 @@ export default function AlertsPage() {
                     onChange={(e) => setStatusFilter(e.target.value)}
                     className={styles.filter}
                 >
-                    <option value="all">All Statuses</option>
-                    <option value="new">New</option>
-                    <option value="acknowledged">Acknowledged</option>
-                    <option value="dismissed">Dismissed</option>
+                    <option value="all">{t('alerts.allStatuses')}</option>
+                    <option value="new">{t('alerts.status.new')}</option>
+                    <option value="acknowledged">{t('alerts.status.acknowledged')}</option>
+                    <option value="dismissed">{t('alerts.status.dismissed')}</option>
                 </select>
 
                 <div className={styles.count}>
-                    {alerts.length} of {total} alerts
+                    {t('alerts.count', { count: alerts.length.toString(), total: total.toString() })}
                 </div>
             </div>
 

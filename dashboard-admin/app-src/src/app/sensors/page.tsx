@@ -1,18 +1,41 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { LayoutGrid, Table as TableIcon, Server, Wifi, Activity, Clock, List } from 'lucide-react';
-import { getSensors } from '@/lib/mock-data';
+import { sensorsService } from '@/lib/api-services';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
-import SensorModal from '@/components/ui/SensorModal';
 import { Sensor } from '@/lib/types';
 import styles from './sensors.module.css';
 
 export default function SensorsPage() {
+    const router = useRouter();
     const [viewMode, setViewMode] = useState<'card' | 'table' | 'list'>('card');
-    const [selectedSensor, setSelectedSensor] = useState<Sensor | null>(null);
-    const sensors = getSensors();
+    const [sensors, setSensors] = useState<Sensor[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    // Fetch sensors from backend
+    useEffect(() => {
+        async function fetchSensors() {
+            try {
+                const data = await sensorsService.getSensors();
+                setSensors(data);
+            } catch (error) {
+                console.error('Failed to fetch sensors:', error);
+                // Fallback to mock data
+                const { getSensors } = await import('@/lib/mock-data');
+                setSensors(getSensors());
+            } finally {
+                setIsLoading(false);
+            }
+        }
+        fetchSensors();
+    }, []);
+
+    const handleSensorClick = (id: string) => {
+        router.push(`/sensors/${id}`);
+    };
 
     const tableColumns = [
         {
@@ -100,7 +123,7 @@ export default function SensorsPage() {
             {viewMode === 'card' ? (
                 <div className={styles.sensorsGrid}>
                     {sensors.map((sensor) => (
-                        <div key={sensor.id} className={styles.sensorCard} onClick={() => setSelectedSensor(sensor)}>
+                        <div key={sensor.id} className={styles.sensorCard} onClick={() => handleSensorClick(sensor.id)}>
                             <div className={styles.sensorHeader}>
                                 <div className={styles.sensorIcon}>
                                     {sensor.type === 'host' ? <Server size={18} /> : <Wifi size={18} />}
@@ -134,7 +157,7 @@ export default function SensorsPage() {
             ) : viewMode === 'list' ? (
                 <div className={styles.sensorsList}>
                     {sensors.map((sensor) => (
-                        <div key={sensor.id} className={styles.sensorListItem} onClick={() => setSelectedSensor(sensor)}>
+                        <div key={sensor.id} className={styles.sensorListItem} onClick={() => handleSensorClick(sensor.id)}>
                             <div className={`${styles.statusDot} ${styles[sensor.status]}`} />
 
                             <div className={styles.listIcon}>
@@ -167,29 +190,21 @@ export default function SensorsPage() {
                 <Table
                     data={sensors}
                     columns={tableColumns}
-                    onRowClick={(sensor) => setSelectedSensor(sensor)}
+                    onRowClick={(sensor) => handleSensorClick(sensor.id)}
                     actions={(sensor) => (
                         <div className={styles.actionButtons}>
                             <button
                                 className={styles.actionBtn}
                                 title="View Details"
-                                onClick={() => setSelectedSensor(sensor)}
+                                onClick={(e) => { e.stopPropagation(); handleSensorClick(sensor.id); }}
                             >
                                 <Activity size={14} />
                             </button>
-                            <button className={styles.actionBtn} title="Restart Sensor">
+                            <button className={styles.actionBtn} title="Restart Sensor" onClick={(e) => e.stopPropagation()}>
                                 <Server size={14} />
                             </button>
                         </div>
                     )}
-                />
-            )}
-
-            {selectedSensor && (
-                <SensorModal
-                    sensor={selectedSensor}
-                    isOpen={!!selectedSensor}
-                    onClose={() => setSelectedSensor(null)}
                 />
             )}
         </div>

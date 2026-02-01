@@ -12,24 +12,26 @@ import {
     LogOut,
     Shield,
 } from 'lucide-react';
+import { useTranslation } from '@/i18n/provider';
 import styles from './Sidebar.module.css';
 
 interface NavItem {
     href: string;
-    label: string;
+    labelKey: string;
     icon: React.ReactNode;
 }
 
 const navItems: NavItem[] = [
-    { href: '/', label: 'Dashboard', icon: <LayoutDashboard size={20} /> },
-    { href: '/alerts', label: 'Alerts', icon: <AlertTriangle size={20} /> },
-    { href: '/sensors', label: 'Sensors', icon: <Radio size={20} /> },
-    { href: '/logs', label: 'System Logs', icon: <FileText size={20} /> },
-    { href: '/profile', label: 'Profile', icon: <User size={20} /> },
+    { href: '/', labelKey: 'nav.dashboard', icon: <LayoutDashboard size={20} /> },
+    { href: '/alerts', labelKey: 'nav.alerts', icon: <AlertTriangle size={20} /> },
+    { href: '/sensors', labelKey: 'nav.sensors', icon: <Radio size={20} /> },
+    { href: '/logs', labelKey: 'nav.systemLogs', icon: <FileText size={20} /> },
+    { href: '/profile', labelKey: 'nav.profile', icon: <User size={20} /> },
 ];
 
 export default function Sidebar() {
     const pathname = usePathname();
+    const { t } = useTranslation();
 
     const isActive = (href: string) => {
         if (href === '/') {
@@ -51,7 +53,7 @@ export default function Sidebar() {
             {/* Navigation */}
             <nav className={styles.nav}>
                 <div className={styles.navSection}>
-                    <span className={styles.navSectionTitle}>Main</span>
+                    <span className={styles.navSectionTitle}>{t('nav.main')}</span>
                     <ul className={styles.navList}>
                         {navItems.map((item) => (
                             <li key={item.href}>
@@ -67,7 +69,7 @@ export default function Sidebar() {
                                         />
                                     )}
                                     <span className={styles.navIcon}>{item.icon}</span>
-                                    <span className={styles.navLabel}>{item.label}</span>
+                                    <span className={styles.navLabel}>{t(item.labelKey)}</span>
                                 </Link>
                             </li>
                         ))}
@@ -79,9 +81,9 @@ export default function Sidebar() {
             <div className={styles.footer}>
                 <Link href="/login" className={styles.logoutBtn}>
                     <LogOut size={18} />
-                    <span>Logout</span>
+                    <span>{t('nav.logout')}</span>
                 </Link>
-                <div className={styles.version}>v1.0.0</div>
+                <div className={styles.version}>{t('version')}</div>
             </div>
         </aside>
     );

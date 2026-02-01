@@ -1,0 +1,57 @@
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToOne } from 'typeorm';
+import { Client } from '../../clients/entities/client.entity';
+import { SensorMetadata } from './sensor-metadata.entity';
+
+@Entity('sensors')
+export class Sensor {
+    @PrimaryGeneratedColumn('increment', { type: 'bigint' })
+    id: number;
+
+    @Column({ name: 'client_id', type: 'bigint' })
+    clientId: string;
+
+    @Column({ name: 'serial_number', unique: true })
+    serialNumber: string;
+
+    @Column()
+    hostname: string;
+
+    @Column({ name: 'sensor_type' })
+    sensorType: string;
+
+    @Column()
+    status: string;
+
+    @Column({ name: 'software_version', type: 'varchar', nullable: true })
+    softwareVersion: string | null;
+
+    @Column({ name: 'ip_address', type: 'inet', nullable: true })
+    ipAddress: string | null;
+
+    @Column({ name: 'mac_address', type: 'macaddr', nullable: true })
+    macAddress: string | null;
+
+    @Column({ name: 'last_seen_at', nullable: true })
+    lastSeenAt: Date;
+
+    @Column({ name: 'last_heartbeat_at', nullable: true })
+    lastHeartbeatAt: Date;
+
+    @Column({ name: 'deleted_at', nullable: true })
+    deletedAt: Date;
+
+    @CreateDateColumn({ name: 'created_at' })
+    createdAt: Date;
+
+    @UpdateDateColumn({ name: 'updated_at' })
+    updatedAt: Date;
+
+    // Relations
+    @ManyToOne(() => Client, (client) => client.sensors)
+    @JoinColumn({ name: 'client_id' })
+    client: Client;
+
+    @OneToOne(() => SensorMetadata, (metadata) => metadata.sensor)
+    metadata: SensorMetadata;
+}
+

@@ -1,0 +1,259 @@
+.menuContainer {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: -80px;
+    /* Adjust based on Bell position */
+    width: 320px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: slideDown 0.2s ease-out;
+    z-index: 1000;
+}
+
+.header {
+    padding: 1rem 1rem 0 1rem;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-secondary);
+}
+
+.headerTop {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.headerTop h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.markReadBtn {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    /* Reverts to tertiary */
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+}
+
+.markReadBtn:hover {
+    color: var(--text-primary);
+    text-decoration: underline;
+}
+
+.tabs {
+    display: flex;
+    gap: 1rem;
+}
+
+.tab {
+    background: none;
+    border: none;
+    padding: 0.5rem 0.25rem;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all var(--transition-fast);
+}
+
+.tab:hover {
+    color: var(--text-primary);
+}
+
+.activeTab {
+    color: var(--text-primary);
+    border-bottom-color: var(--text-primary);
+    font-weight: 500;
+}
+
+.list {
+    max-height: 360px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.item {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-bottom: 1px solid var(--border-subtle);
+    position: relative;
+    transition: background var(--transition-fast);
+}
+
+.item:hover {
+    background: var(--bg-tertiary);
+}
+
+.item:last-child {
+    border-bottom: none;
+}
+
+.item.unread {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.item.unread::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--status-warning);
+    /* Or primary color */
+}
+
+.iconWrapper {
+    margin-top: 0.25rem;
+}
+
+.iconAlert {
+    color: var(--status-critical);
+}
+
+.iconSuccess {
+    color: var(--status-success);
+}
+
+.iconReminder {
+    color: var(--status-warning);
+}
+
+.iconInfo {
+    color: var(--text-secondary);
+}
+
+.content {
+    flex: 1;
+}
+
+.itemHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 0.25rem;
+}
+
+.itemTitle {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.timeBg {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    margin-left: 0.5rem;
+}
+
+.message {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    margin: 0;
+}
+
+.deleteBtn {
+    background: none;
+    border: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    padding: 0;
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+}
+
+.item:hover .deleteBtn {
+    opacity: 1;
+}
+
+.deleteBtn:hover {
+    color: var(--status-critical);
+}
+
+.emptyState {
+    padding: 3rem;
+    text-align: center;
+    color: var(--text-tertiary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.footer {
+    padding: 0.75rem;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    gap: 0.5rem;
+}
+
+.viewAllBtn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    background: var(--bg-tertiary);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: all var(--transition-fast);
+}
+
+.viewAllBtn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-subtle);
+    transform: translateY(-1px);
+}
+
+.settingsBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    transition: all var(--transition-fast);
+}
+
+.settingsBtn:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

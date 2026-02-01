@@ -92,6 +92,9 @@ export interface User {
     role: UserRole;
     lastLogin: string;
     createdAt: string;
+    // Multi-tenant fields
+    clientId?: string;
+    clientName?: string;
 }
 
 // ============================================

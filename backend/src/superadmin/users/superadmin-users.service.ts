@@ -1,0 +1,200 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, IsNull, In } from 'typeorm';
+import { User } from '../../users/entities/user.entity';
+import { UserCredential } from '../../users/entities/user-credential.entity';
+import { UserRole } from '../../users/entities/user-role.entity';
+import { CreateUserDto } from '../../users/dto/create-user.dto';
+import { UpdateUserDto } from '../../users/dto/update-user.dto';
+import * as bcrypt from 'bcrypt';
+
+@Injectable()
+export class SuperAdminUsersService {
+    constructor(
+        @InjectRepository(User)
+        private usersRepository: Repository<User>,
+        @InjectRepository(UserCredential)
+        private credentialsRepository: Repository<UserCredential>,
+        @InjectRepository(UserRole)
+        private userRolesRepository: Repository<UserRole>,
+    ) { }
+
+    /**
+     * Find all users across all clients with optional filters
+     */
+    async findAll(filters?: { clientId?: string; role?: string; isActive?: boolean }) {
+        try {
+            const where: any = { deletedAt: IsNull() };
+
+            if (filters?.clientId) {
+                where.clientId = filters.clientId;
+            }
+            if (filters?.isActive !== undefined) {
+                where.isActive = filters.isActive;
+            }
+
+            const users = await this.usersRepository.find({
+                where,
+                relations: ['client'],
+                order: { createdAt: 'DESC' },
+            });
+
+            // If role filter, fetch user roles and filter
+            if (filters?.role) {
+                const userIds = users.map(u => u.id);
+                // If no users found, return empty
+                if (userIds.length === 0) return [];
+
+                const userRoles = await this.userRolesRepository.find({
+                    where: { userId: In(userIds) },
+                    relations: ['role'],
+                });
+
+                const userIdsWithRole = userRoles
+                    .filter(ur => ur.role.name === filters.role)
+                    .map(ur => ur.userId);
+
+                return users.filter(u => userIdsWithRole.includes(u.id));
+            }
+
+            return users;
+        } catch (error) {
+            console.error('Error in SuperAdminUsersService.findAll:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Find one user with all related data
+     */
+    async findOneWithDetails(id: number) {
+        const user = await this.usersRepository.findOne({
+            where: { id: id.toString(), deletedAt: IsNull() },
+            relations: ['client'],
+        });
+
+        if (!user) {
+            throw new NotFoundException(`User with ID ${id} not found`);
+        }
+
+        const roles = await this.userRolesRepository.find({
+            where: { userId: user.id },
+            relations: ['role'],
+        });
+
+        const credentials = await this.credentialsRepository.findOne({
+            where: { userId: user.id },
+        });
+
+        return {
+            ...user,
+            roles: roles.map(r => r.role),
+            lastPasswordChange: credentials?.passwordChangedAt,
+        };
+    }
+
+    /**
+     * Create user for any client
+     */
+    async create(createUserDto: CreateUserDto & { clientId: string; password?: string }) {
+        const user = this.usersRepository.create({
+            clientId: createUserDto.clientId,
+            email: createUserDto.email,
+            fullName: createUserDto.fullName,
+            isActive: true,
+        });
+
+        const savedUser = await this.usersRepository.save(user);
+
+        // Create credentials if password provided
+        if (createUserDto.password) {
+            const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
+            const credential = this.credentialsRepository.create({
+                userId: savedUser.id,
+                passwordHash: hashedPassword,
+                passwordChangedAt: new Date(),
+            });
+            await this.credentialsRepository.save(credential);
+        }
+
+        return savedUser;
+    }
+
+    /**
+     * Update any user
+     */
+    async update(id: number, updateUserDto: UpdateUserDto) {
+        const user = await this.usersRepository.findOne({
+            where: { id: id.toString(), deletedAt: IsNull() },
+        });
+
+        if (!user) {
+            throw new NotFoundException(`User with ID ${id} not found`);
+        }
+
+        this.usersRepository.merge(user, updateUserDto);
+        return this.usersRepository.save(user);
+    }
+
+    /**
+     * Soft delete user
+     */
+    async remove(id: number) {
+        const user = await this.usersRepository.findOne({
+            where: { id: id.toString(), deletedAt: IsNull() },
+        });
+
+        if (!user) {
+            throw new NotFoundException(`User with ID ${id} not found`);
+        }
+
+        user.deletedAt = new Date();
+        await this.usersRepository.save(user);
+        return { message: 'User deleted successfully' };
+    }
+
+    /**
+     * Reset user password
+     */
+    async resetPassword(id: number, newPassword: string) {
+        const user = await this.usersRepository.findOne({
+            where: { id: id.toString(), deletedAt: IsNull() },
+        });
+
+        if (!user) {
+            throw new NotFoundException(`User with ID ${id} not found`);
+        }
+
+        const credentials = await this.credentialsRepository.findOne({
+            where: { userId: user.id },
+        });
+
+        if (!credentials) {
+            throw new NotFoundException('User credentials not found');
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        credentials.passwordHash = hashedPassword;
+        credentials.passwordChangedAt = new Date();
+
+        await this.credentialsRepository.save(credentials);
+        return { message: 'Password reset successfully' };
+    }
+
+    /**
+     * Set user active status
+     */
+    async setActiveStatus(id: number, isActive: boolean) {
+        const user = await this.usersRepository.findOne({
+            where: { id: id.toString(), deletedAt: IsNull() },
+        });
+
+        if (!user) {
+            throw new NotFoundException(`User with ID ${id} not found`);
+        }
+
+        user.isActive = isActive;
+        await this.usersRepository.save(user);
+        return { message: `User ${isActive ? 'activated' : 'deactivated'} successfully` };
+    }
+}

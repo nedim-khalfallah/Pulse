@@ -1,0 +1,142 @@
+.terminalContainer {
+    background: #0a0a0a;
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-lg);
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    display: flex;
+    flex-direction: column;
+    height: 700px;
+    overflow: hidden;
+    box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5);
+}
+
+.header {
+    background: #1a1a1a;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid #333;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.75rem;
+    color: #888;
+}
+
+.status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.statusDot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.4);
+    animation: pulse 2s infinite;
+}
+
+.status.paused .statusDot {
+    background: #eab308;
+    animation: none;
+}
+
+.logs {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.8125rem;
+    color: #e5e5e5;
+    scroll-behavior: smooth;
+}
+
+.logEntry {
+    display: grid;
+    grid-template-columns: 80px 140px 1fr;
+    gap: 1rem;
+    line-height: 1.4;
+    opacity: 0;
+    animation: fadeIn 0.1s forwards;
+}
+
+.timestamp {
+    color: #666;
+}
+
+.level {
+    font-weight: 600;
+}
+
+.level.info {
+    color: #3b82f6;
+}
+
+.level.warn {
+    color: #eab308;
+}
+
+.level.error {
+    color: #ef4444;
+}
+
+.level.success {
+    color: #22c55e;
+}
+
+.level.debug {
+    color: #a1a1aa;
+}
+
+.message {
+    word-break: break-all;
+}
+
+.controls {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.controlBtn {
+    background: transparent;
+    border: 1px solid #444;
+    color: #888;
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.controlBtn:hover {
+    border-color: #666;
+    color: #fff;
+}
+
+.controlBtn.active {
+    background: #333;
+    color: #fff;
+    border-color: #666;
+}
+
+@keyframes pulse {
+    0% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.5;
+    }
+
+    100% {
+        opacity: 1;
+    }
+}
+
+@keyframes fadeIn {
+    to {
+        opacity: 1;
+    }
+}

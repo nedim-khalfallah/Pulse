@@ -1,0 +1,13 @@
+{
+    "name": "vetraguard-database-seeds",
+    "version": "1.0.0",
+    "description": "Mock data generator for VetraGuard database",
+    "main": "generate_mock_data.js",
+    "scripts": {
+        "seed": "node generate_mock_data.js"
+    },
+    "dependencies": {
+        "pg": "^8.11.3",
+        "bcrypt": "^5.1.1"
+    }
+}

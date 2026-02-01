@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import Navbar from "@/components/layout/Navbar";
-import ScrollSidebar from "@/components/layout/ScrollSidebar";
-import MainWrapper from "@/components/layout/MainWrapper";
+import ClientLayout from "@/components/providers/ClientLayout";
 import "./globals-new.css";
 
 const inter = Inter({
@@ -23,16 +21,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={inter.className}>
-        <Navbar />
-        <ScrollSidebar />
-        <MainWrapper>
-          <main style={{
-            marginTop: 'var(--navbar-height)',
-            minHeight: 'calc(100vh - var(--navbar-height))'
-          }}>
-            {children}
-          </main>
-        </MainWrapper>
+        <ClientLayout>{children}</ClientLayout>
       </body>
     </html>
   );

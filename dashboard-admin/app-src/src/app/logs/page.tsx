@@ -20,13 +20,41 @@ export default function LogsPage() {
 
     useEffect(() => {
         setIsClient(true);
-        const result = getLogs({
-            level: levelFilter,
-            component: componentFilter,
-            page,
-            pageSize: 50,
-        });
-        setData(result);
+
+        async function fetchLogs() {
+            try {
+                const { logsService } = await import('@/lib/api-services');
+                const result = await logsService.getSystemLogs({
+                    level: levelFilter !== 'all' ? levelFilter : undefined,
+                    component: componentFilter !== 'all' ? componentFilter : undefined,
+                    limit: 100,
+                });
+
+                // Map system logs to SystemLog format
+                const mappedLogs = result.items.map((log: any) => ({
+                    id: log.id.toString(),
+                    timestamp: log.createdAt,
+                    level: log.level,
+                    component: log.component,
+                    message: log.message,
+                    details: log.context ? JSON.stringify(log.context, null, 2) : log.stackTrace || '',
+                }));
+
+                setData({ logs: mappedLogs, total: result.total });
+            } catch (error) {
+                console.error('Failed to fetch system logs:', error);
+                // Fallback to mock data if API fails
+                const result = getLogs({
+                    level: levelFilter,
+                    component: componentFilter,
+                    page,
+                    pageSize: 50,
+                });
+                setData(result);
+            }
+        }
+
+        fetchLogs();
     }, [levelFilter, componentFilter, page]);
 
     const { logs, total } = data;

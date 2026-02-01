@@ -64,11 +64,53 @@
     color: var(--bg-primary);
 }
 
-.rightSection {
+.controls {
     display: flex;
     align-items: center;
     gap: 1rem;
     margin-left: auto;
+}
+
+.iconButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    position: relative;
+}
+
+.iconButton:hover,
+.iconButton.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.notificationsWrapper {
+    position: relative;
+}
+
+.notificationBadge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    background: var(--status-critical);
+    color: white;
+    font-size: 0.625rem;
+    font-weight: bold;
+    min-width: 14px;
+    height: 14px;
+    border-radius: 99px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--bg-card);
 }
 
 .systemStatus {
@@ -176,6 +218,85 @@
     box-shadow: var(--shadow-lg);
     overflow: hidden;
     animation: fadeIn 0.15s ease;
+}
+
+/* User Menu */
+.userMenuContent {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    width: 240px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: 0.5rem;
+    animation: slideDown 0.2s ease-out;
+    z-index: 1000;
+}
+
+.userMenuHeader {
+    padding: 0.75rem 1rem;
+}
+
+.userName {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.userRole {
+    font-size: 0.8125rem;
+    color: var(--text-tertiary);
+    margin-top: 0.125rem;
+}
+
+.userMenuDivider {
+    height: 1px;
+    background: var(--border-subtle);
+    margin: 0.5rem 0;
+}
+
+.userMenuItem {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.625rem 1rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 0.875rem;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+}
+
+.userMenuItem:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.userMenuItem.logoutItem {
+    color: var(--status-critical);
+}
+
+.userMenuItem.logoutItem:hover {
+    background: rgba(255, 59, 48, 0.1);
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes pulse {
