@@ -6,7 +6,7 @@ mqtt:
     - vetraguard/telemetry/host
     - vetraguard/telemetry/network
   qos: 1
-  keepalive: 60
+  keepalive: 90
 
 database:
   host: localhost
@@ -15,6 +15,7 @@ database:
   user: postgres
   password: changeme
   pool_size: 10
+  sensor_cache_ttl: 3600  # Sensor-client mapping cache (1 hour)
 
 logging:
   level: INFO

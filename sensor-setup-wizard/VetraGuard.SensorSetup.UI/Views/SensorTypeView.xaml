@@ -1,0 +1,138 @@
+<UserControl x:Class="VetraGuard.SensorSetup.UI.Views.SensorTypeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" 
+             d:DesignHeight="400" d:DesignWidth="600">
+    <StackPanel>
+        <TextBlock Text="Select Sensor Type" 
+                   Style="{StaticResource H2}" 
+                   Margin="0,0,0,10"/>
+        <TextBlock Text="Choose the type of sensor you want to install"
+                   Style="{StaticResource BodyTextSecondary}"
+                   Margin="0,0,0,30"/>
+
+        <!-- Host Sensor Option -->
+        <Border x:Name="HostSensorCard"
+                Background="{StaticResource GlassBg}"
+                BorderBrush="{StaticResource GlassBorder}"
+                BorderThickness="2"
+                CornerRadius="8"
+                Padding="20"
+                Margin="0,0,0,20"
+                Cursor="Hand"
+                MouseEnter="Card_MouseEnter"
+                MouseLeave="Card_MouseLeave"
+                MouseLeftButtonDown="HostSensorCard_Click">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Icon -->
+                <Border Grid.Column="0"
+                        Background="{StaticResource AccentPrimary}"
+                        CornerRadius="8"
+                        Width="60"
+                        Height="60"
+                        Margin="0,0,20,0">
+                    <TextBlock Text="💻" 
+                               FontSize="32"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- Content -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Host Sensor" 
+                               Style="{StaticResource H3}"
+                               Margin="0,0,0,5"/>
+                    <TextBlock Text="Monitors system processes, file operations, and local network connections"
+                               Style="{StaticResource BodyTextSecondary}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Radio Button -->
+                <RadioButton x:Name="HostSensorRadio"
+                            Grid.Column="2"
+                            GroupName="SensorType"
+                            VerticalAlignment="Center"
+                            IsChecked="True"/>
+            </Grid>
+        </Border>
+
+        <!-- Network Sensor Option -->
+        <Border x:Name="NetworkSensorCard"
+                Background="{StaticResource GlassBg}"
+                BorderBrush="{StaticResource GlassBorder}"
+                BorderThickness="2"
+                CornerRadius="8"
+                Padding="20"
+                Cursor="Hand"
+                MouseEnter="Card_MouseEnter"
+                MouseLeave="Card_MouseLeave"
+                MouseLeftButtonDown="NetworkSensorCard_Click">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Icon -->
+                <Border Grid.Column="0"
+                        Background="{StaticResource AccentSecondary}"
+                        CornerRadius="8"
+                        Width="60"
+                        Height="60"
+                        Margin="0,0,20,0">
+                    <TextBlock Text="🌐" 
+                               FontSize="32"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- Content -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Network Sensor" 
+                               Style="{StaticResource H3}"
+                               Margin="0,0,0,5"/>
+                    <TextBlock Text="Captures and analyzes network traffic (TCP, UDP, HTTP, DNS) for threat detection"
+                               Style="{StaticResource BodyTextSecondary}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Radio Button -->
+                <RadioButton x:Name="NetworkSensorRadio"
+                            Grid.Column="2"
+                            GroupName="SensorType"
+                            VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Info Box -->
+        <Border Background="{StaticResource WarningBg}"
+                BorderBrush="{StaticResource WarningBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="15"
+                Margin="0,20,0,0">
+            <StackPanel>
+                <TextBlock Text="ℹ️ Requirements" 
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource WarningText}"
+                           Margin="0,0,0,8"/>
+                <TextBlock Text="• Host Sensor: Requires Administrator privileges"
+                           Foreground="{StaticResource WarningText}"
+                           FontSize="12"
+                           Margin="0,0,0,4"/>
+                <TextBlock Text="• Network Sensor: Requires Administrator privileges and Npcap driver"
+                           Foreground="{StaticResource WarningText}"
+                           FontSize="12"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

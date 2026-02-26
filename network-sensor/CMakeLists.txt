@@ -32,6 +32,8 @@ set(SOURCES
     src/compressor.cpp
     src/mqtt_client.cpp
     src/service.cpp
+    src/http_client.cpp
+    src/auto_registration.cpp
 )
 
 # Header files
@@ -48,6 +50,8 @@ set(HEADERS
     include/compressor.h
     include/mqtt_client.h
     include/service.h
+    include/http_client.h
+    include/auto_registration.h
 )
 
 # Create executable
@@ -60,9 +64,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 # Compile definitions
+# Note: Using proper header order (winsock2.h before windows.h) instead of macros
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-    WIN32_LEAN_AND_MEAN
-    _WINSOCKAPI_
     NOMINMAX
 )
 
@@ -76,6 +79,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     ws2_32       # Winsock
     advapi32     # Windows Services
     userenv      # User environment
+    winhttp      # HTTP client
 )
 
 # Compiler flags

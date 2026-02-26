@@ -15,6 +15,8 @@ export class SuperAdminLogsService {
         eventType?: string;
         limit?: number;
         offset?: number;
+        startDate?: string;
+        endDate?: string;
     }) {
         const query = this.logsRepository.createQueryBuilder('log')
             .leftJoinAndSelect('log.sensor', 'sensor')
@@ -27,6 +29,14 @@ export class SuperAdminLogsService {
 
         if (options.eventType) {
             query.andWhere('log.eventType = :eventType', { eventType: options.eventType });
+        }
+
+        if (options.startDate) {
+            query.andWhere('log.eventTimestamp >= :startDate', { startDate: new Date(options.startDate) });
+        }
+
+        if (options.endDate) {
+            query.andWhere('log.eventTimestamp <= :endDate', { endDate: new Date(options.endDate) });
         }
 
         if (options.limit) {

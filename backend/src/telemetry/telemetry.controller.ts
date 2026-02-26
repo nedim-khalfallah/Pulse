@@ -1,7 +1,11 @@
-import { Controller, Get, Query, Post, Body } from '@nestjs/common';
+import { Controller, Get, Query, Post, Body, UseGuards, Request } from '@nestjs/common';
 import { CreateTelemetryBatchDto } from './dto/create-telemetry-batch.dto';
-import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { TelemetryService } from './telemetry.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { ApiKeyGuard } from '../auth/guards/api-key.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 
 @ApiTags('telemetry')
 @Controller('telemetry')
@@ -9,6 +13,9 @@ export class TelemetryController {
     constructor(private telemetryService: TelemetryService) { }
 
     @Get('events')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @ApiBearerAuth()
+    @RequirePermissions('telemetry.read')
     @ApiOperation({ summary: 'Get telemetry events' })
     @ApiQuery({ name: 'sensorId', required: false })
     @ApiQuery({ name: 'limit', required: false })
@@ -19,26 +26,23 @@ export class TelemetryController {
         );
     }
 
+    /**
+     * Ingest telemetry data from sensors.
+     * Protected by API key authentication (sensors use the client's API key).
+     */
     @Post('ingest')
-    @ApiOperation({ summary: 'Ingest telemetry batch' })
-    ingest(@Body() createBatchDto: CreateTelemetryBatchDto) {
-        // In a real scenario, we'd validate sensor via auth token/serial,
-        // and extract sensorId from there. For now, assuming sensorSerialNumber is in DTO.
-        // We need to resolve sensorId from serialNumber.
-        // The service should probably handle this resolution or we inject SensorsService?
-        // Let's pass the serial number down or resolve it here if we want to stick to IDs in DB.
-        // For simplicity now, we might need to resolve it.
-        // But TelemetryService doesn't have SensorsRepository.
-        // Let's assume we can fetch sensor by serial number in TelemetryService if we inject SensorsService or Repository?
-        // Or cleaner: TelemetryService shouldn't know about Sensors logic?
-        // Re-thinking: Ideally Authentication (Sensor Auth) provides the Sensor ID in the user object.
-        // If we use JWT for sensors (which we should via register -> login -> token), logic is cleaner.
-        // For now, let's mock the sensorId or require it in the DTO or resolve it.
-        // Given simplicity, let's just use a dummy sensorId or ask user to provide it, but DTO has serialNumber.
-        // I'll update TelemetryService to accept DTO and handle logic (maybe just store serialNumber for now if we can't resolve?)
-        // The schema uses sensor_id (BIGINT).
-        // I'll just pass a hardcoded 0 (or TODO comment) for now as authentication/resolution isn't fully wired for sensors yet.
-        const sensorId = 1; // Placeholder
+    @UseGuards(ApiKeyGuard)
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for sensor authentication' })
+    @ApiOperation({ summary: 'Ingest telemetry batch from sensor' })
+    ingest(@Request() req, @Body() createBatchDto: CreateTelemetryBatchDto) {
+        // Client info is attached by ApiKeyGuard
+        const clientId = req.client?.id;
+
+        // TODO: Resolve sensorId from serialNumber in the batch
+        // For now, the sensor should be identified by its serial number in the batch
+        const sensorId = 1; // Placeholder - should be resolved from serialNumber
+
         return this.telemetryService.ingestBatch(createBatchDto, sensorId);
     }
 }
+

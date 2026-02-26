@@ -1,0 +1,119 @@
+{
+  "version": 3,
+  "targets": {
+    "net8.0-windows7.0": {
+      "VetraGuard.SensorSetup.Core/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v8.0",
+        "compile": {
+          "bin/placeholder/VetraGuard.SensorSetup.Core.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/VetraGuard.SensorSetup.Core.dll": {}
+        }
+      }
+    },
+    "net8.0-windows7.0/win-x64": {
+      "VetraGuard.SensorSetup.Core/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v8.0",
+        "compile": {
+          "bin/placeholder/VetraGuard.SensorSetup.Core.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/VetraGuard.SensorSetup.Core.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "VetraGuard.SensorSetup.Core/1.0.0": {
+      "type": "project",
+      "path": "../VetraGuard.SensorSetup.Core/VetraGuard.SensorSetup.Core.csproj",
+      "msbuildProject": "../VetraGuard.SensorSetup.Core/VetraGuard.SensorSetup.Core.csproj"
+    }
+  },
+  "projectFileDependencyGroups": {
+    "net8.0-windows7.0": [
+      "VetraGuard.SensorSetup.Core >= 1.0.0"
+    ]
+  },
+  "packageFolders": {
+    "C:\\Users\\knedi\\.nuget\\packages\\": {},
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
+  },
+  "project": {
+    "version": "1.0.0",
+    "restore": {
+      "projectUniqueName": "C:\\VetraGuard\\sensor-setup-wizard\\VetraGuard.SensorSetup.UI\\VetraGuard.SensorSetup.UI.csproj",
+      "projectName": "VetraGuard.SensorSetup.UI",
+      "projectPath": "C:\\VetraGuard\\sensor-setup-wizard\\VetraGuard.SensorSetup.UI\\VetraGuard.SensorSetup.UI.csproj",
+      "packagesPath": "C:\\Users\\knedi\\.nuget\\packages\\",
+      "outputPath": "C:\\VetraGuard\\sensor-setup-wizard\\VetraGuard.SensorSetup.UI\\obj\\",
+      "projectStyle": "PackageReference",
+      "fallbackFolders": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+      ],
+      "configFilePaths": [
+        "C:\\Users\\knedi\\AppData\\Roaming\\NuGet\\NuGet.Config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config"
+      ],
+      "originalTargetFrameworks": [
+        "net8.0-windows"
+      ],
+      "sources": {
+        "https://api.nuget.org/v3/index.json": {}
+      },
+      "frameworks": {
+        "net8.0-windows7.0": {
+          "targetAlias": "net8.0-windows",
+          "projectReferences": {
+            "C:\\VetraGuard\\sensor-setup-wizard\\VetraGuard.SensorSetup.Core\\VetraGuard.SensorSetup.Core.csproj": {
+              "projectPath": "C:\\VetraGuard\\sensor-setup-wizard\\VetraGuard.SensorSetup.Core\\VetraGuard.SensorSetup.Core.csproj"
+            }
+          }
+        }
+      },
+      "warningProperties": {
+        "warnAsError": [
+          "NU1605"
+        ]
+      },
+      "restoreAuditProperties": {
+        "enableAudit": "true",
+        "auditLevel": "low",
+        "auditMode": "direct"
+      }
+    },
+    "frameworks": {
+      "net8.0-windows7.0": {
+        "targetAlias": "net8.0-windows",
+        "imports": [
+          "net461",
+          "net462",
+          "net47",
+          "net471",
+          "net472",
+          "net48",
+          "net481"
+        ],
+        "assetTargetFallback": true,
+        "warn": true,
+        "frameworkReferences": {
+          "Microsoft.NETCore.App": {
+            "privateAssets": "all"
+          },
+          "Microsoft.WindowsDesktop.App.WPF": {
+            "privateAssets": "none"
+          }
+        },
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\8.0.417/PortableRuntimeIdentifierGraph.json"
+      }
+    },
+    "runtimes": {
+      "win-x64": {
+        "#import": []
+      }
+    }
+  }
+}

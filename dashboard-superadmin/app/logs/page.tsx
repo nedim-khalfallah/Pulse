@@ -13,17 +13,29 @@ interface Log {
     client: { id: string; name: string };
 }
 
+// Classify log event types
+const AUDIT_EVENT_TYPES = ['login', 'logout', 'user_created', 'user_updated', 'user_deleted', 'config_changed', 'api_key_generated', 'client_created', 'client_updated', 'password_changed'];
+
+function isAuditEvent(eventType: string): boolean {
+    return AUDIT_EVENT_TYPES.some(t => eventType.toLowerCase().includes(t));
+}
+
 export default function LogsPage() {
     const [logs, setLogs] = useState<Log[]>([]);
     const [stats, setStats] = useState<any>(null);
     const [clients, setClients] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState<'list' | 'grouped'>('list');
+    const [activeTab, setActiveTab] = useState<'all' | 'system' | 'audit'>('all');
+
+
 
     // Filters
     const [searchTerm, setSearchTerm] = useState('');
     const [filterClient, setFilterClient] = useState('');
     const [filterType, setFilterType] = useState('');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
 
     // Expanded groups for grouped view
     const [expandedClients, setExpandedClients] = useState<Set<string>>(new Set());
@@ -36,7 +48,7 @@ export default function LogsPage() {
         setLoading(true);
         try {
             const [logsData, statsData, clientsData] = await Promise.all([
-                logsService.getAll({ limit: 100 }), // Get last 100 logs
+                logsService.getAll({ limit: 100, startDate: startDate || undefined, endDate: endDate || undefined }), // Get last 100 logs
                 logsService.getStats(),
                 clientsService.getAll(),
             ]);
@@ -65,7 +77,10 @@ export default function LogsPage() {
             JSON.stringify(log.payload).toLowerCase().includes(searchTerm.toLowerCase());
         const matchesClient = !filterClient || log.client?.id === filterClient;
         const matchesType = !filterType || log.eventType === filterType;
-        return matchesSearch && matchesClient && matchesType;
+        const matchesTab = activeTab === 'all' ||
+            (activeTab === 'audit' && isAuditEvent(log.eventType)) ||
+            (activeTab === 'system' && !isAuditEvent(log.eventType));
+        return matchesSearch && matchesClient && matchesType && matchesTab;
     });
 
     // Group logs by client
@@ -111,6 +126,22 @@ export default function LogsPage() {
                         Group by Client
                     </button>
                 </div>
+            </div>
+
+            {/* Log Type Tabs */}
+            <div className="flex gap-0 border-b border-border-medium">
+                {(['all', 'system', 'audit'] as const).map(tab => (
+                    <button
+                        key={tab}
+                        onClick={() => setActiveTab(tab)}
+                        className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${activeTab === tab
+                                ? 'border-text-primary text-text-primary'
+                                : 'border-transparent text-text-secondary hover:text-text-primary'
+                            }`}
+                    >
+                        {tab === 'all' ? 'All Logs' : tab === 'system' ? 'System Logs' : 'Audit Logs'}
+                    </button>
+                ))}
             </div>
 
             {/* Stats Cards */}
@@ -164,6 +195,41 @@ export default function LogsPage() {
                             ))}
                         </select>
                     </div>
+                    <div>
+                        <label className="block text-xs text-text-tertiary mb-1">From</label>
+                        <input
+                            type="date"
+                            value={startDate}
+                            onChange={(e) => setStartDate(e.target.value)}
+                            className="w-full"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-xs text-text-tertiary mb-1">To</label>
+                        <input
+                            type="date"
+                            value={endDate}
+                            onChange={(e) => setEndDate(e.target.value)}
+                            className="w-full"
+                        />
+                    </div>
+                    <div className="flex items-end gap-2">
+                        <button
+                            onClick={fetchData}
+                            className="btn btn-primary w-full"
+                        >
+                            Apply
+                        </button>
+                        {(startDate || endDate) && (
+                            <button
+                                onClick={() => { setStartDate(''); setEndDate(''); }}
+                                className="btn btn-secondary whitespace-nowrap"
+                                title="Clear dates"
+                            >
+                                ✕
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -186,7 +252,7 @@ export default function LogsPage() {
                                     filteredLogs.map((log) => (
                                         <tr key={log.id}>
                                             <td>
-                                                <span className="text-xs font-mono text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium">
+                                                <span className="text-xs font-mono text-text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium">
                                                     {log.eventType}
                                                 </span>
                                             </td>
@@ -250,7 +316,7 @@ export default function LogsPage() {
                                             {group.logs.map((log) => (
                                                 <tr key={log.id}>
                                                     <td className="w-32">
-                                                        <span className="text-xs font-mono text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium">
+                                                        <span className="text-xs font-mono text-text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium">
                                                             {log.eventType}
                                                         </span>
                                                     </td>

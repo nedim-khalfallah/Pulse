@@ -11,8 +11,15 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     const router = useRouter();
     const isLoginPage = pathname === '/login';
     const [isAuth, setIsAuth] = useState<boolean | null>(null);
+    const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    useEffect(() => {
+        if (!mounted) return;
+
         // Check authentication status on mount and path change
         const checkAuth = () => {
             const authenticated = isAuthenticated();
@@ -28,12 +35,14 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         checkAuth();
 
         // Add event listener for storage changes (handle logout from other tabs)
-        window.addEventListener('storage', checkAuth);
-        return () => window.removeEventListener('storage', checkAuth);
-    }, [pathname, isLoginPage, router]);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('storage', checkAuth);
+            return () => window.removeEventListener('storage', checkAuth);
+        }
+    }, [pathname, isLoginPage, router, mounted]);
 
-    // Show loading or nothing while checking auth to prevent flash
-    if (isAuth === null) {
+    // Show loading while mounting or checking auth to prevent flash
+    if (!mounted || isAuth === null) {
         return <div className="min-h-screen bg-bg-primary flex items-center justify-center text-text-secondary">Loading...</div>;
     }
 

@@ -1,0 +1,38 @@
+\input{preamble}
+
+\begin{document}
+
+% ==================== FRONT MATTER ====================
+\pagenumbering{roman}
+\setcounter{page}{1}
+\pagestyle{plain}
+
+\input{frontmatter/titlepage}
+\input{frontmatter/approval}
+\input{frontmatter/declaration}
+\input{frontmatter/workterm}
+\input{frontmatter/abstract}
+\input{frontmatter/dedications}
+\input{frontmatter/acknowledgement}
+\input{frontmatter/toc}
+\input{frontmatter/abbreviations}
+
+% ==================== MAIN CONTENT ====================
+\newpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\pagestyle{fancy}
+
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_methodology}
+\input{chapters/04_iterations}
+\input{chapters/05_results}
+\input{chapters/06_discussion}
+\input{chapters/07_conclusions}
+
+% ==================== REFERENCES ====================
+\newpage
+\printbibliography[heading=bibintoc, title={References}]
+
+\end{document}

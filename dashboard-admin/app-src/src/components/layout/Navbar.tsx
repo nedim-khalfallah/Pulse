@@ -3,9 +3,10 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, AlertTriangle, Radio, FileText, User, LogOut, ChevronDown, Moon, Sun, BookOpen, HelpCircle, Bell } from 'lucide-react';
+import { LayoutDashboard, AlertTriangle, Radio, FileText, User, LogOut, ChevronDown, BookOpen, HelpCircle, Bell } from 'lucide-react';
 import NotificationsMenu from '../common/NotificationsMenu';
 import LanguageSwitcher from '../common/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { mockNotifications } from '@/lib/mock-notifications';
 import { useTranslation } from '@/i18n/provider';
 import { useAuth } from '@/lib/auth-context';
@@ -19,7 +20,6 @@ export default function Navbar() {
     const [showNotifications, setShowNotifications] = useState(false);
     const [isVisible, setIsVisible] = useState(true);
     const [lastScrollY, setLastScrollY] = useState(0);
-    const [theme, setTheme] = useState<'dark' | 'light'>('dark');
     const { t } = useTranslation();
 
     const [unreadCount, setUnreadCount] = useState(0);
@@ -46,11 +46,7 @@ export default function Navbar() {
         return () => clearInterval(interval);
     }, [user, pathname]);
 
-    useEffect(() => {
-        const savedTheme = localStorage.getItem('theme') as 'dark' | 'light' || 'dark';
-        setTheme(savedTheme);
-        document.documentElement.setAttribute('data-theme', savedTheme);
-    }, []);
+
 
     useEffect(() => {
         const handleScroll = () => {
@@ -86,12 +82,7 @@ export default function Navbar() {
         };
     }, []);
 
-    const toggleTheme = () => {
-        const newTheme = theme === 'dark' ? 'light' : 'dark';
-        setTheme(newTheme);
-        localStorage.setItem('theme', newTheme);
-        document.documentElement.setAttribute('data-theme', newTheme);
-    };
+
 
     const handleLogout = () => {
         logout();
@@ -158,9 +149,7 @@ export default function Navbar() {
 
                 <LanguageSwitcher />
 
-                <button onClick={toggleTheme} className={styles.themeToggle} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-                    {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-                </button>
+                <ThemeToggle />
 
                 <div className={styles.userMenu} ref={menuRef}>
                     <button

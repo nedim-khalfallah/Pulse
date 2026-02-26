@@ -73,6 +73,54 @@ export class UsersService {
         return user;
     }
 
+    /**
+     * Find user with full roles and permissions loaded for RBAC
+     * Returns user object with flattened roles and permissions arrays
+     */
+    async findByIdWithRolesAndPermissions(id: number): Promise<{
+        user: User;
+        roles: string[];
+        permissions: string[];
+    }> {
+        const user = await this.usersRepository.findOne({
+            where: { id: id.toString(), deletedAt: IsNull() },
+            relations: [
+                'userRoles',
+                'userRoles.role',
+                'userRoles.role.rolePermissions',
+                'userRoles.role.rolePermissions.permission',
+            ],
+        });
+
+        if (!user) {
+            throw new NotFoundException(`User with ID ${id} not found`);
+        }
+
+        // Extract flat list of role names
+        const roles = user.userRoles
+            ?.map((ur) => ur.role?.name)
+            .filter((name): name is string => !!name) || [];
+
+        // Extract flat list of permission strings (resource.action format)
+        const permissions = new Set<string>();
+        user.userRoles?.forEach((ur) => {
+            ur.role?.rolePermissions?.forEach((rp) => {
+                if (rp.permission) {
+                    // Use the name if available, otherwise construct from resource.action
+                    const permName = rp.permission.name ||
+                        `${rp.permission.resource}.${rp.permission.action}`;
+                    permissions.add(permName);
+                }
+            });
+        });
+
+        return {
+            user,
+            roles,
+            permissions: Array.from(permissions),
+        };
+    }
+
     async update(id: number, updateUserDto: UpdateUserDto): Promise<User> {
         const user = await this.findOne(id);
         this.usersRepository.merge(user, updateUserDto);

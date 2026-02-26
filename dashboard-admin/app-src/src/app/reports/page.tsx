@@ -1,34 +1,90 @@
 'use client';
 
-import { mockReports } from '@/lib/mock-reports';
-import Link from 'next/link';
-import { FileText, Clock, TrendingUp } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { FileText, Clock, TrendingUp, Download, BarChart2, AlertTriangle, Radio } from 'lucide-react';
 import styles from './reports.module.css';
 
+interface Statistics {
+    totalAlerts: number;
+    criticalAlerts: number;
+    highAlerts: number;
+    mediumAlerts: number;
+    lowAlerts: number;
+    activeSensors: number;
+    totalSensors: number;
+    eventsToday: number;
+}
+
 export default function ReportsPage() {
+    const [stats, setStats] = useState<Statistics | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isGenerating, setIsGenerating] = useState(false);
+    const [generateMsg, setGenerateMsg] = useState('');
+    const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+    const fetchStats = useCallback(async () => {
+        setIsLoading(true);
+        try {
+            const { reportsService } = await import('@/lib/api-services');
+            const data = await reportsService.getStatistics();
+            setStats(data);
+            setLastUpdated(new Date());
+        } catch (error) {
+            console.error('Failed to fetch statistics:', error);
+            // Fallback placeholder
+            setStats({
+                totalAlerts: 0,
+                criticalAlerts: 0,
+                highAlerts: 0,
+                mediumAlerts: 0,
+                lowAlerts: 0,
+                activeSensors: 0,
+                totalSensors: 0,
+                eventsToday: 0,
+            });
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchStats();
+    }, [fetchStats]);
+
+    const handleGenerateReport = async (type: 'alerts' | 'sensors') => {
+        setIsGenerating(true);
+        setGenerateMsg('');
+        try {
+            const { reportsService } = await import('@/lib/api-services');
+            const blob = type === 'alerts'
+                ? await reportsService.exportAlerts()
+                : await reportsService.exportSensors();
+
+            // Trigger download
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `vetraguard-${type}-report-${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            setGenerateMsg(`${type === 'alerts' ? 'Alerts' : 'Sensors'} report downloaded successfully.`);
+        } catch (error: any) {
+            setGenerateMsg(error.response?.data?.message || 'Failed to generate report. Please try again.');
+        } finally {
+            setIsGenerating(false);
+        }
+    };
+
     const formatTimeAgo = (date: Date) => {
         const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
         if (seconds < 60) return 'just now';
         const minutes = Math.floor(seconds / 60);
         if (minutes < 60) return `${minutes}m ago`;
         const hours = Math.floor(minutes / 60);
-        if (hours < 24) return `${hours}h ago`;
-        const days = Math.floor(hours / 24);
-        return `${days}d ago`;
+        return `${hours}h ago`;
     };
-
-    const getSeverityColor = (severity: string) => {
-        switch (severity) {
-            case 'high': return 'var(--status-critical)';
-            case 'medium': return 'var(--status-warning)';
-            case 'low': return 'var(--status-success)';
-            default: return 'var(--text-secondary)';
-        }
-    };
-
-    const latestUpdate = mockReports.length > 0
-        ? formatTimeAgo(new Date(Math.max(...mockReports.map(r => r.generatedAt.getTime()))))
-        : 'No reports';
 
     return (
         <div className={styles.container}>
@@ -36,73 +92,118 @@ export default function ReportsPage() {
                 <div>
                     <h1 className={styles.title}>Security Reports</h1>
                     <p className={styles.subtitle}>
-                        AI-generated summaries of system activity, threats, and security posture
+                        Export and analyze security data from your sensors and alerts
                     </p>
                 </div>
                 <div className={styles.headerActions}>
-                    <div className={styles.metadata}>
-                        <div className={styles.metadataItem}>
-                            <Clock size={16} />
-                            <span>Last updated: {latestUpdate}</span>
+                    {lastUpdated && (
+                        <div className={styles.metadata}>
+                            <div className={styles.metadataItem}>
+                                <Clock size={16} />
+                                <span>Updated: {formatTimeAgo(lastUpdated)}</span>
+                            </div>
                         </div>
-                    </div>
+                    )}
                     <button
                         className={styles.generateBtn}
-                        onClick={() => alert('Report generation triggered. This would call your SLM API in production.')}
+                        onClick={() => fetchStats()}
+                        disabled={isLoading}
                     >
                         <TrendingUp size={16} />
-                        Generate Report
+                        Refresh Stats
                     </button>
                 </div>
             </div>
 
-            <div className={styles.reportsList}>
-                {mockReports.map((report) => (
-                    <Link
-                        key={report.id}
-                        href={`/reports/${report.id}`}
-                        className={styles.reportCard}
-                    >
-                        <div className={styles.cardHeader}>
-                            <div className={styles.cardIcon}>
-                                <FileText size={24} />
-                            </div>
-                            <div className={styles.cardContent}>
-                                <h3 className={styles.reportTitle}>{report.title}</h3>
-                                <p className={styles.reportPeriod}>{report.period}</p>
-                            </div>
-                            <div
-                                className={styles.severityBadge}
-                                style={{ color: getSeverityColor(report.severity) }}
-                            >
-                                {report.severity.toUpperCase()}
-                            </div>
-                        </div>
-
-                        <div className={styles.cardFooter}>
-                            <div className={styles.footerMeta}>
-                                <span>{report.metadata.alertCount} alerts</span>
-                                <span>•</span>
-                                <span>{report.metadata.sensorCount} sensors</span>
-                            </div>
-                            <div className={styles.timestamp}>
-                                Generated {formatTimeAgo(report.generatedAt)}
-                            </div>
-                        </div>
-
-                        <div className={styles.viewButton}>
-                            View Report →
-                        </div>
-                    </Link>
-                ))}
-            </div>
-
-            {mockReports.length === 0 && (
-                <div className={styles.emptyState}>
-                    <FileText size={48} />
-                    <p>No reports available</p>
+            {generateMsg && (
+                <div className={`${styles.msgBanner} ${generateMsg.includes('Failed') ? styles.msgError : styles.msgSuccess}`}>
+                    {generateMsg}
                 </div>
             )}
+
+            {/* Statistics Cards */}
+            {isLoading ? (
+                <div className={styles.loadingState}>Loading statistics...</div>
+            ) : stats && (
+                <div className={styles.statsGrid}>
+                    <div className={styles.statCard}>
+                        <div className={styles.statIcon}><AlertTriangle size={20} /></div>
+                        <div className={styles.statValue}>{stats.totalAlerts ?? 0}</div>
+                        <div className={styles.statLabel}>Total Alerts</div>
+                    </div>
+                    <div className={`${styles.statCard} ${styles.critical}`}>
+                        <div className={styles.statIcon}><AlertTriangle size={20} /></div>
+                        <div className={styles.statValue}>{stats.criticalAlerts ?? 0}</div>
+                        <div className={styles.statLabel}>Critical</div>
+                    </div>
+                    <div className={`${styles.statCard} ${styles.high}`}>
+                        <div className={styles.statIcon}><AlertTriangle size={20} /></div>
+                        <div className={styles.statValue}>{stats.highAlerts ?? 0}</div>
+                        <div className={styles.statLabel}>High</div>
+                    </div>
+                    <div className={`${styles.statCard} ${styles.medium}`}>
+                        <div className={styles.statIcon}><AlertTriangle size={20} /></div>
+                        <div className={styles.statValue}>{stats.mediumAlerts ?? 0}</div>
+                        <div className={styles.statLabel}>Medium</div>
+                    </div>
+                    <div className={styles.statCard}>
+                        <div className={styles.statIcon}><Radio size={20} /></div>
+                        <div className={styles.statValue}>{stats.activeSensors ?? 0}/{stats.totalSensors ?? 0}</div>
+                        <div className={styles.statLabel}>Active Sensors</div>
+                    </div>
+                    <div className={styles.statCard}>
+                        <div className={styles.statIcon}><BarChart2 size={20} /></div>
+                        <div className={styles.statValue}>{(stats.eventsToday ?? 0).toLocaleString()}</div>
+                        <div className={styles.statLabel}>Events Today</div>
+                    </div>
+                </div>
+            )}
+
+            {/* Export Cards */}
+            <h2 className={styles.sectionTitle}>Export Reports</h2>
+            <div className={styles.reportsList}>
+                <div className={styles.reportCard}>
+                    <div className={styles.cardHeader}>
+                        <div className={styles.cardIcon}><FileText size={24} /></div>
+                        <div className={styles.cardContent}>
+                            <h3 className={styles.reportTitle}>Alerts Report</h3>
+                            <p className={styles.reportPeriod}>Export all alerts as CSV</p>
+                        </div>
+                    </div>
+                    <div className={styles.cardFooter}>
+                        <span className={styles.footerMeta}>Includes severity, status, timestamps, and sensor info</span>
+                        <button
+                            className={styles.exportBtn}
+                            onClick={() => handleGenerateReport('alerts')}
+                            disabled={isGenerating}
+                        >
+                            <Download size={14} />
+                            {isGenerating ? 'Generating...' : 'Export CSV'}
+                        </button>
+                    </div>
+                </div>
+
+                <div className={styles.reportCard}>
+                    <div className={styles.cardHeader}>
+                        <div className={styles.cardIcon}><Radio size={24} /></div>
+                        <div className={styles.cardContent}>
+                            <h3 className={styles.reportTitle}>Sensors Report</h3>
+                            <p className={styles.reportPeriod}>Export all sensor data as CSV</p>
+                        </div>
+                    </div>
+                    <div className={styles.cardFooter}>
+                        <span className={styles.footerMeta}>Includes status, location, last seen, and event counts</span>
+                        <button
+                            className={styles.exportBtn}
+                            onClick={() => handleGenerateReport('sensors')}
+                            disabled={isGenerating}
+                        >
+                            <Download size={14} />
+                            {isGenerating ? 'Generating...' : 'Export CSV'}
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }

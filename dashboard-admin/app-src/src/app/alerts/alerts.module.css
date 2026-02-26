@@ -47,11 +47,67 @@
     color: var(--bg-primary);
 }
 
+.exportBtn {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: var(--font-medium);
+    background: var(--accent-primary);
+    color: white;
+    border: none;
+    transition: all var(--transition-fast);
+    margin-right: 0.75rem;
+}
+
+.exportBtn:hover:not(:disabled) {
+    background: var(--accent-secondary);
+    transform: translateY(-1px);
+}
+
+.exportBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+
 .filters {
     display: flex;
     gap: 0.75rem;
     align-items: center;
     margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+}
+
+.searchWrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.searchIcon {
+    position: absolute;
+    left: 0.75rem;
+    color: var(--text-tertiary);
+    pointer-events: none;
+}
+
+.searchInput {
+    padding: 0.625rem 1rem 0.625rem 2.25rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    width: 220px;
+    transition: border-color var(--transition-fast);
+}
+
+.searchInput:focus {
+    outline: none;
+    border-color: var(--accent-primary);
 }
 
 .filter {
@@ -175,8 +231,230 @@
     transition: all var(--transition-fast);
 }
 
-.actionBtn:hover {
+.actionBtn:hover:not(:disabled) {
     background: var(--bg-elevated);
     color: var(--text-primary);
     border-color: var(--border-medium);
+}
+
+.actionBtn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.actionBtnDone {
+    background: rgba(16, 185, 129, 0.1) !important;
+    color: var(--status-success) !important;
+    border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+/* Card action buttons */
+.cardActions {
+    display: flex;
+    gap: 0.375rem;
+    justify-content: flex-end;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.cardActionBtn {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-subtle);
+    transition: all var(--transition-fast);
+    cursor: pointer;
+}
+
+.cardActionBtn:hover:not(:disabled) {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.cardActionBtn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* Loading / empty states */
+.loadingState,
+.emptyState {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+}
+
+/* Bulk action bar */
+.bulkBar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-md);
+    margin-bottom: 1rem;
+}
+
+.bulkCount {
+    font-size: 0.875rem;
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+}
+
+.bulkAckBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.5rem 1rem;
+    background: var(--text-primary);
+    color: var(--bg-primary);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    font-weight: var(--font-semibold);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.bulkAckBtn:hover:not(:disabled) {
+    opacity: 0.85;
+}
+
+.bulkAckBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.bulkClearBtn {
+    padding: 0.5rem 0.875rem;
+    background: transparent;
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.bulkClearBtn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-medium);
+}
+
+/* Checkbox */
+.checkbox {
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+    accent-color: var(--text-primary);
+    flex-shrink: 0;
+}
+
+/* Select all row */
+.selectAllRow {
+    grid-column: 1 / -1;
+    padding: 0.5rem 0;
+}
+
+.selectAllLabel {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+/* Selected card highlight */
+.alertCardSelected {
+    border-color: var(--text-primary) !important;
+    background: var(--bg-elevated) !important;
+}
+
+/* Delete button */
+.actionBtnDelete:hover:not(:disabled) {
+    color: #ef4444 !important;
+    border-color: #ef4444 !important;
+}
+
+/* Confirmation modal */
+.modalOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.modal {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-xl);
+    padding: 1.75rem;
+    max-width: 420px;
+    width: 90%;
+}
+
+.modalTitle {
+    font-size: 1.125rem;
+    font-weight: var(--font-semibold);
+    margin-bottom: 0.75rem;
+}
+
+.modalBody {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+    line-height: 1.6;
+}
+
+.modalActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
+.cancelBtn {
+    padding: 0.5rem 1.25rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-medium);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.cancelBtn:hover {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.deleteBtn {
+    padding: 0.5rem 1.25rem;
+    border-radius: var(--radius-md);
+    background: #ef4444;
+    border: 1px solid #ef4444;
+    color: #fff;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.deleteBtn:hover {
+    background: #dc2626;
+}
+
+.deleteBtn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }

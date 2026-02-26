@@ -1,16 +1,19 @@
-import { Controller, Get, Param, Query, Patch, Body, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Param, Query, Patch, Delete, Body, UseGuards, Request, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { AlertsService } from './alerts.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 
 @ApiTags('alerts')
 @Controller('alerts')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class AlertsController {
     constructor(private alertsService: AlertsService) { }
 
     @Get()
+    @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get all alerts with optional filters' })
     @ApiQuery({ name: 'severity', required: false })
     @ApiQuery({ name: 'state', required: false })
@@ -30,6 +33,7 @@ export class AlertsController {
     }
 
     @Get('stats/severity')
+    @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert severity counts' })
     getSeverityCounts(@Request() req) {
         const clientId = req.user.clientId;
@@ -37,6 +41,7 @@ export class AlertsController {
     }
 
     @Get('stats/state')
+    @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert state counts' })
     getStateCounts(@Request() req) {
         const clientId = req.user.clientId;
@@ -44,6 +49,7 @@ export class AlertsController {
     }
 
     @Get(':id')
+    @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert by ID' })
     findOne(@Request() req, @Param('id') id: string) {
         const clientId = req.user.clientId;
@@ -51,6 +57,7 @@ export class AlertsController {
     }
 
     @Get(':id/transitions')
+    @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert state transition history' })
     getTransitions(@Request() req, @Param('id') id: string) {
         const clientId = req.user.clientId;
@@ -58,6 +65,7 @@ export class AlertsController {
     }
 
     @Patch(':id/status')
+    @RequirePermissions('alerts.write', 'alerts.manage')
     @ApiOperation({ summary: 'Update alert status' })
     updateStatus(
         @Request() req,
@@ -71,10 +79,19 @@ export class AlertsController {
     }
 
     @Patch(':id/assign')
+    @RequirePermissions('alerts.manage')
     @ApiOperation({ summary: 'Assign alert to user' })
     assign(@Request() req, @Param('id') id: string, @Body('userId') userId: number) {
         const clientId = req.user.clientId;
         return this.alertsService.assign(clientId, +id, userId);
     }
-}
 
+    @Delete(':id')
+    @RequirePermissions('alerts.manage')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({ summary: 'Delete an alert' })
+    async remove(@Request() req, @Param('id') id: string) {
+        const clientId = req.user.clientId;
+        await this.alertsService.deleteAlert(clientId, +id);
+    }
+}

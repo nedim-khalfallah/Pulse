@@ -1,16 +1,19 @@
 import { Controller, Get, Query, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { LogsService } from './logs.service';
 
 @ApiTags('logs')
 @Controller('logs')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class LogsController {
     constructor(private readonly logsService: LogsService) { }
 
     @Get('system')
+    @RequirePermissions('logs.read')
     @ApiOperation({ summary: 'Get system logs for authenticated user\'s client' })
     @ApiQuery({ name: 'level', required: false })
     @ApiQuery({ name: 'component', required: false })
@@ -35,6 +38,7 @@ export class LogsController {
     }
 
     @Get('audit')
+    @RequirePermissions('logs.read')
     @ApiOperation({ summary: 'Get audit logs for authenticated user\'s client' })
     @ApiQuery({ name: 'action', required: false })
     @ApiQuery({ name: 'userId', required: false })
@@ -58,3 +62,4 @@ export class LogsController {
         });
     }
 }
+

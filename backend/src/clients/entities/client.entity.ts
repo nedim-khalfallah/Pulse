@@ -62,6 +62,17 @@ export class Client {
     @Column({ name: 'expires_at', type: 'timestamp', nullable: true })
     expiresAt: Date | null;
 
+    // Telemetry Storage Settings
+    @Column({ name: 'store_telemetry_events', type: 'boolean', default: false })
+    storeTelemetryEvents: boolean;
+
+    @Column({ name: 'telemetry_retention_days', type: 'int', default: 30 })
+    telemetryRetentionDays: number;
+
+    // API Key for Sensor Auto-Registration
+    @Column({ name: 'api_key', type: 'varchar', nullable: true, unique: true })
+    apiKey: string | null;
+
     @DeleteDateColumn({ name: 'deleted_at', nullable: true })
     deletedAt: Date | null;
 

@@ -1,0 +1,247 @@
+.page {
+    padding: var(--page-padding);
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 2rem;
+}
+
+.title {
+    font-size: 1.875rem;
+    font-weight: var(--font-semibold);
+    margin-bottom: 0.25rem;
+}
+
+.subtitle {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
+.lastUpdate {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+}
+
+.loading {
+    text-align: center;
+    padding: 3rem;
+    color: var(--text-secondary);
+}
+
+/* Status Card */
+.statusCard {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    background: var(--bg-secondary);
+    border: 2px solid;
+    border-radius: var(--radius-lg);
+    margin-bottom: 2rem;
+}
+
+.statusCard.success {
+    border-color: var(--status-success);
+    background: rgba(16, 185, 129, 0.05);
+}
+
+.statusCard.warning {
+    border-color: var(--status-warning);
+    background: rgba(251, 191, 36, 0.05);
+}
+
+.statusCard.error {
+    border-color: var(--status-error);
+    background: rgba(239, 68, 68, 0.05);
+}
+
+.statusIcon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.iconSuccess {
+    color: var(--status-success);
+}
+
+.iconWarning {
+    color: var(--status-warning);
+}
+
+.iconError {
+    color: var(--status-error);
+}
+
+.statusLabel {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.25rem;
+}
+
+.statusValue {
+    font-size: 1.5rem;
+    font-weight: var(--font-bold);
+}
+
+.uptimeSection {
+    margin-left: auto;
+    text-align: right;
+}
+
+.uptimeLabel {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    margin-bottom: 0.25rem;
+}
+
+.uptimeValue {
+    font-size: 1.125rem;
+    font-weight: var(--font-semibold);
+}
+
+/* Services Grid */
+.servicesGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 2rem;
+}
+
+.serviceCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+}
+
+.serviceHeader {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.serviceHeader h3 {
+    font-size: 1rem;
+    font-weight: var(--font-semibold);
+}
+
+.serviceBody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+}
+
+.metric {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.metricLabel {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+}
+
+.metricValue {
+    font-size: 0.875rem;
+    font-weight: var(--font-medium);
+}
+
+.badge {
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--radius-full);
+    font-size: 0.75rem;
+    font-weight: var(--font-semibold);
+    text-transform: capitalize;
+}
+
+.badge.success {
+    background: rgba(16, 185, 129, 0.1);
+    color: var(--status-success);
+}
+
+.badge.warning {
+    background: rgba(251, 191, 36, 0.1);
+    color: var(--status-warning);
+}
+
+.badge.error {
+    background: rgba(239, 68, 68, 0.1);
+    color: var(--status-error);
+}
+
+.badge.neutral {
+    background: var(--bg-elevated);
+    color: var(--text-secondary);
+}
+
+/* Metrics Section */
+.metricsSection {
+    margin-bottom: 2rem;
+}
+
+.sectionTitle {
+    font-size: 1.25rem;
+    font-weight: var(--font-semibold);
+    margin-bottom: 1rem;
+}
+
+.metricsGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.metricCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    text-align: center;
+}
+
+.metricCardLabel {
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.5rem;
+}
+
+.metricCardValue {
+    font-size: 2rem;
+    font-weight: var(--font-bold);
+}
+
+/* Refresh Button */
+.refreshButton {
+    display: block;
+    margin: 0 auto;
+    padding: 0.75rem 2rem;
+    background: var(--accent-primary);
+    color: white;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: var(--font-medium);
+    transition: all var(--transition-fast);
+}
+
+.refreshButton:hover:not(:disabled) {
+    background: var(--accent-secondary);
+    transform: translateY(-1px);
+}
+
+.refreshButton:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

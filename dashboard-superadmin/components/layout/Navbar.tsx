@@ -10,6 +10,8 @@ export default function Navbar() {
     const menuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
+        if (typeof window === 'undefined') return;
+
         const handleClickOutside = (event: MouseEvent) => {
             if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
                 setShowUserMenu(false);

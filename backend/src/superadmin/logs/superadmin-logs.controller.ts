@@ -17,17 +17,23 @@ export class SuperAdminLogsController {
     @ApiQuery({ name: 'eventType', required: false })
     @ApiQuery({ name: 'limit', required: false })
     @ApiQuery({ name: 'offset', required: false })
+    @ApiQuery({ name: 'startDate', required: false })
+    @ApiQuery({ name: 'endDate', required: false })
     async findAll(
         @Query('clientId') clientId?: string,
         @Query('eventType') eventType?: string,
         @Query('limit') limit?: string,
         @Query('offset') offset?: string,
+        @Query('startDate') startDate?: string,
+        @Query('endDate') endDate?: string,
     ) {
         return this.superAdminLogsService.findAll({
             clientId,
             eventType,
             limit: limit ? +limit : undefined,
             offset: offset ? +offset : undefined,
+            startDate,
+            endDate,
         });
     }
 

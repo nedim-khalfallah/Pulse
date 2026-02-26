@@ -8,7 +8,6 @@ import {
     Server,
     Wifi,
     Activity,
-    Cpu,
     HardDrive,
     Clock,
     ChevronDown,
@@ -51,18 +50,23 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
     const sensorId = params.id;
 
     const [sensor, setSensor] = useState<Sensor | null>(null);
+    const [allSensors, setAllSensors] = useState<Sensor[]>([]);
     const [activeTab, setActiveTab] = useState<'terminal' | 'charts'>('charts');
     const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
     const [logs, setLogs] = useState<LogEntry[]>([]);
     const [chartData, setChartData] = useState<any[]>([]);
 
     useEffect(() => {
-        // Fetch sensor by ID
-        async function fetchSensor() {
+        // Fetch sensor by ID and all sensors for switcher
+        async function fetchData() {
             try {
                 const { sensorsService } = await import('@/lib/api-services');
-                const foundSensor = await sensorsService.getSensorById(sensorId);
+                const [foundSensor, allData] = await Promise.all([
+                    sensorsService.getSensorById(sensorId),
+                    sensorsService.getSensors(),
+                ]);
                 setSensor(foundSensor);
+                setAllSensors(allData);
             } catch (error) {
                 console.error('Failed to fetch sensor:', error);
                 // Fallback to mock data if API fails
@@ -70,9 +74,10 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                 const allSensors = getSensors();
                 const found = allSensors.find(s => s.id === sensorId);
                 if (found) setSensor(found);
+                setAllSensors(allSensors);
             }
         }
-        fetchSensor();
+        fetchData();
     }, [sensorId]);
 
     // Simulate Realtime Data Stream
@@ -139,8 +144,20 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
 
                         {isSwitcherOpen && (
                             <div className={styles.switcherDropdown}>
-                                {/* Note: In production, fetch sensors from API here or use a context */}
-                                {/* For now, keeping as is until full sensors list integration */}
+                                {allSensors.length === 0 ? (
+                                    <div style={{ padding: '0.75rem 1rem', color: 'var(--text-secondary)', fontSize: '0.8125rem' }}>
+                                        No other sensors
+                                    </div>
+                                ) : allSensors.map((s) => (
+                                    <button
+                                        key={s.id}
+                                        className={`${styles.switcherItem} ${s.id === sensorId ? styles.switcherItemActive : ''}`}
+                                        onClick={() => { setIsSwitcherOpen(false); router.push(`/sensors/${s.id}`); }}
+                                    >
+                                        <span>{s.hostname}</span>
+                                        <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)' }}>{s.ipAddress}</span>
+                                    </button>
+                                ))}
                             </div>
                         )}
                     </div>
@@ -151,34 +168,34 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
             <section className={styles.overviewStats}>
                 <div className={styles.statCard}>
                     <div className={styles.statHeader}>
-                        Events / Sec <Activity size={16} />
+                        Events Today <Activity size={16} />
                     </div>
                     <div className={styles.statValue}>
-                        42 <span className={styles.statUnit}>eps</span>
+                        {sensor.eventsToday.toLocaleString()} <span className={styles.statUnit}>events</span>
                     </div>
                 </div>
                 <div className={styles.statCard}>
                     <div className={styles.statHeader}>
-                        CPU Usage <Cpu size={16} />
+                        Sensor Type <Server size={16} />
                     </div>
-                    <div className={styles.statValue}>
-                        12% <span className={styles.statUnit}>avg</span>
+                    <div className={styles.statValue} style={{ fontSize: '1.25rem' }}>
+                        {sensor.type}
                     </div>
                 </div>
                 <div className={styles.statCard}>
                     <div className={styles.statHeader}>
-                        Memory <HardDrive size={16} />
+                        IP Address <HardDrive size={16} />
                     </div>
-                    <div className={styles.statValue}>
-                        254 <span className={styles.statUnit}>MB</span>
+                    <div className={styles.statValue} style={{ fontSize: '1.1rem', fontFamily: 'var(--font-mono)' }}>
+                        {sensor.ipAddress || '—'}
                     </div>
                 </div>
                 <div className={styles.statCard}>
                     <div className={styles.statHeader}>
                         Last Heartbeat <Clock size={16} />
                     </div>
-                    <div className={styles.statValue} style={{ fontSize: '1.25rem' }}>
-                        Just now
+                    <div className={styles.statValue} style={{ fontSize: '1.1rem' }}>
+                        {new Date(sensor.lastHeartbeat).toLocaleTimeString()}
                     </div>
                 </div>
             </section>

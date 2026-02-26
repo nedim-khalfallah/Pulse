@@ -18,21 +18,26 @@ bool MqttClient::Connect() {
         std::make_unique<mqtt::async_client>(server_uri, config_.client_id);
 
     client_->set_connection_lost_handler([this](const std::string &cause) {
-      std::cerr << "MQTT connection lost: " << cause << std::endl;
+      // Only log if this is a genuine disconnect with a cause
+      if (!cause.empty()) {
+        std::cerr << "MQTT connection lost: " << cause << std::endl;
+      }
       connected_ = false;
     });
 
     // Handle auto-reconnect success
     client_->set_connected_handler([this](const std::string &cause) {
-      std::cout << "MQTT reconnected successfully" << std::endl;
+      if (!connected_) {
+        std::cout << "MQTT reconnected successfully" << std::endl;
+      }
       connected_ = true;
     });
 
     mqtt::connect_options conn_opts;
     conn_opts.set_keep_alive_interval(config_.keep_alive_seconds);
     conn_opts.set_clean_session(true);
-    conn_opts.set_automatic_reconnect(config_.reconnect_interval_seconds,
-                                      config_.reconnect_interval_seconds * 2);
+    // Use longer reconnect intervals to reduce churn
+    conn_opts.set_automatic_reconnect(5, 30);
 
     if (!config_.username.empty()) {
       conn_opts.set_user_name(config_.username);

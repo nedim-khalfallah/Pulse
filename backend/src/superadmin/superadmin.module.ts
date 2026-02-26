@@ -10,28 +10,38 @@ import { SuperAdminLogsController } from './logs/superadmin-logs.controller';
 import { SuperAdminLogsService } from './logs/superadmin-logs.service';
 import { SuperAdminFinanceController } from './finance/superadmin-finance.controller';
 import { SuperAdminFinanceService } from './finance/superadmin-finance.service';
+import { GlobalConfigModule } from './config/global-config.module';
+import { HealthModule } from './health/health.module';
+import { AlertsModule } from '../alerts/alerts.module';
 import { User } from '../users/entities/user.entity';
 import { UserCredential } from '../users/entities/user-credential.entity';
 import { UserRole } from '../users/entities/user-role.entity';
+import { Role } from '../users/entities/role.entity';
 import { Sensor } from '../sensors/entities/sensor.entity';
 import { SensorMetadata } from '../sensors/entities/sensor-metadata.entity';
-import { Alert } from '../alerts/entities/alert.entity';
+import { Alert, AlertStateTransition } from '../alerts/entities/alert.entity';
 import { TelemetryEvent } from '../telemetry/entities/telemetry.entity';
 import { Client } from '../clients/entities/client.entity';
 
 @Module({
     imports: [
+        GlobalConfigModule,
+        HealthModule,
+        AlertsModule,
         TypeOrmModule.forFeature([
             User,
             UserCredential,
             UserRole,
+            Role,
             Sensor,
             SensorMetadata,
             Alert,
+            AlertStateTransition,
             TelemetryEvent,
             Client,
         ]),
     ],
+
     controllers: [
         SuperAdminUsersController,
         SuperAdminSensorsController,

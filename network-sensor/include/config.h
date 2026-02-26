@@ -29,7 +29,8 @@ struct CompressionConfig {
 };
 
 struct CaptureConfig {
-  std::string interface = "auto";
+  std::string interface_name =
+      "auto"; // Named interface_name to avoid Windows 'interface' macro
   bool promiscuous_mode = true;
   int buffer_size_mb = 10;
   int snapshot_length = 65535;
@@ -75,6 +76,10 @@ struct LoggingConfig {
 
 struct SensorConfig {
   std::string sensor_id;
+  std::string serial_number; // Unique sensor serial number
+  std::string client_slug;   // Client identifier
+  std::string api_key;       // API key for auto-registration
+  std::string backend_url;   // Backend URL for registration
   MqttConfig mqtt;
   BatchingConfig batching;
   CompressionConfig compression;

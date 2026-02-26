@@ -68,6 +68,61 @@
     margin-bottom: 1.5rem;
 }
 
+/* Tabs */
+.tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 1.5rem;
+}
+
+.tab {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    font-size: 0.875rem;
+    font-weight: var(--font-medium);
+    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    transition: all var(--transition-fast);
+    margin-bottom: -1px;
+}
+
+.tab:hover {
+    color: var(--text-primary);
+}
+
+.tabActive {
+    color: var(--text-primary);
+    border-bottom-color: var(--text-primary);
+}
+
+/* Expand button in list view */
+.expandBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    margin-top: 0.375rem;
+    cursor: pointer;
+    transition: color var(--transition-fast);
+}
+
+.expandBtn:hover {
+    color: var(--text-primary);
+}
+
+/* Loading / empty states */
+.loadingState,
+.emptyState {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--text-secondary);
+    font-size: 0.9375rem;
+}
+
 .filter {
     padding: 0.625rem 1rem;
     background: var(--bg-tertiary);

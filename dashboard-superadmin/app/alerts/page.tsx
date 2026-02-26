@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Filter, Search, ChevronDown, ChevronRight, Activity, ShieldAlert, CheckCircle } from 'lucide-react';
+import { AlertTriangle, Filter, Search, ChevronDown, ChevronRight, Activity, ShieldAlert, CheckCircle, Trash2, Download } from 'lucide-react';
 import { alertsService, clientsService } from '@/lib/api-services';
+import { AlertDetailsModal } from '@/components/AlertDetailsModal';
+
 
 interface Alert {
     id: number;
@@ -30,6 +32,13 @@ export default function AlertsPage() {
     // Expanded groups for grouped view
     const [expandedClients, setExpandedClients] = useState<Set<string>>(new Set());
 
+    // Modal and selection state
+    const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
+    const [showModal, setShowModal] = useState(false);
+    const [selectedAlerts, setSelectedAlerts] = useState<Set<number>>(new Set());
+    const [bulkStatus, setBulkStatus] = useState('');
+    const [bulkUpdating, setBulkUpdating] = useState(false);
+
     useEffect(() => {
         fetchData();
     }, []);
@@ -52,6 +61,49 @@ export default function AlertsPage() {
         }
     };
 
+    const exportCSV = () => {
+        const header = ['ID', 'Title', 'Severity', 'Status', 'Organization', 'Sensor', 'Detected At'];
+        const rows = filteredAlerts.map(a => [
+            a.id,
+            `"${a.title?.replace(/"/g, '""') ?? ''}"`,
+            a.severity,
+            a.currentState,
+            a.client?.name ?? '',
+            a.sensor?.hostname ?? '',
+            new Date(a.detectedAt).toISOString(),
+        ]);
+        const csv = [header, ...rows].map(r => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `alerts_${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const handleRowClick = (alert: Alert) => {
+        setSelectedAlert(alert);
+        setShowModal(true);
+    };
+
+    const handleUpdateAlert = async (alertId: number, updates: any) => {
+        await alertsService.update(alertId, updates);
+        // Refresh data
+        fetchData();
+    };
+
+    const handleDeleteAlert = async (alertId: number, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!confirm('Delete this alert? This cannot be undone.')) return;
+        try {
+            await alertsService.delete(alertId);
+            fetchData();
+        } catch (error) {
+            console.error('Failed to delete alert:', error);
+        }
+    };
+
     const toggleGroup = (clientId: string) => {
         const newExpanded = new Set(expandedClients);
         if (newExpanded.has(clientId)) {
@@ -60,6 +112,45 @@ export default function AlertsPage() {
             newExpanded.add(clientId);
         }
         setExpandedClients(newExpanded);
+    };
+
+    const toggleAlertSelection = (alertId: number, e: React.MouseEvent) => {
+        e.stopPropagation(); // Prevent row click
+        const newSelected = new Set(selectedAlerts);
+        if (newSelected.has(alertId)) {
+            newSelected.delete(alertId);
+        } else {
+            newSelected.add(alertId);
+        }
+        setSelectedAlerts(newSelected);
+    };
+
+    const toggleSelectAll = () => {
+        if (selectedAlerts.size === filteredAlerts.length) {
+            setSelectedAlerts(new Set());
+        } else {
+            setSelectedAlerts(new Set(filteredAlerts.map(a => a.id)));
+        }
+    };
+
+    const handleBulkStatusUpdate = async () => {
+        if (!bulkStatus || selectedAlerts.size === 0) return;
+
+        setBulkUpdating(true);
+        try {
+            await alertsService.bulkUpdate(
+                Array.from(selectedAlerts),
+                { currentState: bulkStatus }
+            );
+            setSelectedAlerts(new Set());
+            setBulkStatus('');
+            fetchData(); // Refresh
+        } catch (error) {
+            console.error('Failed to bulk update alerts:', error);
+            alert('Failed to update alerts');
+        } finally {
+            setBulkUpdating(false);
+        }
     };
 
     const filteredAlerts = alerts.filter(alert => {
@@ -81,22 +172,11 @@ export default function AlertsPage() {
         return acc;
     }, {} as Record<string, { name: string, alerts: Alert[] }>);
 
-    const getSeverityColor = (severity: string) => {
-        switch (severity.toLowerCase()) {
-            case 'critical': return 'text-status-critical';
-            case 'high': return 'text-status-warning';
-            default: return 'text-text-secondary';
-        }
-    };
-
     const getSeverityBadge = (severity: string) => {
-        const colors = {
-            critical: 'bg-status-critical/10 text-status-critical border-status-critical/20',
-            high: 'bg-status-warning/10 text-status-warning border-status-warning/20',
-            medium: 'bg-status-warning/10 text-status-warning border-status-warning/20',
-            low: 'bg-status-success/10 text-status-success border-status-success/20',
-        };
-        return colors[severity.toLowerCase() as keyof typeof colors] || colors.low;
+        const s = severity.toLowerCase();
+        if (s === 'critical') return 'bg-bg-elevated text-text-primary border-border-strong font-bold';
+        if (s === 'high') return 'bg-bg-tertiary text-text-primary border-border-medium';
+        return 'bg-bg-secondary text-text-secondary border-border-subtle';
     };
 
     if (loading) {
@@ -115,6 +195,13 @@ export default function AlertsPage() {
                     <p className="text-text-secondary mt-1">Cross-client threat monitoring</p>
                 </div>
                 <div className="flex space-x-2">
+                    <button
+                        onClick={exportCSV}
+                        className="btn btn-secondary flex items-center gap-2"
+                        title="Export to CSV"
+                    >
+                        <Download className="w-4 h-4" /> Export CSV
+                    </button>
                     <button
                         onClick={() => setViewMode('list')}
                         className={`btn ${viewMode === 'list' ? 'btn-primary' : 'btn-secondary'}`}
@@ -138,7 +225,7 @@ export default function AlertsPage() {
                             <p className="text-text-secondary text-sm uppercase font-semibold">{stat.alert_severity}</p>
                             <p className="text-2xl font-bold text-text-primary mt-1">{stat.count}</p>
                         </div>
-                        <AlertTriangle className={`w-8 h-8 ${getSeverityColor(stat.alert_severity)}`} />
+                        <AlertTriangle className="w-8 h-8 text-text-secondary" />
                     </div>
                 ))}
             </div>
@@ -185,6 +272,41 @@ export default function AlertsPage() {
                 </div>
             </div>
 
+            {/* Bulk Actions Bar */}
+            {selectedAlerts.size > 0 && (
+                <div className="card p-4 border-border-strong">
+                    <div className="flex items-center justify-between">
+                        <p className="text-white font-medium">{selectedAlerts.size} alert(s) selected</p>
+                        <div className="flex items-center gap-3">
+                            <select
+                                value={bulkStatus}
+                                onChange={(e) => setBulkStatus(e.target.value)}
+                                className="input"
+                                disabled={bulkUpdating}
+                            >
+                                <option value="">Bulk Action...</option>
+                                <option value="investigating">Mark as Investigating</option>
+                                <option value="resolved">Mark as Resolved</option>
+                                <option value="false_positive">Mark as False Positive</option>
+                            </select>
+                            <button
+                                onClick={handleBulkStatusUpdate}
+                                disabled={!bulkStatus || bulkUpdating}
+                                className="btn btn-primary"
+                            >
+                                {bulkUpdating ? 'Updating...' : 'Apply'}
+                            </button>
+                            <button
+                                onClick={() => setSelectedAlerts(new Set())}
+                                className="btn btn-secondary"
+                            >
+                                Clear Selection
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Alerts Content */}
             <div className="space-y-4">
                 {viewMode === 'list' ? (
@@ -192,18 +314,39 @@ export default function AlertsPage() {
                         <table>
                             <thead>
                                 <tr>
+                                    <th className="w-12">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedAlerts.size === filteredAlerts.length && filteredAlerts.length > 0}
+                                            onChange={toggleSelectAll}
+                                            className="rounded bg-gray-800 border-gray-700"
+                                        />
+                                    </th>
                                     <th>Severity</th>
                                     <th>Alert Details</th>
                                     <th>Organization</th>
                                     <th>Sensor</th>
                                     <th>Status</th>
                                     <th>Time</th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {filteredAlerts.length > 0 ? (
                                     filteredAlerts.map((alert) => (
-                                        <tr key={alert.id}>
+                                        <tr
+                                            key={alert.id}
+                                            onClick={() => handleRowClick(alert)}
+                                            className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors"
+                                        >
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedAlerts.has(alert.id)}
+                                                    onChange={(e) => toggleAlertSelection(alert.id, e as any)}
+                                                    className="rounded bg-gray-800 border-gray-700"
+                                                />
+                                            </td>
                                             <td>
                                                 <span className={`px-2 py-0.5 inline-flex text-xs font-semibold rounded-full border ${getSeverityBadge(alert.severity)}`}>
                                                     {alert.severity}
@@ -225,11 +368,20 @@ export default function AlertsPage() {
                                             <td className="text-xs text-text-secondary">
                                                 {new Date(alert.detectedAt).toLocaleString()}
                                             </td>
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <button
+                                                    onClick={(e) => handleDeleteAlert(alert.id, e)}
+                                                    className="p-1.5 text-text-tertiary hover:text-text-primary hover:bg-bg-tertiary rounded-[var(--radius-sm)] transition-colors cursor-pointer"
+                                                    title="Delete alert"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </td>
                                         </tr>
                                     ))
                                 ) : (
                                     <tr>
-                                        <td colSpan={6} className="text-center py-8 text-text-secondary">
+                                        <td colSpan={7} className="text-center py-8 text-text-secondary">
                                             No alerts found matching your criteria.
                                         </td>
                                     </tr>
@@ -245,7 +397,7 @@ export default function AlertsPage() {
                                 className="w-full px-6 py-4 flex items-center justify-between hover:bg-bg-tertiary/50 transition-colors"
                             >
                                 <div className="flex items-center space-x-4">
-                                    <div className={`p-2 rounded-lg ${group.alerts.some(a => a.severity === 'critical') ? 'bg-status-critical/10 text-status-critical' : 'bg-status-success/10 text-status-success'}`}>
+                                    <div className="p-2 rounded-[var(--radius-sm)] bg-bg-tertiary text-text-secondary">
                                         <ShieldAlert className="w-5 h-5" />
                                     </div>
                                     <div className="text-left">
@@ -273,7 +425,11 @@ export default function AlertsPage() {
                                         </thead>
                                         <tbody>
                                             {group.alerts.map((alert) => (
-                                                <tr key={alert.id}>
+                                                <tr
+                                                    key={alert.id}
+                                                    onClick={() => handleRowClick(alert)}
+                                                    className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors"
+                                                >
                                                     <td className="w-24">
                                                         <span className={`px-2 py-0.5 inline-flex text-xs font-semibold rounded-full border ${getSeverityBadge(alert.severity)}`}>
                                                             {alert.severity}
@@ -299,6 +455,17 @@ export default function AlertsPage() {
                     ))
                 )}
             </div>
+
+            {/* Alert Details Modal */}
+            <AlertDetailsModal
+                alert={selectedAlert}
+                isOpen={showModal}
+                onClose={() => {
+                    setShowModal(false);
+                    setSelectedAlert(null);
+                }}
+                onUpdate={handleUpdateAlert}
+            />
         </div>
     );
 }

@@ -1,0 +1,76 @@
+<UserControl x:Class="VetraGuard.SensorSetup.UI.Views.WelcomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" 
+             d:DesignHeight="400" d:DesignWidth="680">
+    
+    <StackPanel VerticalAlignment="Center">
+        <!-- Welcome Message -->
+        <TextBlock Text="Welcome to VetraGuard" 
+                   Style="{StaticResource H2}"
+                   HorizontalAlignment="Center"
+                   Margin="0,0,0,20"/>
+        
+        <TextBlock Text="This wizard will guide you through installing the VetraGuard Host Sensor on this machine."
+                   Style="{StaticResource BodyText}"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   MaxWidth="500"
+                   Margin="0,0,0,40"/>
+        
+        <!-- Requirements Checklist -->
+        <TextBlock Text="Before you begin, ensure you have:"
+                   Style="{StaticResource BodyTextSecondary}"
+                   Margin="0,0,0,15"/>
+        
+        <StackPanel Margin="20,0,0,0">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <TextBlock Text="✓" 
+                         Foreground="{StaticResource AccentPrimary}"
+                         FontSize="16"
+                         Margin="0,0,10,0"/>
+                <TextBlock Text="Administrator privileges"
+                         Style="{StaticResource BodyText}"/>
+            </StackPanel>
+            
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <TextBlock Text="✓" 
+                         Foreground="{StaticResource AccentPrimary}"
+                         FontSize="16"
+                         Margin="0,0,10,0"/>
+                <TextBlock Text="Your Client ID and API Key"
+                         Style="{StaticResource BodyText}"/>
+            </StackPanel>
+            
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="✓" 
+                         Foreground="{StaticResource AccentPrimary}"
+                         FontSize="16"
+                         Margin="0,0,10,0"/>
+                <TextBlock Text="Network access to VetraGuard backend"
+                         Style="{StaticResource BodyText}"/>
+            </StackPanel>
+        </StackPanel>
+        
+        <!-- Info Box -->
+        <Border Background="#0FFFFFFF" 
+                BorderBrush="{StaticResource GlassBorder}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="20"
+                Margin="0,40,0,0">
+            <StackPanel>
+                <TextBlock Text="ℹ️ Need Help?" 
+                         Style="{StaticResource BodyText}"
+                         FontWeight="SemiBold"
+                         Margin="0,0,0,8"/>
+                <TextBlock Text="You can find your Client ID and API Key in the Super Admin Dashboard under the API Keys section."
+                         Style="{StaticResource SmallText}"
+                         TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

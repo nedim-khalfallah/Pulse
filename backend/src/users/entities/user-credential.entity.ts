@@ -38,6 +38,12 @@ export class UserCredential {
     @Column({ name: 'locked_until', nullable: true })
     lockedUntil: Date;
 
+    @Column({ name: 'reset_password_token', type: 'varchar', nullable: true })
+    resetPasswordToken: string | null;
+
+    @Column({ name: 'reset_password_expires_at', type: 'timestamp', nullable: true })
+    resetPasswordExpiresAt: Date | null;
+
     @CreateDateColumn({ name: 'created_at' })
     createdAt: Date;
 

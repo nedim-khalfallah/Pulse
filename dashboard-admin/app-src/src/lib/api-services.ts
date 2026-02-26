@@ -46,6 +46,41 @@ export const authService = {
         const response = await apiClient.get('/auth/profile');
         return response.data;
     },
+
+    /**
+     * Update user profile (name, email)
+     */
+    async updateProfile(data: { fullName?: string; email?: string }): Promise<any> {
+        const response = await apiClient.patch('/auth/profile', data);
+        return response.data;
+    },
+
+    /**
+     * Change password
+     */
+    async changePassword(currentPassword: string, newPassword: string): Promise<any> {
+        const response = await apiClient.post('/auth/change-password', {
+            currentPassword,
+            newPassword,
+        });
+        return response.data;
+    },
+
+    /**
+     * Request a password reset email
+     */
+    async forgotPassword(email: string): Promise<{ message: string; resetUrl?: string }> {
+        const response = await apiClient.post('/auth/forgot-password', { email });
+        return response.data;
+    },
+
+    /**
+     * Reset password using token from email
+     */
+    async resetPassword(email: string, token: string, newPassword: string): Promise<{ message: string }> {
+        const response = await apiClient.post('/auth/reset-password', { email, token, newPassword });
+        return response.data;
+    },
 };
 
 // ============================================
@@ -141,6 +176,13 @@ export const alertsService = {
         const response = await apiClient.get(`/alerts/${id}/transitions`);
         return response.data;
     },
+
+    /**
+     * Delete an alert
+     */
+    async deleteAlert(id: string | number): Promise<void> {
+        await apiClient.delete(`/alerts/${id}`);
+    },
 };
 
 // ============================================
@@ -189,6 +231,29 @@ export const sensorsService = {
      */
     async sendHeartbeat(id: string | number): Promise<void> {
         await apiClient.post(`/sensors/${id}/heartbeat`);
+    },
+
+    /**
+     * Enable a sensor
+     */
+    async enableSensor(id: string | number): Promise<any> {
+        const response = await apiClient.put(`/sensors/${id}/enable`);
+        return response.data;
+    },
+
+    /**
+     * Disable a sensor
+     */
+    async disableSensor(id: string | number): Promise<any> {
+        const response = await apiClient.put(`/sensors/${id}/disable`);
+        return response.data;
+    },
+
+    /**
+     * Delete a sensor (soft delete)
+     */
+    async deleteSensor(id: string | number): Promise<void> {
+        await apiClient.delete(`/sensors/${id}`);
     },
 };
 
@@ -318,5 +383,125 @@ export const logsService = {
     }): Promise<{ items: any[]; total: number }> {
         const response = await apiClient.get('/logs/audit', { params });
         return response.data;
+    },
+};
+
+// ============================================
+// Reports Service
+// ============================================
+
+export const reportsService = {
+    /**
+     * Export alerts to CSV
+     */
+    async exportAlerts(params?: {
+        startDate?: string;
+        endDate?: string;
+        severity?: string;
+        status?: string;
+    }): Promise<Blob> {
+        const response = await apiClient.post('/reports/alerts', {
+            format: 'csv',
+            ...params,
+        }, {
+            responseType: 'blob',
+        });
+        return response.data;
+    },
+
+    /**
+     * Export sensors to CSV
+     */
+    async exportSensors(params?: {
+        status?: string;
+    }): Promise<Blob> {
+        const response = await apiClient.post('/reports/sensors', {
+            format: 'csv',
+            ...params,
+        }, {
+            responseType: 'blob',
+        });
+        return response.data;
+    },
+
+    /**
+     * Get statistics summary
+     */
+    async getStatistics(): Promise<any> {
+        const response = await apiClient.get('/reports/statistics');
+        return response.data;
+    },
+};
+
+// ============================================
+// Health Service
+// ============================================
+
+export const healthService = {
+    /**
+     * Get basic health status
+     */
+    async getHealth(): Promise<{
+        status: string;
+        timestamp: string;
+        uptime: number;
+    }> {
+        const response = await apiClient.get('/health');
+        return response.data;
+    },
+
+    /**
+     * Get detailed system health
+     */
+    async getDetailedHealth(): Promise<any> {
+        const response = await apiClient.get('/health/detailed');
+        return response.data;
+    },
+};
+
+// ============================================
+// Users Service
+// ============================================
+
+export const usersService = {
+    /**
+     * Get all users for the authenticated client
+     */
+    async getUsers(): Promise<User[]> {
+        const response = await apiClient.get('/users');
+        const users = response.data;
+        return Array.isArray(users) ? users.map(adaptUser) : [];
+    },
+
+    /**
+     * Create a new user
+     */
+    async createUser(data: {
+        email: string;
+        password: string;
+        fullName?: string;
+        role?: string;
+    }): Promise<User> {
+        const response = await apiClient.post('/users', data);
+        return adaptUser(response.data);
+    },
+
+    /**
+     * Update a user
+     */
+    async updateUser(id: string, data: {
+        fullName?: string;
+        role?: string;
+        email?: string;
+    }): Promise<User> {
+        const response = await apiClient.patch(`/users/${id}`, data);
+        return adaptUser(response.data);
+    },
+
+    /**
+     * Delete (soft-delete) a user
+     */
+    async deleteUser(id: string): Promise<void> {
+        await apiClient.delete(`/users/${id}`);
     },
 };

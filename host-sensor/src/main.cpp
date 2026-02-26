@@ -8,14 +8,12 @@
 #include "service.h"
 #include "telemetry.h"
 
-
 #include <Windows.h>
 #include <atomic>
 #include <csignal>
 #include <iostream>
 #include <memory>
 #include <thread>
-
 
 using namespace vetraguard;
 

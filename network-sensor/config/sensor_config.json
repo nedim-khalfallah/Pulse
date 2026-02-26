@@ -1,4 +1,6 @@
 {
+    "serial_number": "VG-NS-{CLIENT_SLUG}-{HOSTNAME}",
+    "client_slug": "{CLIENT_SLUG}",
     "sensor_id": "network-sensor-001",
     "mqtt": {
         "broker_host": "localhost",
@@ -8,7 +10,7 @@
         "qos": 1,
         "username": "",
         "password": "",
-        "keep_alive_seconds": 60,
+        "keep_alive_seconds": 90,
         "reconnect_interval_seconds": 5
     },
     "batching": {

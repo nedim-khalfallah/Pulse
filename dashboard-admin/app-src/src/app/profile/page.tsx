@@ -1,74 +1,106 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { User, Mail, Key, Save, AlertCircle, CheckCircle } from 'lucide-react';
+import { User, Mail, Key, Save, AlertCircle, CheckCircle, Edit2, X } from 'lucide-react';
 import { getUser } from '@/lib/api-client';
-import apiClient from '@/lib/api-client';
+import { authService } from '@/lib/api-services';
 import styles from './profile.module.css';
 
 export default function ProfilePage() {
     const [user, setUser] = useState<any>(null);
+
+    // Profile edit state
+    const [editingProfile, setEditingProfile] = useState(false);
+    const [editName, setEditName] = useState('');
+    const [editEmail, setEditEmail] = useState('');
+    const [profileLoading, setProfileLoading] = useState(false);
+    const [profileError, setProfileError] = useState('');
+    const [profileSuccess, setProfileSuccess] = useState('');
+
+    // Password state
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
+    const [pwLoading, setPwLoading] = useState(false);
+    const [pwError, setPwError] = useState('');
+    const [pwSuccess, setPwSuccess] = useState('');
 
     useEffect(() => {
-        // Try to get user from localStorage first
         const currentUser = getUser();
         if (currentUser) {
             setUser(currentUser);
+            setEditName(currentUser.fullName || '');
+            setEditEmail(currentUser.email || '');
         } else {
-            // If not in localStorage, fetch from API (for existing logged-in users)
-            const fetchUser = async () => {
-                try {
-                    const { authService } = await import('@/lib/api-services');
-                    const userData = await authService.getProfile();
-                    setUser(userData);
-                } catch (error) {
-                    console.error('Failed to fetch user profile:', error);
-                    // If API call fails, user might not be logged in
-                }
-            };
-            fetchUser();
+            authService.getProfile().then(userData => {
+                setUser(userData);
+                setEditName(userData.fullName || '');
+                setEditEmail(userData.email || '');
+            }).catch(console.error);
         }
     }, []);
 
+    const handleStartEdit = () => {
+        setEditName(user.fullName || '');
+        setEditEmail(user.email || '');
+        setEditingProfile(true);
+        setProfileError('');
+        setProfileSuccess('');
+    };
+
+    const handleCancelEdit = () => {
+        setEditingProfile(false);
+        setProfileError('');
+    };
+
+    const handleSaveProfile = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setProfileError('');
+        setProfileSuccess('');
+
+        if (!editEmail.trim()) {
+            setProfileError('Email cannot be empty');
+            return;
+        }
+
+        setProfileLoading(true);
+        try {
+            await authService.updateProfile({ fullName: editName.trim(), email: editEmail.trim() });
+            setUser((prev: any) => ({ ...prev, fullName: editName.trim(), email: editEmail.trim() }));
+            setProfileSuccess('Profile updated successfully');
+            setEditingProfile(false);
+        } catch (err: any) {
+            setProfileError(err.response?.data?.message || 'Failed to update profile');
+        } finally {
+            setProfileLoading(false);
+        }
+    };
+
     const handleChangePassword = async (e: React.FormEvent) => {
         e.preventDefault();
-        setError('');
-        setSuccess('');
+        setPwError('');
+        setPwSuccess('');
 
-        // Validation
         if (newPassword.length < 8) {
-            setError('New password must be at least 8 characters long');
+            setPwError('New password must be at least 8 characters long');
             return;
         }
-
         if (newPassword !== confirmPassword) {
-            setError('New password and confirmation do not match');
+            setPwError('New password and confirmation do not match');
             return;
         }
 
-        setLoading(true);
-
+        setPwLoading(true);
         try {
-            const response = await apiClient.post('/auth/change-password', {
-                currentPassword,
-                newPassword,
-            });
-
-            setSuccess(response.data.message || 'Password changed successfully');
+            await authService.changePassword(currentPassword, newPassword);
+            setPwSuccess('Password changed successfully');
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
         } catch (err: any) {
-            const errorMessage = err.response?.data?.message || 'Failed to change password';
-            setError(errorMessage);
+            setPwError(err.response?.data?.message || 'Failed to change password');
         } finally {
-            setLoading(false);
+            setPwLoading(false);
         }
     };
 
@@ -92,67 +124,99 @@ export default function ProfilePage() {
             <div className={styles.content}>
                 {/* Profile Info */}
                 <div className={styles.section}>
-                    <h2 className={styles.sectionTitle}>Profile Information</h2>
-                    <div className={styles.infoGrid}>
-                        <div className={styles.infoRow}>
-                            <div className={styles.infoLabel}>
-                                <User size={16} />
-                                Full Name
-                            </div>
-                            <div className={styles.infoValue}>{user.fullName || 'N/A'}</div>
-                        </div>
-                        <div className={styles.infoRow}>
-                            <div className={styles.infoLabel}>
-                                <Mail size={16} />
-                                Email
-                            </div>
-                            <div className={styles.infoValue}>{user.email}</div>
-                        </div>
-                        <div className={styles.infoRow}>
-                            <div className={styles.infoLabel}>
-                                <Key size={16} />
-                                User ID
-                            </div>
-                            <div className={styles.infoValue}>{user.userId}</div>
-                        </div>
+                    <div className={styles.sectionHeader}>
+                        <h2 className={styles.sectionTitle}>Profile Information</h2>
+                        {!editingProfile && (
+                            <button className={styles.editBtn} onClick={handleStartEdit}>
+                                <Edit2 size={14} /> Edit
+                            </button>
+                        )}
                     </div>
+
+                    {profileError && (
+                        <div className={styles.alertError}>
+                            <AlertCircle size={16} />{profileError}
+                        </div>
+                    )}
+                    {profileSuccess && (
+                        <div className={styles.alertSuccess}>
+                            <CheckCircle size={16} />{profileSuccess}
+                        </div>
+                    )}
+
+                    {editingProfile ? (
+                        <form onSubmit={handleSaveProfile} className={styles.form}>
+                            <div className={styles.formGroup}>
+                                <label className={styles.label}>Full Name</label>
+                                <input
+                                    type="text"
+                                    className={styles.input}
+                                    value={editName}
+                                    onChange={(e) => setEditName(e.target.value)}
+                                    disabled={profileLoading}
+                                    placeholder="Your full name"
+                                />
+                            </div>
+                            <div className={styles.formGroup}>
+                                <label className={styles.label}>Email</label>
+                                <input
+                                    type="email"
+                                    className={styles.input}
+                                    value={editEmail}
+                                    onChange={(e) => setEditEmail(e.target.value)}
+                                    required
+                                    disabled={profileLoading}
+                                />
+                            </div>
+                            <div className={styles.formActions}>
+                                <button type="button" className={styles.cancelEditBtn} onClick={handleCancelEdit} disabled={profileLoading}>
+                                    <X size={14} /> Cancel
+                                </button>
+                                <button type="submit" className={styles.submitBtn} disabled={profileLoading}>
+                                    <Save size={16} />
+                                    {profileLoading ? 'Saving...' : 'Save Changes'}
+                                </button>
+                            </div>
+                        </form>
+                    ) : (
+                        <div className={styles.infoGrid}>
+                            <div className={styles.infoRow}>
+                                <div className={styles.infoLabel}>
+                                    <User size={16} />
+                                    Full Name
+                                </div>
+                                <div className={styles.infoValue}>{user.fullName || 'N/A'}</div>
+                            </div>
+                            <div className={styles.infoRow}>
+                                <div className={styles.infoLabel}>
+                                    <Mail size={16} />
+                                    Email
+                                </div>
+                                <div className={styles.infoValue}>{user.email}</div>
+                            </div>
+                            <div className={styles.infoRow}>
+                                <div className={styles.infoLabel}>
+                                    <Key size={16} />
+                                    User ID
+                                </div>
+                                <div className={styles.infoValue}>{user.userId}</div>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Change Password */}
                 <div className={styles.section}>
                     <h2 className={styles.sectionTitle}>Security</h2>
 
-                    {error && (
-                        <div style={{
-                            padding: '12px',
-                            marginBottom: '16px',
-                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            borderRadius: '8px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            color: '#ef4444'
-                        }}>
-                            <AlertCircle size={16} />
-                            {error}
+                    {pwError && (
+                        <div className={styles.alertError}>
+                            <AlertCircle size={16} />{pwError}
                         </div>
                     )}
-
-                    {success && (
-                        <div style={{
-                            padding: '12px',
-                            marginBottom: '16px',
-                            backgroundColor: 'rgba(34, 197, 94, 0.1)',
-                            border: '1px solid rgba(34, 197, 94, 0.3)',
-                            borderRadius: '8px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            color: '#22c55e'
-                        }}>
-                            <CheckCircle size={16} />
-                            {success}
+                    {pwSuccess && (
+                        <div className={styles.alertSuccess}>
+                            <CheckCircle size={16} />{pwSuccess}
                         </div>
                     )}
 
@@ -165,7 +229,7 @@ export default function ProfilePage() {
                                 value={currentPassword}
                                 onChange={(e) => setCurrentPassword(e.target.value)}
                                 required
-                                disabled={loading}
+                                disabled={pwLoading}
                             />
                         </div>
                         <div className={styles.formGroup}>
@@ -176,7 +240,7 @@ export default function ProfilePage() {
                                 value={newPassword}
                                 onChange={(e) => setNewPassword(e.target.value)}
                                 required
-                                disabled={loading}
+                                disabled={pwLoading}
                                 minLength={8}
                             />
                         </div>
@@ -188,12 +252,12 @@ export default function ProfilePage() {
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
                                 required
-                                disabled={loading}
+                                disabled={pwLoading}
                             />
                         </div>
-                        <button type="submit" className={styles.submitBtn} disabled={loading}>
+                        <button type="submit" className={styles.submitBtn} disabled={pwLoading}>
                             <Save size={16} />
-                            {loading ? 'Updating...' : 'Update Password'}
+                            {pwLoading ? 'Updating...' : 'Update Password'}
                         </button>
                     </form>
                 </div>

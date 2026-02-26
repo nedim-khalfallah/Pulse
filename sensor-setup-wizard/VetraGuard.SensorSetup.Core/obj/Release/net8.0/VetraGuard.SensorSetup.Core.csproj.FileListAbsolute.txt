@@ -1,0 +1,12 @@
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\bin\Release\net8.0\VetraGuard.SensorSetup.Core.deps.json
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\bin\Release\net8.0\VetraGuard.SensorSetup.Core.dll
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\bin\Release\net8.0\VetraGuard.SensorSetup.Core.pdb
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\VetraGuard.SensorSetup.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\VetraGuard.SensorSetup.Core.AssemblyInfoInputs.cache
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\VetraGuard.SensorSetup.Core.AssemblyInfo.cs
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\VetraGuard.SensorSetup.Core.csproj.CoreCompileInputs.cache
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\VetraGuard.SensorSetup.Core.sourcelink.json
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\VetraGuard.SensorSetup.Core.dll
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\refint\VetraGuard.SensorSetup.Core.dll
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\VetraGuard.SensorSetup.Core.pdb
+C:\VetraGuard\sensor-setup-wizard\VetraGuard.SensorSetup.Core\obj\Release\net8.0\ref\VetraGuard.SensorSetup.Core.dll

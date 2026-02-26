@@ -127,23 +127,52 @@ export const sensorsService = {
  * Clients Service
  */
 export const clientsService = {
-    async getAll() {
-        const response = await apiClient.get('/clients');
+    async getAll(filters?: { isActive?: string; plan?: string; search?: string }) {
+        const response = await apiClient.get('/superadmin/clients', { params: filters });
         return response.data;
     },
 
     async getOne(id: string) {
-        const response = await apiClient.get(`/clients/${id}`);
+        const response = await apiClient.get(`/superadmin/clients/${id}`);
         return response.data;
     },
 
     async create(data: any) {
-        const response = await apiClient.post('/clients', data);
+        const response = await apiClient.post('/superadmin/clients', data);
         return response.data;
     },
 
     async update(id: string, data: any) {
-        const response = await apiClient.patch(`/clients/${id}`, data);
+        const response = await apiClient.patch(`/superadmin/clients/${id}`, data);
+        return response.data;
+    },
+
+    async delete(id: string) {
+        await apiClient.delete(`/superadmin/clients/${id}`);
+    },
+
+    async activate(id: string) {
+        const response = await apiClient.put(`/superadmin/clients/${id}/activate`);
+        return response.data;
+    },
+
+    async deactivate(id: string) {
+        const response = await apiClient.put(`/superadmin/clients/${id}/deactivate`);
+        return response.data;
+    },
+
+    async generateApiKey(id: string) {
+        const response = await apiClient.post(`/superadmin/clients/${id}/generate-api-key`);
+        return response.data;
+    },
+
+    async regenerateApiKey(id: string) {
+        const response = await apiClient.post(`/superadmin/clients/${id}/regenerate-api-key`);
+        return response.data;
+    },
+
+    async sendCredentials(id: string, recipientEmail: string) {
+        const response = await apiClient.post(`/superadmin/clients/${id}/send-credentials`, { recipientEmail });
         return response.data;
     },
 };
@@ -161,13 +190,30 @@ export const alertsService = {
         const response = await apiClient.get('/superadmin/alerts/stats');
         return response.data;
     },
+
+    async bulkUpdate(alertIds: number[], updates: any) {
+        const response = await apiClient.patch('/superadmin/alerts/bulk', {
+            alertIds,
+            updates
+        });
+        return response.data;
+    },
+
+    async update(id: number, updates: any) {
+        const response = await apiClient.patch(`/superadmin/alerts/${id}`, updates);
+        return response.data;
+    },
+
+    async delete(id: number) {
+        await apiClient.delete(`/superadmin/alerts/${id}`);
+    },
 };
 
 /**
  * Logs Service (Super Admin)
  */
 export const logsService = {
-    async getAll(filters?: { clientId?: string; eventType?: string; limit?: number }) {
+    async getAll(filters?: { clientId?: string; eventType?: string; limit?: number; startDate?: string; endDate?: string }) {
         const response = await apiClient.get('/superadmin/logs', { params: filters });
         return response.data;
     },
@@ -186,4 +232,163 @@ export const financeService = {
         const response = await apiClient.get('/superadmin/finance/stats');
         return response.data;
     },
+};
+
+/**
+ * Global Configuration Service (Super Admin)
+ */
+export const configService = {
+    async getConfig() {
+        const response = await apiClient.get('/superadmin/config');
+        return response.data;
+    },
+
+    async updateConfig(data: any) {
+        const response = await apiClient.put('/superadmin/config', data);
+        return response.data;
+    },
+
+    async getDefaults() {
+        const response = await apiClient.get('/superadmin/config/defaults');
+        return response.data;
+    },
+};
+
+/**
+ * Signatures Service (Detection Rules)
+ */
+export const signaturesService = {
+    async getAll(filters?: { category?: string; severity?: string; isEnabled?: boolean; search?: string }) {
+        const response = await apiClient.get('/signatures', { params: filters });
+        return response.data;
+    },
+
+    async getOne(id: number) {
+        const response = await apiClient.get(`/signatures/${id}`);
+        return response.data;
+    },
+
+    async create(data: any) {
+        const response = await apiClient.post('/signatures', data);
+        return response.data;
+    },
+
+    async update(id: number, data: any) {
+        const response = await apiClient.put(`/signatures/${id}`, data);
+        return response.data;
+    },
+
+    async delete(id: number) {
+        const response = await apiClient.delete(`/signatures/${id}`);
+        return response.data;
+    },
+
+    async enable(id: number) {
+        const response = await apiClient.put(`/signatures/${id}/enable`);
+        return response.data;
+    },
+
+    async disable(id: number) {
+        const response = await apiClient.put(`/signatures/${id}/disable`);
+        return response.data;
+    },
+
+    async getStats() {
+        const response = await apiClient.get('/signatures/stats');
+        return response.data;
+    },
+};
+
+/**
+ * Health Monitoring Service (Super Admin)
+ */
+export const healthService = {
+    async getHealth() {
+        const response = await apiClient.get('/superadmin/health');
+        return response.data;
+    },
+
+    async getHealthHistory(hours: number = 24) {
+        const response = await apiClient.get('/superadmin/health/history', { params: { hours } });
+        return response.data;
+    },
+};
+
+/**
+ * Integrations Service (Super Admin)
+ */
+export const integrationsService = {
+    async getAll() {
+        const response = await apiClient.get('/superadmin/integrations');
+        return response.data;
+    },
+
+    async getById(id: number) {
+        const response = await apiClient.get(`/superadmin/integrations/${id}`);
+        return response.data;
+    },
+
+    async create(data: any) {
+        const response = await apiClient.post('/superadmin/integrations', data);
+        return response.data;
+    },
+
+    async update(id: number, data: any) {
+        const response = await apiClient.patch(`/superadmin/integrations/${id}`, data);
+        return response.data;
+    },
+
+    async delete(id: number) {
+        await apiClient.delete(`/superadmin/integrations/${id}`);
+    },
+
+    async test(id: number, payload?: any) {
+        const response = await apiClient.post(`/superadmin/integrations/${id}/test`, { testPayload: payload });
+        return response.data;
+    },
+
+    async getDeliveries(id: number, limit?: number) {
+        const response = await apiClient.get(`/superadmin/integrations/${id}/deliveries`, { params: { limit } });
+        return response.data;
+    }
+};
+
+/**
+ * Reports Service (Super Admin)
+ */
+export const reportsService = {
+    async create(data: any) {
+        const response = await apiClient.post('/superadmin/reports', data);
+        return response.data;
+    },
+
+    async getAll(filters?: any) {
+        const response = await apiClient.get('/superadmin/reports', { params: filters });
+        return response.data;
+    },
+
+    async getById(id: number) {
+        const response = await apiClient.get(`/superadmin/reports/${id}`);
+        return response.data;
+    },
+
+    async download(id: number, fileName: string) {
+        const response = await apiClient.get(`/superadmin/reports/${id}/download`, {
+            responseType: 'blob',
+        });
+
+        // Create download link
+        const url = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', fileName);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+    },
+
+    async delete(id: number) {
+        await apiClient.delete(`/superadmin/reports/${id}`);
+    }
 };

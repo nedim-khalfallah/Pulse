@@ -1,0 +1,40 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v8.0/win-x64",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v8.0": {},
+    ".NETCoreApp,Version=v8.0/win-x64": {
+      "VetraGuard.SensorSetup.UI/1.0.0": {
+        "dependencies": {
+          "VetraGuard.SensorSetup.Core": "1.0.0"
+        },
+        "runtime": {
+          "VetraGuard.SensorSetup.UI.dll": {}
+        }
+      },
+      "VetraGuard.SensorSetup.Core/1.0.0": {
+        "runtime": {
+          "VetraGuard.SensorSetup.Core.dll": {
+            "assemblyVersion": "1.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "VetraGuard.SensorSetup.UI/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "VetraGuard.SensorSetup.Core/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

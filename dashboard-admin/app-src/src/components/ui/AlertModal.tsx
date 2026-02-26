@@ -1,6 +1,6 @@
 'use client';
 
-import { X } from 'lucide-react';
+import { X, Check, XCircle } from 'lucide-react';
 import { useEffect } from 'react';
 import styles from './AlertModal.module.css';
 import { Alert } from '@/lib/types';
@@ -10,9 +10,12 @@ interface AlertModalProps {
     alert: Alert;
     isOpen: boolean;
     onClose: () => void;
+    onAcknowledge?: (alert: Alert) => Promise<void>;
+    onDismiss?: (alert: Alert) => Promise<void>;
+    actionLoading?: string | null;
 }
 
-export default function AlertModal({ alert, isOpen, onClose }: AlertModalProps) {
+export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDismiss, actionLoading }: AlertModalProps) {
     useEffect(() => {
         if (isOpen) {
             document.body.style.overflow = 'hidden';
@@ -24,7 +27,11 @@ export default function AlertModal({ alert, isOpen, onClose }: AlertModalProps) 
         };
     }, [isOpen]);
 
-    if (!isOpen) return null;
+    if (!isOpen || !alert) return null;
+
+    const isActioning = actionLoading === alert.id;
+    const isAcknowledged = alert.status === 'acknowledged';
+    const isDismissed = alert.status === 'dismissed' || alert.status === 'false_positive' as string;
 
     return (
         <div className={styles.overlay} onClick={onClose}>
@@ -68,7 +75,7 @@ export default function AlertModal({ alert, isOpen, onClose }: AlertModalProps) 
                         </div>
                         <div className={styles.row}>
                             <span className={styles.label}>Event Type</span>
-                            <span className={styles.value}>{alert.matchedEvent.eventType}</span>
+                            <span className={styles.value}>{alert.matchedEvent?.eventType}</span>
                         </div>
                     </div>
 
@@ -80,18 +87,67 @@ export default function AlertModal({ alert, isOpen, onClose }: AlertModalProps) 
                         </div>
                         <div className={styles.row}>
                             <span className={styles.label}>Source IP</span>
-                            <span className={styles.value}>{alert.matchedEvent.sourceIp || 'N/A'}</span>
+                            <span className={styles.value}>{alert.matchedEvent?.sourceIp || 'N/A'}</span>
                         </div>
                         <div className={styles.row}>
                             <span className={styles.label}>Destination IP</span>
-                            <span className={styles.value}>{alert.matchedEvent.destIp || 'N/A'}</span>
+                            <span className={styles.value}>{alert.matchedEvent?.destIp || 'N/A'}</span>
                         </div>
+                        {alert.matchedEvent?.destPort && (
+                            <div className={styles.row}>
+                                <span className={styles.label}>Destination Port</span>
+                                <span className={styles.value}>{alert.matchedEvent.destPort}</span>
+                            </div>
+                        )}
+                        {alert.matchedEvent?.protocol && (
+                            <div className={styles.row}>
+                                <span className={styles.label}>Protocol</span>
+                                <span className={styles.value}>{alert.matchedEvent.protocol}</span>
+                            </div>
+                        )}
                     </div>
+
+                    {(alert.acknowledgedBy || alert.acknowledgedAt) && (
+                        <div className={styles.section}>
+                            <h3 className={styles.sectionTitle}>Acknowledgement</h3>
+                            {alert.acknowledgedBy && (
+                                <div className={styles.row}>
+                                    <span className={styles.label}>Acknowledged By</span>
+                                    <span className={styles.value}>{alert.acknowledgedBy}</span>
+                                </div>
+                            )}
+                            {alert.acknowledgedAt && (
+                                <div className={styles.row}>
+                                    <span className={styles.label}>Acknowledged At</span>
+                                    <span className={styles.value}>{new Date(alert.acknowledgedAt).toLocaleString()}</span>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <div className={styles.actions}>
                     <button className="btn btn-secondary" onClick={onClose}>Close</button>
-                    <button className="btn btn-primary">Acknowledge</button>
+                    {onAcknowledge && (
+                        <button
+                            className={`btn ${isAcknowledged ? 'btn-success' : 'btn-primary'}`}
+                            onClick={() => onAcknowledge(alert)}
+                            disabled={isActioning || isAcknowledged}
+                        >
+                            <Check size={15} />
+                            {isAcknowledged ? 'Acknowledged' : isActioning ? 'Processing...' : 'Acknowledge'}
+                        </button>
+                    )}
+                    {onDismiss && (
+                        <button
+                            className={`btn ${isDismissed ? 'btn-muted' : 'btn-danger'}`}
+                            onClick={() => onDismiss(alert)}
+                            disabled={isActioning || isDismissed}
+                        >
+                            <XCircle size={15} />
+                            {isDismissed ? 'Dismissed' : isActioning ? 'Processing...' : 'Dismiss'}
+                        </button>
+                    )}
                 </div>
             </div>
         </div>

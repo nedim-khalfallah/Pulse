@@ -1,0 +1,7 @@
+C:\VetraGuard\sensor-setup-wizard\publish\VetraGuard.SensorSetup.UI.exe
+C:\VetraGuard\sensor-setup-wizard\publish\VetraGuard.SensorSetup.UI.dll
+C:\VetraGuard\sensor-setup-wizard\publish\VetraGuard.SensorSetup.UI.deps.json
+C:\VetraGuard\sensor-setup-wizard\publish\VetraGuard.SensorSetup.UI.runtimeconfig.json
+C:\VetraGuard\sensor-setup-wizard\publish\VetraGuard.SensorSetup.UI.pdb
+C:\VetraGuard\sensor-setup-wizard\publish\VetraGuard.SensorSetup.Core.dll
+C:\VetraGuard\sensor-setup-wizard\publish\VetraGuard.SensorSetup.Core.pdb

@@ -68,4 +68,12 @@ export class SuperAdminAlertsService {
             byClient: byClient,
         };
     }
+
+    async delete(id: number): Promise<void> {
+        const alert = await this.alertsRepository.findOne({ where: { id } });
+        if (!alert) {
+            throw new Error(`Alert with ID ${id} not found`);
+        }
+        await this.alertsRepository.delete(id);
+    }
 }

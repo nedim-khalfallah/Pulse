@@ -14,45 +14,35 @@ export default function ClientDetailsModal({ isOpen, onClose, client }: ClientDe
 
     if (!isOpen || !client) return null;
 
-    // Reset tab when opening different client? 
-    // Effect/key handling is usually better but for now simple state is fine.
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in p-4">
-            <div className="bg-bg-secondary w-full max-w-4xl rounded-2xl border border-border-medium shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="bg-bg-secondary border border-border-medium rounded-2xl shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col">
                 {/* Header */}
-                <div className="bg-bg-tertiary p-6 border-b border-border-medium flex justify-between items-start shrink-0">
-                    <div className="flex items-center gap-5">
-                        <div className="w-16 h-16 bg-bg-elevated rounded-2xl flex items-center justify-center border border-border-medium shadow-sm">
-                            {client.logoUrl ? (
-                                <img src={client.logoUrl} alt={client.name} className="w-10 h-10 object-contain" />
-                            ) : (
-                                <Building className="w-8 h-8 text-primary" />
-                            )}
-                        </div>
-                        <div>
-                            <h2 className="text-3xl font-bold text-text-primary">{client.name}</h2>
-                            <div className="flex items-center gap-3 text-sm text-text-tertiary mt-1">
-                                <span className="font-mono bg-bg-elevated px-2 py-0.5 rounded text-xs border border-border-subtle">{client.slug}</span>
-                                <span className="w-1 h-1 rounded-full bg-text-tertiary/30"></span>
-                                <span className="flex items-center gap-1.5">
-                                    <span className={`w-2 h-2 rounded-full ${client.isActive ? 'bg-status-success' : 'bg-status-critical'}`}></span>
-                                    {client.isActive ? 'Active Organization' : 'Inactive Organization'}
-                                </span>
+                <div className="p-6 border-b border-border-medium shrink-0">
+                    <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-4">
+                            <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-bg-elevated to-bg-tertiary border border-border-medium flex items-center justify-center shadow-lg">
+                                {client.logoUrl ? (
+                                    <img src={client.logoUrl} alt={client.name} className="w-10 h-10 object-contain" />
+                                ) : (
+                                    <Building className="w-8 h-8 text-primary" />
+                                )}
+                            </div>
+                            <div>
+                                <h2 className="text-2xl font-bold text-text-primary">{client.name}</h2>
+                                <p className="text-sm text-text-tertiary font-mono mt-1">{client.slug}</p>
                             </div>
                         </div>
+                        <button
+                            onClick={onClose}
+                            className="p-2 hover:bg-bg-elevated rounded-lg transition-colors text-text-secondary hover:text-text-primary"
+                        >
+                            <X className="w-5 h-5" />
+                        </button>
                     </div>
-                    <button
-                        onClick={onClose}
-                        className="p-2 hover:bg-bg-elevated rounded-full transition-colors text-text-secondary"
-                    >
-                        <X className="w-6 h-6" />
-                    </button>
-                </div>
 
-                {/* Tabs */}
-                <div className="border-b border-border-medium px-6 bg-bg-tertiary/50 shrink-0">
-                    <div className="flex gap-6">
+                    {/* Tabs */}
+                    <div className="flex gap-6 mt-6">
                         <button
                             onClick={() => setActiveTab('overview')}
                             className={`flex items-center gap-2 py-3 border-b-2 text-sm font-medium transition-colors ${activeTab === 'overview' ? 'border-primary text-primary' : 'border-transparent text-text-tertiary hover:text-text-primary'
@@ -80,70 +70,123 @@ export default function ClientDetailsModal({ isOpen, onClose, client }: ClientDe
                             <div className="space-y-6">
                                 <h3 className="text-xs font-bold text-text-tertiary uppercase tracking-wider mb-4">Subscription Plan</h3>
 
-                                <div className="p-4 bg-bg-tertiary rounded-xl border border-border-medium">
-                                    <div className="flex justify-between items-start mb-4">
-                                        <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                                            <CreditCard className="w-5 h-5" />
+                                {/* Plan Card */}
+                                <div className="bg-bg-tertiary/50 border border-border-medium rounded-xl p-4">
+                                    <div className="flex items-center gap-3 mb-3">
+                                        <div className="p-2 bg-primary/10 rounded-lg">
+                                            <CreditCard className="w-5 h-5 text-primary" />
                                         </div>
-                                        <span className={`px-2 py-1 rounded text-xs font-bold capitalize ${client.subscriptionStatus === 'active' ? 'bg-status-success/10 text-status-success' : 'bg-status-warning/10 text-status-warning'}`}>
-                                            {client.subscriptionStatus}
-                                        </span>
+                                        <div>
+                                            <div className="text-sm font-semibold text-text-tertiary">Current Plan</div>
+                                            <div className="text-lg font-bold text-text-primary capitalize">{client.subscriptionPlan}</div>
+                                        </div>
                                     </div>
-                                    <div className="text-lg font-bold text-text-primary capitalize mb-1">{client.subscriptionPlan} Plan</div>
-                                    <div className="text-sm text-text-tertiary">
-                                        Expires: <span className="text-text-primary font-medium">{client.expiresAt ? new Date(client.expiresAt).toLocaleDateString() : 'Never'}</span>
+
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between text-sm">
+                                            <span className="text-text-tertiary">Status</span>
+                                            <span className={`font-medium ${client.subscriptionstatus === 'active' ? 'text-status-success' : 'text-status-warning'}`}>
+                                                {client.subscriptionStatus || 'active'}
+                                            </span>
+                                        </div>
+                                        {client.expiresAt && (
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-text-tertiary">Expires</span>
+                                                <span className="text-text-primary">{new Date(client.expiresAt).toLocaleDateString()}</span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="p-3 bg-bg-tertiary/50 rounded-lg border border-border-subtle text-center">
-                                        <div className="text-2xl font-bold text-text-primary mb-1">{client.users?.length || 0}</div>
-                                        <div className="text-xs text-text-tertiary">Active Users</div>
-                                        <div className="text-[10px] text-text-tertiary mt-1">Max: {client.maxUsers}</div>
-                                    </div>
-                                    <div className="p-3 bg-bg-tertiary/50 rounded-lg border border-border-subtle text-center">
-                                        <div className="text-2xl font-bold text-text-primary mb-1">0</div>
-                                        <div className="text-xs text-text-tertiary">Sensors</div>
-                                        <div className="text-[10px] text-text-tertiary mt-1">Max: {client.maxSensors}</div>
+                                {/* Active Status */}
+                                <div className="bg-bg-tertiary/50 border border-border-medium rounded-xl p-4">
+                                    <div className="flex items-center gap-3 mb-3">
+                                        <div className={`p-2 rounded-lg ${client.isActive ? 'bg-status-success/10' : 'bg-status-critical/10'}`}>
+                                            <Activity className={`w-5 h-5 ${client.isActive ? 'text-status-success' : 'text-status-critical'}`} />
+                                        </div>
+                                        <div>
+                                            <div className="text-sm font-semibold text-text-tertiary">Organization Status</div>
+                                            <div className={`text-lg font-bold ${client.isActive ? 'text-status-success' : 'text-status-critical'}`}>
+                                                {client.isActive ? 'Active' : 'Inactive'}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Middle Col: Contact Info */}
-                            <div className="space-y-6 md:col-span-2">
-                                <h3 className="text-xs font-bold text-text-tertiary uppercase tracking-wider mb-4">Organization Details</h3>
+                            {/* Middle Col: Usage Limits */}
+                            <div className="space-y-6">
+                                <h3 className="text-xs font-bold text-text-tertiary uppercase tracking-wider mb-4">Resource Limits</h3>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <div className="p-4 bg-bg-tertiary/30 rounded-xl border border-border-subtle flex items-start gap-4">
-                                        <Mail className="w-5 h-5 text-text-tertiary mt-0.5" />
-                                        <div>
-                                            <div className="text-xs text-text-tertiary mb-1">Contact Email</div>
-                                            <div className="font-medium text-text-primary break-all">{client.contactEmail || 'N/A'}</div>
-                                        </div>
+                                {/* Users */}
+                                <div className="bg-bg-tertiary/50 border border-border-medium rounded-xl p-4">
+                                    <div className="flex items-center gap-3 mb-3">
+                                        <Users className="w-5 h-5 text-primary" />
+                                        <span className="font-semibold text-text-primary">Users</span>
                                     </div>
-
-                                    <div className="p-4 bg-bg-tertiary/30 rounded-xl border border-border-subtle flex items-start gap-4">
-                                        <Phone className="w-5 h-5 text-text-tertiary mt-0.5" />
-                                        <div>
-                                            <div className="text-xs text-text-tertiary mb-1">Phone Number</div>
-                                            <div className="font-medium text-text-primary">{client.contactPhone || 'N/A'}</div>
-                                        </div>
+                                    <div className="flex items-baseline gap-2">
+                                        <span className="text-3xl font-bold text-text-primary">{client.users?.length || 0}</span>
+                                        <span className="text-text-tertiary">/ {client.maxUsers}</span>
                                     </div>
-
-                                    <div className="p-4 bg-bg-tertiary/30 rounded-xl border border-border-subtle flex items-start gap-4">
-                                        <Building className="w-5 h-5 text-text-tertiary mt-0.5" />
-                                        <div>
-                                            <div className="text-xs text-text-tertiary mb-1">Address</div>
-                                            <div className="font-medium text-text-primary whitespace-pre-wrap">{client.address || 'N/A'}</div>
-                                        </div>
+                                    <div className="mt-2 bg-bg-elevated rounded-full h-2 overflow-hidden">
+                                        <div
+                                            className="h-full bg-primary transition-all"
+                                            style={{ width: `${Math.min(((client.users?.length || 0) / client.maxUsers) * 100, 100)}%` }}
+                                        />
                                     </div>
+                                </div>
 
-                                    <div className="p-4 bg-bg-tertiary/30 rounded-xl border border-border-subtle flex items-start gap-4">
-                                        <Calendar className="w-5 h-5 text-text-tertiary mt-0.5" />
-                                        <div>
-                                            <div className="text-xs text-text-tertiary mb-1">Member Since</div>
-                                            <div className="font-medium text-text-primary">{new Date(client.createdAt).toLocaleDateString()}</div>
+                                {/* Sensors */}
+                                <div className="bg-bg-tertiary/50 border border-border-medium rounded-xl p-4">
+                                    <div className="flex items-center gap-3 mb-3">
+                                        <Shield className="w-5 h-5 text-primary" />
+                                        <span className="font-semibold text-text-primary">Sensors</span>
+                                    </div>
+                                    <div className="flex items-baseline gap-2">
+                                        <span className="text-3xl font-bold text-text-primary">0</span>
+                                        <span className="text-text-tertiary">/ {client.maxSensors}</span>
+                                    </div>
+                                    <div className="mt-2 bg-bg-elevated rounded-full h-2 overflow-hidden">
+                                        <div
+                                            className="h-full bg-primary transition-all"
+                                            style={{ width: '0%' }}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Right Col: Contact Info */}
+                            <div className="space-y-6">
+                                <h3 className="text-xs font-bold text-text-tertiary uppercase tracking-wider mb-4">Contact Information</h3>
+
+                                <div className="space-y-4">
+                                    {client.contactEmail && (
+                                        <div className="flex items-start gap-3">
+                                            <Mail className="w-5 h-5 text-text-tertiary mt-0.5" />
+                                            <div>
+                                                <div className="text-xs text-text-tertiary mb-1">Email</div>
+                                                <div className="text-sm text-text-primary break-all">{client.contactEmail}</div>
+                                            </div>
                                         </div>
+                                    )}
+
+                                    {client.createdAt && (
+                                        <div className="flex items-start gap-3">
+                                            <Calendar className="w-5 h-5 text-text-tertiary mt-0.5" />
+                                            <div>
+                                                <div className="text-xs text-text-tertiary mb-1">Created</div>
+                                                <div className="text-sm text-text-primary">{new Date(client.createdAt).toLocaleDateString()}</div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* API Key Info */}
+                                <div className="mt-6 p-4 bg-bg-tertiary/50 border border-border-medium rounded-xl">
+                                    <div className="text-xs font-bold text-text-tertiary uppercase tracking-wider mb-3">Quick Actions</div>
+                                    <div className="text-sm text-text-secondary space-y-2">
+                                        <p>✓ API Key: {client.apiKey ? 'Configured' : 'Not Set'}</p>
+                                        <p>✓ Credentials: Use table actions to manage</p>
                                     </div>
                                 </div>
                             </div>
@@ -152,45 +195,31 @@ export default function ClientDetailsModal({ isOpen, onClose, client }: ClientDe
 
                     {activeTab === 'users' && (
                         <div>
-                            {(!client.users || client.users.length === 0) ? (
-                                <div className="text-center py-12 bg-bg-tertiary/30 rounded-xl border border-border-subtle border-dashed">
-                                    <Users className="w-8 h-8 text-text-tertiary mx-auto mb-3 opacity-50" />
-                                    <h3 className="text-text-secondary font-medium">No users found</h3>
-                                    <p className="text-text-tertiary text-sm mt-1">This organization has no registered users yet.</p>
+                            {client.users && client.users.length > 0 ? (
+                                <div className="space-y-3">
+                                    {client.users.map((user: any, idx: number) => (
+                                        <div key={idx} className="bg-bg-tertiary/50 border border-border-medium rounded-xl p-4 hover:border-primary/30 transition-colors">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <div className="font-semibold text-text-primary">{user.fullName}</div>
+                                                    <div className="text-sm text-text-tertiary mt-1">{user.email}</div>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    {user.isActive ? (
+                                                        <span className="px-2 py-1 rounded text-xs font-semibold bg-status-success/10 text-status-success">Active</span>
+                                                    ) : (
+                                                        <span className="px-2 py-1 rounded text-xs font-semibold bg-status-critical/10 text-status-critical">Inactive</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             ) : (
-                                <div className="overflow-hidden rounded-xl border border-border-medium">
-                                    <table className="w-full text-left border-collapse">
-                                        <thead className="bg-bg-tertiary border-b border-border-medium">
-                                            <tr>
-                                                <th className="py-3 px-4 text-xs font-semibold text-text-tertiary uppercase">Name</th>
-                                                <th className="py-3 px-4 text-xs font-semibold text-text-tertiary uppercase">Email</th>
-                                                <th className="py-3 px-4 text-xs font-semibold text-text-tertiary uppercase">Role</th>
-                                                <th className="py-3 px-4 text-xs font-semibold text-text-tertiary uppercase text-right">Status</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border-subtle bg-bg-secondary">
-                                            {client.users.map((user: any) => (
-                                                <tr key={user.id} className="hover:bg-bg-tertiary/30">
-                                                    <td className="py-3 px-4 font-medium text-text-primary">{user.fullName}</td>
-                                                    <td className="py-3 px-4 text-text-secondary text-sm">{user.email}</td>
-                                                    <td className="py-3 px-4 text-text-secondary text-sm">
-                                                        <span className="px-2 py-0.5 bg-bg-elevated border border-border-subtle rounded text-xs">
-                                                            User
-                                                        </span>
-                                                    </td>
-                                                    <td className="py-3 px-4 text-right">
-                                                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border ${user.isActive
-                                                                ? 'bg-status-success/10 text-status-success border-status-success/20'
-                                                                : 'bg-status-critical/10 text-status-critical border-status-critical/20'
-                                                            }`}>
-                                                            {user.isActive ? 'Active' : 'Disabled'}
-                                                        </span>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                <div className="text-center py-12">
+                                    <Users className="w-12 h-12 text-text-tertiary mx-auto mb-4 opacity-50" />
+                                    <div className="text-text-primary font-semibold mb-1">No Users Yet</div>
+                                    <div className="text-sm text-text-tertiary">This organization has no users.</div>
                                 </div>
                             )}
                         </div>

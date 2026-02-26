@@ -1,17 +1,54 @@
-import { Controller, Get, Param, Query, Post, Body, Ip, NotFoundException, UseGuards, Request } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import { Controller, Get, Param, Query, Post, Put, Delete, Body, Ip, NotFoundException, UseGuards, Request, Headers, UnauthorizedException, Logger, HttpCode, HttpStatus } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { SensorsService } from './sensors.service';
+import { HeartbeatMonitorService } from './heartbeat-monitor.service';
 import { RegisterSensorDto } from './dto/register-sensor.dto';
+import { AutoRegisterSensorDto } from './dto/auto-register-sensor.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 
 @ApiTags('sensors')
 @Controller('sensors')
 @ApiBearerAuth()
 export class SensorsController {
-    constructor(private sensorsService: SensorsService) { }
+    private readonly logger = new Logger(SensorsController.name);
+
+    constructor(
+        private sensorsService: SensorsService,
+        private heartbeatMonitor: HeartbeatMonitorService,
+    ) { }
+
+    /**
+     * Auto-register endpoint for sensors (no JWT required - uses API key)
+     * This endpoint is protected by API key authentication, not JWT
+     */
+    @Post('auto-register')
+    @ApiOperation({ summary: 'Auto-register a sensor using client API key' })
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for authentication' })
+    async autoRegister(
+        @Headers('x-api-key') apiKey: string,
+        @Body() dto: AutoRegisterSensorDto,
+        @Ip() ip: string
+    ) {
+        if (!apiKey) {
+            this.logger.warn(`Auto-register attempt without API key from IP: ${ip}`);
+            throw new UnauthorizedException('API key required');
+        }
+
+        try {
+            const result = await this.sensorsService.autoRegister(apiKey, dto, ip);
+            this.logger.log(`Sensor auto-registered: ${dto.serialNumber} for client ${dto.clientSlug}`);
+            return result;
+        } catch (error) {
+            this.logger.error(`Auto-register failed for ${dto.serialNumber}: ${error.message}`);
+            throw error;
+        }
+    }
 
     @Post('register')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
     @ApiOperation({ summary: 'Register a new sensor' })
     register(@Request() req, @Body() registerSensorDto: RegisterSensorDto) {
         const clientId = req.user.clientId;
@@ -19,15 +56,18 @@ export class SensorsController {
     }
 
     @Post(':id/heartbeat')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Send heartbeat' })
-    heartbeat(@Request() req, @Param('id') id: string, @Ip() ip: string) {
+    async heartbeat(@Request() req, @Param('id') id: string, @Ip() ip: string) {
         const clientId = req.user.clientId;
-        return this.sensorsService.heartbeat(clientId, +id, ip);
+        await this.sensorsService.heartbeat(clientId, +id, ip);
+        return { status: 'ok', message: 'Heartbeat received' };
     }
 
     @Get()
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get all sensors' })
     @ApiQuery({ name: 'status', required: false })
     findAll(@Request() req, @Query('status') status?: string) {
@@ -36,15 +76,33 @@ export class SensorsController {
     }
 
     @Get('status/counts')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor status counts' })
     getStatusCounts(@Request() req) {
         const clientId = req.user.clientId;
         return this.sensorsService.getStatusCounts(clientId);
     }
 
+    @Get('health/stats')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.read')
+    @ApiOperation({ summary: 'Get sensor health statistics' })
+    getHealthStats() {
+        return this.heartbeatMonitor.getSensorHealthStats();
+    }
+
+    @Post('health/check')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Manually trigger offline sensor check' })
+    triggerHealthCheck() {
+        return this.heartbeatMonitor.triggerOfflineCheck();
+    }
+
     @Get(':id')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor by ID' })
     async findOne(@Request() req, @Param('id') id: string) {
         const clientId = req.user.clientId;
@@ -54,5 +112,32 @@ export class SensorsController {
         }
         return sensor;
     }
-}
 
+    @Put(':id/enable')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Enable a sensor' })
+    async enable(@Request() req, @Param('id') id: string) {
+        const clientId = req.user.clientId;
+        return this.sensorsService.setStatus(clientId, +id, 'active');
+    }
+
+    @Put(':id/disable')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Disable a sensor' })
+    async disable(@Request() req, @Param('id') id: string) {
+        const clientId = req.user.clientId;
+        return this.sensorsService.setStatus(clientId, +id, 'inactive');
+    }
+
+    @Delete(':id')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({ summary: 'Delete a sensor (soft delete)' })
+    async remove(@Request() req, @Param('id') id: string) {
+        const clientId = req.user.clientId;
+        await this.sensorsService.remove(clientId, +id);
+    }
+}

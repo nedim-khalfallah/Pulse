@@ -181,6 +181,12 @@
     color: var(--text-primary);
 }
 
+.switcherItemActive {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-weight: var(--font-semibold);
+}
+
 .switcherActive {
     background: var(--bg-tertiary);
     color: var(--text-primary);
