@@ -63,7 +63,7 @@ Thumbs.db
 
 # Project Specific
 VetraGuard-Sensor-Setup-v1.0.zip
-VetraGuard-Sensor-Deploy/VetraGuard
+VetraGuard-Sensor-Deploy/
 telemetry_sample.json
 mosquitto-vetraguard.conf
 *.zip
