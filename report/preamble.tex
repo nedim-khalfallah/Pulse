@@ -1,0 +1,184 @@
+\documentclass[a4paper,10pt]{report}
+
+% ==================== ENCODING & FONTS ====================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+
+% Century Gothic approximation via 'avant' package (pdfLaTeX)
+% For true Century Gothic in Overleaf: switch compiler to XeLaTeX and use:
+%   \usepackage{fontspec}
+%   \setmainfont{Century Gothic}
+\usepackage{avant}
+\renewcommand{\familydefault}{\sfdefault}
+
+% ==================== PAGE LAYOUT ====================
+\usepackage{geometry}
+\geometry{
+  top    = 2.5cm,
+  bottom = 2.5cm,
+  left   = 2.5cm,
+  right  = 2.5cm
+}
+
+% Better justification — reduces overfull hboxes without changing layout
+\usepackage{microtype}
+
+% ==================== SPACING (rule 6.1.3) ====================
+\usepackage{setspace}
+\setstretch{1.5}                % Body text: 1.5 line spacing
+
+% 1 single-spaced line between paragraphs (at 10pt base = 10pt gap)
+\setlength{\parindent}{1.27cm} % First line indent
+\setlength{\parskip}{10pt}     % Space between paragraphs = 1 single-spaced line
+
+% Widow and orphan control (rule 6.1.4)
+\widowpenalty  = 10000
+\clubpenalty   = 10000
+
+% ==================== GRAPHICS ====================
+\usepackage{graphicx}
+\graphicspath{{figures/}}       % All images stored in /figures/
+\usepackage{float}
+
+% No space between caption and figure/table (rule 6.1.9 / 6.1.10)
+\setlength{\abovecaptionskip}{0pt}
+\setlength{\belowcaptionskip}{0pt}
+
+% ==================== CAPTIONS (rules 6.1.9–6.1.11) ====================
+% Bold, Century Gothic, 9pt, centered
+\usepackage{caption}
+\DeclareCaptionFont{capfont}{%
+  \fontfamily{pag}\selectfont\bfseries\fontsize{9}{11}\selectfont}
+\captionsetup{
+  font          = capfont,
+  labelfont     = capfont,
+  textfont      = capfont,
+  justification = centering,
+  skip          = 0pt
+}
+\captionsetup[figure]{position = below, skip = 0pt}  % Caption below figure
+\captionsetup[table] {position = above, skip = 0pt}  % Caption above table
+
+% ==================== TABLES ====================
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{longtable}          % For tables spanning multiple pages
+
+% ==================== LISTS ====================
+\usepackage{enumitem}
+
+% ==================== MATH ====================
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% ==================== COLOURS ====================
+\usepackage{xcolor}
+
+% ==================== HYPERLINKS ====================
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% ==================== HEADERS & FOOTERS ====================
+\usepackage{fancyhdr}
+\usepackage{etoolbox}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\rightmark}}   % Section name — left
+\fancyhead[R]{\nouppercase{\leftmark}}    % Chapter name — right
+% Page number: lower right, Century Gothic 10pt (rule 6.1.7)
+\fancyfoot[R]{%
+  \fontfamily{pag}\selectfont\fontsize{10}{12}\selectfont\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Chapter opening pages: use fancy style, not plain
+\makeatletter
+\patchcmd{\chapter}{\thispagestyle{plain}}{\thispagestyle{fancy}}{}{}
+\makeatother
+
+% ==================== HEADING FORMATS (rule 6.1.8) ====================
+\usepackage{titlesec}
+\usepackage[titles]{tocloft}
+\usepackage{titling}
+
+% --- Heading spacing rules ---
+% Before any heading: 2 single-spaced lines = 20pt
+% After  any heading: 1 single-spaced line  = 10pt
+% All heading 1 must start on a new page (rule 6.1.4)
+
+%
+% TITLE 1 — Chapter
+% 16pt, bold, ALL CAPS, black, numbered "1."
+%
+\titleformat{\chapter}[hang]
+  {\fontfamily{pag}\selectfont\fontsize{16}{18}\selectfont\bfseries\MakeUppercase}
+  {\thechapter.}{10pt}{}
+\titlespacing*{\chapter}
+  {0pt}    % left
+  {0pt}    % before (new page already provides separation)
+  {10pt}   % after: 1 single-spaced line before first paragraph
+
+%
+% TITLE 2 — Section
+% 13pt, bold, Sentence case, black, numbered "1.1"
+%
+\titleformat{\section}
+  {\fontfamily{pag}\selectfont\fontsize{13}{15}\selectfont\bfseries}
+  {\thesection}{1em}{}
+\titlespacing*{\section}
+  {0pt}    % left
+  {20pt}   % before: 2 single-spaced lines from previous paragraph
+  {10pt}   % after:  1 single-spaced line before first paragraph
+
+%
+% TITLE 3 — Subsection
+% 13pt, bold, Sentence case, black, numbered "1.1.1"
+%
+\titleformat{\subsection}
+  {\fontfamily{pag}\selectfont\fontsize{13}{15}\selectfont\bfseries}
+  {\thesubsection}{1em}{}
+\titlespacing*{\subsection}
+  {0pt}
+  {20pt}
+  {10pt}
+
+%
+% TITLE 4 — Subsubsection
+% 12pt, bold, italic, Sentence case, black, NO numbering
+%
+\titleformat{\subsubsection}[hang]
+  {\fontfamily{pag}\selectfont\fontsize{12}{14}\selectfont\bfseries\itshape}
+  {}{0pt}{}
+\titlespacing*{\subsubsection}
+  {0pt}
+  {20pt}
+  {10pt}
+
+% Header marks
+\renewcommand{\chaptermark}[1]{\markboth{Chapter \thechapter: #1}{}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\ #1}}
+
+% ==================== BIBLIOGRAPHY ====================
+\usepackage[backend=biber, style=ieee, sorting=none]{biblatex}
+\addbibresource{references.bib}
+
+% ==================== CUSTOM COMMANDS ====================
+
+% Equation with caption above, centered (rule 6.1.11)
+% Usage: \begin{equationcaptioned}{Caption text}{eq:label}
+%          E = mc^2
+%        \end{equationcaptioned}
+\usepackage{environ}
+\NewEnviron{equationcaptioned}[2]{%
+  \begin{center}
+    {\fontfamily{pag}\selectfont\bfseries\fontsize{9}{11}\selectfont #1}
+  \end{center}
+  \vspace{-\parskip}
+  \begin{equation}
+    \BODY
+    \label{#2}
+  \end{equation}
+}

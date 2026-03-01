@@ -2,6 +2,7 @@
 #include "analyzers/http_analyzer.h"
 #include "analyzers/tcp_analyzer.h"
 #include "analyzers/udp_analyzer.h"
+#include "auto_registration.h"
 #include "batcher.h"
 #include "compressor.h"
 #include "config.h"
@@ -141,6 +142,27 @@ void ServiceStart() {
   std::cout << "Configuration loaded. Sensor ID: " << config.sensor_id
             << std::endl;
 
+  // Attempt auto-registration if configured
+  if (!config.serial_number.empty() && !config.backend_url.empty() &&
+      !config.api_key.empty()) {
+    std::cout << "Attempting auto-registration..." << std::endl;
+    auto regResult = AutoRegistration::Register(config);
+    if (regResult.success) {
+      // Update sensor_id with registered ID if provided
+      if (!regResult.sensorId.empty()) {
+        config.sensor_id = regResult.sensorId;
+        std::cout << "Auto-registration successful! Updated sensor ID: "
+                  << config.sensor_id << std::endl;
+      }
+    } else {
+      std::cerr << "Auto-registration failed: " << regResult.error << std::endl;
+      std::cout << "Continuing with existing sensor ID..." << std::endl;
+    }
+  } else {
+    std::cout << "Auto-registration not configured, using existing sensor ID"
+              << std::endl;
+  }
+
   // Initialize components
   batcher = std::make_unique<Batcher>(config.sensor_id,
                                       config.batching.interval_seconds,
@@ -187,10 +209,10 @@ void ServiceStart() {
 
   // Start packet capture
   std::cout << "Starting packet capture on interface: "
-            << config.capture.interface << std::endl;
+            << config.capture.interface_name << std::endl;
 
   if (!packet_capture->Initialize(
-          config.capture.interface, config.capture.promiscuous_mode,
+          config.capture.interface_name, config.capture.promiscuous_mode,
           config.capture.buffer_size_mb, config.capture.snapshot_length)) {
     std::cerr << "Failed to initialize packet capture" << std::endl;
   }

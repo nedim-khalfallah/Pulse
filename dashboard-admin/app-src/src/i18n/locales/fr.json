@@ -1,0 +1,216 @@
+{
+    "common": {
+        "loading": "Chargement...",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "delete": "Supprimer",
+        "edit": "Modifier",
+        "close": "Fermer",
+        "search": "Rechercher",
+        "filter": "Filtrer",
+        "add": "Ajouter",
+        "remove": "Retirer",
+        "view": "Voir",
+        "english": "English",
+        "french": "Français"
+    },
+    "nav": {
+        "dashboard": "Tableau de bord",
+        "alerts": "Alertes",
+        "sensors": "Capteurs",
+        "logs": "Journaux",
+        "systemLogs": "Journaux système",
+        "reports": "Rapports",
+        "profile": "Profil",
+        "help": "Aide",
+        "helpAbout": "Aide et À propos",
+        "logout": "Déconnexion",
+        "signOut": "Se déconnecter",
+        "main": "Principal"
+    },
+    "header": {
+        "systemOperational": "Tous les systèmes opérationnels",
+        "systemsDegraded": "{count} système dégradé",
+        "systemsDegraded_plural": "{count} systèmes dégradés",
+        "systemsDown": "{count} système hors service",
+        "systemsDown_plural": "{count} systèmes hors service",
+        "lastUpdated": "Dernière mise à jour",
+        "systemStatus": "Système opérationnel"
+    },
+    "user": {
+        "admin": "Admin",
+        "adminUser": "Utilisateur administrateur",
+        "administrator": "Administrateur"
+    },
+    "dashboard": {
+        "title": "Aperçu de la sécurité",
+        "subtitle": "Surveillance en temps réel et détection des menaces",
+        "loading": "Chargement du tableau de bord...",
+        "editMode": "Mode édition",
+        "viewMode": "Mode visualisation",
+        "addWidget": "Ajouter un widget",
+        "saveLayout": "Enregistrer la disposition",
+        "layoutTemplates": "Modèles de disposition",
+        "layout": "Disposition"
+    },
+    "widgets": {
+        "categories": {
+            "kpi": "Indicateurs",
+            "chart": "Graphiques",
+            "info": "Information"
+        },
+        "alertsKpi": {
+            "name": "Total des alertes",
+            "description": "Afficher le nombre total d'alertes"
+        },
+        "criticalKpi": {
+            "name": "Alertes critiques",
+            "description": "Afficher les alertes de sévérité critique"
+        },
+        "sensorsKpi": {
+            "name": "Capteurs actifs",
+            "description": "Surveiller le nombre de capteurs actifs"
+        },
+        "eventsKpi": {
+            "name": "Événements du jour",
+            "description": "Total des événements traités aujourd'hui"
+        },
+        "trafficChart": {
+            "name": "Graphique de trafic",
+            "description": "Visualisation du trafic réseau en temps réel"
+        },
+        "threatDistribution": {
+            "name": "Distribution des menaces",
+            "description": "Distribution de la sévérité des alertes"
+        },
+        "priorityThreats": {
+            "name": "Menaces prioritaires",
+            "description": "Menaces de sécurité les plus prioritaires"
+        },
+        "networkHealth": {
+            "name": "Santé du réseau",
+            "description": "État général de la santé du réseau"
+        },
+        "clock": {
+            "name": "Horloge système",
+            "description": "Heure système actuelle"
+        },
+        "systemHealth": {
+            "name": "Santé du système",
+            "description": "État du système backend"
+        },
+        "securityScore": {
+            "name": "Score de sécurité",
+            "description": "Évaluation globale de la sécurité"
+        },
+        "securityStatus": {
+            "name": "État du système",
+            "description": "État global de la sécurité du système"
+        },
+        "activeThreats": {
+            "name": "Menaces actives",
+            "description": "Compteur détaillé des menaces avec tendances"
+        },
+        "alertsTimeline": {
+            "name": "Chronologie des alertes",
+            "description": "Vue temporelle des alertes récentes"
+        },
+        "anomalyScore": {
+            "name": "Score d'anomalie ML",
+            "description": "Score de détection d'anomalie piloté par IA"
+        },
+        "topTalkers": {
+            "name": "Principaux émetteurs",
+            "description": "Sources réseau à volume le plus élevé"
+        },
+        "suspiciousProcesses": {
+            "name": "Processus suspects",
+            "description": "Processus avec scores de risque élevés"
+        },
+        "aiInsight": {
+            "name": "Analyse IA",
+            "description": "Explication contextuelle des alertes par IA"
+        },
+        "securityDigest": {
+            "name": "Résumé de sécurité quotidien",
+            "description": "Résumé quotidien accessible aux PME"
+        },
+        "recommendedActions": {
+            "name": "Actions recommandées",
+            "description": "Éléments d'action priorisés"
+        }
+    },
+    "layouts": {
+        "morning": "☀️ Briefing matinal",
+        "morningDesc": "Commencez votre journée - récapitulatif rapide et priorités",
+        "incident": "🚨 Réponse aux incidents",
+        "incidentDesc": "Enquête rapide et chasse aux menaces",
+        "executive": "👔 Tableau de bord exécutif",
+        "executiveDesc": "Vue d'ensemble de haut niveau pour la direction",
+        "netops": "🌐 Opérations réseau",
+        "netopsDesc": "Analyse du trafic et surveillance du réseau",
+        "audit": "📋 Audit et conformité",
+        "auditDesc": "Documentation, révision et santé des capteurs"
+    },
+    "alerts": {
+        "title": "Alertes de sécurité",
+        "subtitle": "Surveiller et répondre aux événements de sécurité",
+        "viewCards": "Cartes",
+        "viewTable": "Tableau",
+        "allSeverities": "Toutes les sévérités",
+        "allStatuses": "Tous les états",
+        "count": "{count} sur {total} alertes",
+        "severity": {
+            "critical": "Critique",
+            "high": "Élevée",
+            "medium": "Moyenne",
+            "low": "Faible"
+        },
+        "status": {
+            "new": "Nouvelle",
+            "acknowledged": "Acquittée",
+            "dismissed": "Rejetée"
+        },
+        "actions": {
+            "viewDetails": "Voir les détails",
+            "acknowledge": "Acquitter",
+            "dismiss": "Rejeter"
+        },
+        "table": {
+            "time": "Heure",
+            "severity": "Sévérité",
+            "rule": "Règle",
+            "sensor": "Capteur",
+            "status": "État"
+        }
+    },
+    "sensors": {
+        "title": "Capteurs",
+        "subtitle": "Surveiller et gérer les capteurs de sécurité",
+        "status": {
+            "online": "En ligne",
+            "offline": "Hors ligne",
+            "degraded": "Dégradé"
+        }
+    },
+    "logs": {
+        "title": "Journaux système",
+        "subtitle": "Voir l'activité et les événements du système"
+    },
+    "profile": {
+        "title": "Profil",
+        "subtitle": "Gérer les paramètres de votre compte"
+    },
+    "modals": {
+        "addWidget": {
+            "title": "Ajouter un widget",
+            "searchPlaceholder": "Rechercher des widgets..."
+        },
+        "saveLayout": {
+            "title": "Enregistrer la disposition",
+            "namePlaceholder": "Nom de la disposition...",
+            "save": "Enregistrer la disposition"
+        }
+    },
+    "version": "v1.0.0"
+}

@@ -126,3 +126,251 @@
   tags:
     - "amplification"
     - "dos"
+
+# NEW RULES - COMMAND & CONTROL DETECTION
+
+- id: "NET-007"
+  name: "Cobalt Strike Beacon Traffic"
+  description: "Cobalt Strike C2 beacon detected from {src_ip}"
+  severity: "critical"
+  sensor_type: "network"
+  event_type: "suspicious_traffic"
+  conditions:
+    - field: "details"
+      operator: "regex"
+      value: "(beacon|cobaltstrike|malleable)"
+  recommended_actions:
+    - "IMMEDIATE: Isolate infected host"
+    - "Block C2 server IP/domain"
+    - "Investigate compromised system"
+    - "Check for lateral movement"
+    - "Review authentication logs"
+  tags:
+    - "c2"
+    - "cobalt_strike"
+    - "apt"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1071.001 - Application Layer Protocol: Web Protocols"
+
+- id: "NET-008"
+  name: "TOR Exit Node Connection"
+  description: "Connection to TOR exit node from {src_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "connection_established"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "TOR"
+  recommended_actions:
+    - "Investigate process using TOR"
+    - "Verify legitimate use"
+    - "Check for data exfiltration"
+    - "Review system for malware"
+  tags:
+    - "c2"
+    - "tor"
+    - "anonymization"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1090.003 - Proxy: Multi-hop Proxy"
+
+- id: "NET-009"
+  name: "Known Malware C2 Domain"
+  description: "Connection to known malware C2 domain: {domain}"
+  severity: "critical"
+  sensor_type: "network"
+  event_type: "dns_query"
+  conditions:
+    - field: "is_suspicious"
+      operator: "equals"
+      value: true
+    - field: "details"
+      operator: "contains"
+      value: "malware"
+  recommended_actions:
+    - "IMMEDIATE: Isolate infected host"
+    - "Block domain at firewall/DNS"
+    - "Identify and remove malware"
+    - "Check for data exfiltration"
+    - "Review recent file downloads"
+  tags:
+    - "c2"
+    - "malware"
+    - "threat_intel"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1071 - Application Layer Protocol"
+
+# DATA EXFILTRATION DETECTION
+
+- id: "NET-010"
+  name: "Large Cloud Storage Upload"
+  description: "Large file upload to cloud storage from {src_ip}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "http_upload"
+  conditions:
+    - field: "details"
+      operator: "regex"
+      value: "(dropbox|drive.google|onedrive|mega.nz|sendspace)"
+  recommended_actions:
+    - "Verify legitimate business use"
+    - "Investigate uploaded content"
+    - "Review data loss prevention policies"
+    - "Check user account activity"
+  tags:
+    - "exfiltration"
+    - "cloud"
+    - "data_loss"
+  mitre_attack:
+    tactic: "Exfiltration"
+    technique: "T1567.002 - Exfiltration Over Web Service: Cloud Storage"
+
+- id: "NET-011"
+  name: "FTP Upload to External IP"
+  description: "FTP upload to external IP: {dst_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "ftp_upload"
+  conditions:
+    - field: "dst_port"
+      operator: "equals"
+      value: 21
+  recommended_actions:
+    - "Investigate uploaded files"
+    - "Verify authorized FTP transfer"
+    - "Check for data exfiltration"
+    - "Review source system for compromise"
+  tags:
+    - "exfiltration"
+    - "ftp"
+  mitre_attack:
+    tactic: "Exfiltration"
+    technique: "T1048.003 - Exfiltration Over Alternative Protocol: Unencrypted Protocol"
+
+# SMB/RDP ATTACKS
+
+- id: "NET-012"
+  name: "SMB Exploit Attempt (EternalBlue)"
+  description: "SMB exploit signature detected from {src_ip}"
+  severity: "critical"
+  sensor_type: "network"
+  event_type: "protocol_violation"
+  conditions:
+    - field: "details"
+      operator: "regex"
+      value: "(eternalblue|ms17-010|smbghost|cve-2020-0796)"
+  recommended_actions:
+    - "IMMEDIATE: Block source IP"
+    - "Verify SMB patches are current"
+    - "Disable SMBv1 if possible"
+    - "Investigate target systems"
+    - "Check for ransomware activity"
+  tags:
+    - "exploit"
+    - "smb"
+    - "eternalblue"
+  mitre_attack:
+    tactic: "Initial Access"
+    technique: "T1190 - Exploit Public-Facing Application"
+
+- id: "NET-013"
+  name: "RDP Brute Force Attack"
+  description: "RDP brute force attack from {src_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "authentication_failure"
+  conditions:
+    - field: "dst_port"
+      operator: "equals"
+      value: 3389
+  recommended_actions:
+    - "Block source IP"
+    - "Enable account lockout policies"
+    - "Implement MFA for RDP"
+    - "Review authentication logs"
+    - "Consider moving RDP behind VPN"
+  tags:
+    - "brute_force"
+    - "rdp"
+    - "credential_access"
+  mitre_attack:
+    tactic: "Credential Access"
+    technique: "T1110.001 - Brute Force: Password Guessing"
+
+# CRYPTOCURRENCY & TUNNELING
+
+- id: "NET-014"
+  name: "Cryptocurrency Mining Pool Connection"
+  description: "Connection to crypto mining pool from {src_ip}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "connection_established"
+  conditions:
+    - field: "details"
+      operator: "regex"
+      value: "(stratum|mining|cryptonight|pool)"
+  recommended_actions:
+    - "Investigate process making connection"
+    - "Check for cryptominer malware"
+    - "Review system CPU usage"
+    - "Block mining pool domains"
+    - "Remove unauthorized mining software"
+  tags:
+    - "cryptocurrency"
+    - "mining"
+    - "resource_hijacking"
+  mitre_attack:
+    tactic: "Impact"
+    technique: "T1496 - Resource Hijacking"
+
+- id: "NET-015"
+  name: "HTTP/HTTPS Tunneling Detected"
+  description: "Suspicious HTTP tunneling activity from {src_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "http_tunnel"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "tunnel"
+  recommended_actions:
+    - "Investigate tunneling endpoint"
+    - "Check for data exfiltration"
+    - "Block tunneling proxy"
+    - "Review firewall egress rules"
+  tags:
+    - "tunneling"
+    - "c2"
+    - "proxy"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1572 - Protocol Tunneling"
+
+- id: "NET-016"
+  name: "SSH Tunneling on Non-Standard Port"
+  description: "SSH traffic on non-standard port {dst_port}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "suspicious_traffic"
+  conditions:
+    - field: "protocol"
+      operator: "equals"
+      value: "SSH"
+    - field: "dst_port"
+      operator: "!="
+      value: 22
+  recommended_actions:
+    - "Verify legitimate SSH usage"
+    - "Check for tunneling/pivoting"
+    - "Review source system"
+    - "Investigate destination endpoint"
+  tags:
+    - "tunneling"
+    - "ssh"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1572 - Protocol Tunneling"
+

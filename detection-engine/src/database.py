@@ -25,6 +25,12 @@ class Database:
         """
         self.config = config
         self.conn: Optional[psycopg2.extensions.connection] = None
+        
+        # Caching for performance (avoid repeated DB queries)
+        self.sensor_client_cache: Dict[str, tuple] = {}  # serial_number -> (sensor_id, client_id)
+        self.client_settings_cache: Dict[int, dict] = {}  # client_id -> settings dict
+        self.cache_ttl = config.get("sensor_cache_ttl", 3600)  # 1 hour default
+        
         self.connect()
 
     def connect(self):
@@ -38,73 +44,102 @@ class Database:
                 password=self.config.get("password", ""),
             )
             logger.info("Connected to PostgreSQL database")
-            self._initialize_schema()
+            # Schema is managed by backend migrations, no initialization needed
+            logger.info("Database schema managed by backend migrations")
         except Exception as e:
             logger.error(f"Failed to connect to database: {e}")
             self.conn = None
-
-    def _initialize_schema(self):
-        """Create database tables if they don't exist."""
+    
+    def _get_sensor_info(self, sensor_serial: str) -> tuple:
+        """
+        Get sensor and client information by serial number, with caching.
+        
+        Args:
+            sensor_serial: Sensor serial number
+            
+        Returns:
+            Tuple of (sensor_id, client_id) or (None, None) if not found
+        """
+        # Check cache first
+        if sensor_serial in self.sensor_client_cache:
+            return self.sensor_client_cache[sensor_serial]
+        
         if not self.conn:
-            return
-
+            logger.warning("No database connection for sensor lookup")
+            return (None, None)
+        
         try:
             cursor = self.conn.cursor()
-
-            # Create alerts table
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS alerts (
-                    id UUID PRIMARY KEY,
-                    timestamp TIMESTAMPTZ NOT NULL,
-                    severity VARCHAR(20) NOT NULL,
-                    rule_id VARCHAR(50) NOT NULL,
-                    rule_name VARCHAR(255) NOT NULL,
-                    description TEXT,
-                    sensor_id VARCHAR(100),
-                    sensor_type VARCHAR(50),
-                    event_type VARCHAR(100),
-                    source_ip INET,
-                    destination_ip INET,
-                    raw_event JSONB,
-                    recommended_actions JSONB,
-                    status VARCHAR(20) DEFAULT 'new',
-                    tags JSONB,
-                    mitre_attack JSONB,
-                    created_at TIMESTAMPTZ DEFAULT NOW()
-                );
-            """)
-
-            # Create index on timestamp for faster queries
-            cursor.execute("""
-                CREATE INDEX IF NOT EXISTS idx_alerts_timestamp 
-                ON alerts(timestamp DESC);
-            """)
-
-            # Create index on severity
-            cursor.execute("""
-                CREATE INDEX IF NOT EXISTS idx_alerts_severity 
-                ON alerts(severity);
-            """)
-
-            # Create index on status
-            cursor.execute("""
-                CREATE INDEX IF NOT EXISTS idx_alerts_status 
-                ON alerts(status);
-            """)
-
-            self.conn.commit()
+            cursor.execute(
+                "SELECT id, client_id FROM sensors WHERE serial_number = %s AND deleted_at IS NULL LIMIT 1",
+                (sensor_serial,)
+            )
+            result = cursor.fetchone()
             cursor.close()
-            logger.info("Database schema initialized")
-
+            
+            if result:
+                sensor_id, client_id = result
+                # Cache the result
+                self.sensor_client_cache[sensor_serial] = (sensor_id, client_id)
+                logger.debug(f"Cached sensor mapping: {sensor_serial} -> sensor_id={sensor_id}, client_id={client_id}")
+                return (sensor_id, client_id)
+            else:
+                logger.warning(f"Sensor not found in database: {sensor_serial}")
+                return (None, None)
+                
         except Exception as e:
-            logger.error(f"Failed to initialize database schema: {e}")
+            logger.error(f"Failed to lookup sensor {sensor_serial}: {e}")
+            return (None, None)
+    
+    def _get_client_settings(self, client_id: int) -> dict:
+        """
+        Get client telemetry settings, with caching.
+        
+        Args:
+            client_id: Client ID
+            
+        Returns:
+            Dictionary with client settings
+        """
+        # Check cache first
+        if client_id in self.client_settings_cache:
+            return self.client_settings_cache[client_id]
+        
+        if not self.conn:
+            return {"store_telemetry_events": False, "telemetry_retention_days": 30}
+        
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute(
+                "SELECT store_telemetry_events, telemetry_retention_days FROM clients WHERE id = %s LIMIT 1",
+                (client_id,)
+            )
+            result = cursor.fetchone()
+            cursor.close()
+            
+            if result:
+                settings = {
+                    "store_telemetry_events": result[0] if result[0] is not None else False,
+                    "telemetry_retention_days": result[1] if result[1] is not None else 30
+                }
+                # Cache the result
+                self.client_settings_cache[client_id] = settings
+                return settings
+            else:
+                return {"store_telemetry_events": False, "telemetry_retention_days": 30}
+                
+        except Exception as e:
+            logger.error(f"Failed to get client settings for client_id={client_id}: {e}")
+            return {"store_telemetry_events": False, "telemetry_retention_days": 30}
+
+
 
     def insert_alert(self, alert: Dict[str, Any]):
         """
-        Insert an alert into the database.
+        Insert an alert into the database using backend schema.
 
         Args:
-            alert: Alert dictionary
+            alert: Alert dictionary from detection engine
         """
         if not self.conn:
             logger.warning("No database connection, cannot insert alert")
@@ -113,48 +148,63 @@ class Database:
         try:
             cursor = self.conn.cursor()
 
+            # Map detection engine fields to backend schema
+            # Backend schema: client_id, sensor_id, signature_id, severity, current_state,
+            #                 title, description, context, detected_at
+            
+            # Get sensor_id and client_id from sensor serial number
+            sensor_serial = alert.get("sensor_id")
+            sensor_id, client_id = self._get_sensor_info(sensor_serial)
+            
+            if sensor_id is None or client_id is None:
+                logger.warning(f"Alert dropped: sensor {sensor_serial} not found in database. Please register sensor first.")
+                return
+
+            # Build context JSONB with additional alert metadata
+            context = {
+                "rule_id": alert.get("rule_id"),
+                "event_type": alert.get("event_type"),
+                "sensor_type": alert.get("sensor_type"),
+                "source_ip": alert.get("source_ip"),
+                "destination_ip": alert.get("destination_ip"),
+                "raw_event": alert.get("raw_event", {}),
+                "recommended_actions": alert.get("recommended_actions", []),
+                "tags": alert.get("tags", []),
+                "mitre_attack": alert.get("mitre_attack", {}),
+            }
+
             cursor.execute(
                 """
                 INSERT INTO alerts (
-                    id, timestamp, severity, rule_id, rule_name, description,
-                    sensor_id, sensor_type, event_type, source_ip, destination_ip,
-                    raw_event, recommended_actions, status, tags, mitre_attack
+                    client_id, sensor_id, severity, current_state,
+                    title, description, context, detected_at
                 ) VALUES (
-                    %(alert_id)s, %(timestamp)s, %(severity)s, %(rule_id)s, %(rule_name)s,
-                    %(description)s, %(sensor_id)s, %(sensor_type)s, %(event_type)s,
-                    %(source_ip)s, %(destination_ip)s, %(raw_event)s,
-                    %(recommended_actions)s, %(status)s, %(tags)s, %(mitre_attack)s
+                    %(client_id)s, %(sensor_id)s, %(severity)s, %(current_state)s,
+                    %(title)s, %(description)s, %(context)s, %(detected_at)s
                 )
             """,
                 {
-                    "alert_id": alert.get("alert_id"),
-                    "timestamp": alert.get("timestamp"),
-                    "severity": alert.get("severity"),
-                    "rule_id": alert.get("rule_id"),
-                    "rule_name": alert.get("rule_name"),
+                    "client_id": client_id,  # ✅ Now uses looked-up client_id
+                    "sensor_id": sensor_id,
+                    "severity": alert.get("severity", "medium"),
+                    "current_state": alert.get("status", "new"),
+                    "title": alert.get("rule_name", "Unknown Alert"),
                     "description": alert.get("description"),
-                    "sensor_id": alert.get("sensor_id"),
-                    "sensor_type": alert.get("sensor_type"),
-                    "event_type": alert.get("event_type"),
-                    "source_ip": alert.get("source_ip"),
-                    "destination_ip": alert.get("destination_ip"),
-                    "raw_event": Json(alert.get("raw_event", {})),
-                    "recommended_actions": Json(alert.get("recommended_actions", [])),
-                    "status": alert.get("status"),
-                    "tags": Json(alert.get("tags", [])),
-                    "mitre_attack": Json(alert.get("mitre_attack", {})),
+                    "context": Json(context),
+                    "detected_at": alert.get("timestamp"),
                 },
             )
 
             self.conn.commit()
             cursor.close()
+            logger.info(f"Successfully inserted alert: {alert.get('rule_name')}")
 
         except Exception as e:
             logger.error(f"Failed to insert alert: {e}")
             self.conn.rollback()
 
     def get_recent_alerts(self, limit: int = 100) -> list:
-        """Get recent alerts from database."""
+        """Get recent alerts from database using backend schema."""
         if not self.conn:
             return []
 
@@ -162,9 +212,9 @@ class Database:
             cursor = self.conn.cursor()
             cursor.execute(
                 """
-                SELECT id, timestamp, severity, rule_name, description, status
+                SELECT id, detected_at, severity, title, description, current_state
                 FROM alerts
-                ORDER BY timestamp DESC
+                ORDER BY detected_at DESC
                 LIMIT %s
             """,
                 (limit,),

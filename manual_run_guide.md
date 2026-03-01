@@ -4,6 +4,44 @@ This guide describes how to manually run the VetraGuard components (Detection En
 
 ---
 
+## Quick Start
+
+To easily start the Backend, Admin Dashboard, and Super Admin Dashboard, run the provided helper script:
+
+```powershell
+.\start-services.ps1
+```
+
+This will open three separate PowerShell windows, one for each service.
+
+### Sensors and Detection Engine
+
+To start the Detection Engine and all sensors (host sensor + network sensor):
+
+```powershell
+.\start-sensors.ps1
+```
+
+This will open three separate PowerShell windows for the Detection Engine, Host Sensor, and Network Sensor.
+
+> **Note**: The MQTT broker (Mosquitto) must be running before starting sensors.
+
+---
+
+## Default Credentials
+
+### Super Admin Dashboard
+- **URL:** [http://localhost:3002](http://localhost:3002)
+- **Email:** `superadmin@vetraguard.local`
+- **Password:** `SuperAdmin123!`
+
+### Admin Dashboard
+- **URL:** [http://localhost:3000](http://localhost:3000)
+- **Email:** `jane.admin@vetraguard.local` (or `admin@vetraguard.local`)
+- **Password:** `VetraGuard2026!`
+
+---
+
 ## Prerequisites
 
 ### 1. MQTT Broker (Mosquitto)

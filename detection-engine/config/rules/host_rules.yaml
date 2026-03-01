@@ -110,3 +110,352 @@
   mitre_attack:
     tactic: "Persistence"
     technique: "T1053.005 - Scheduled Task/Job: Scheduled Task"
+
+# NEW RULES - RANSOMWARE DETECTION
+
+- id: "HOST-006"
+  name: "Mass File Encryption Detected"
+  description: "Rapid file encryption activity detected - potential ransomware"
+  severity: "critical"
+  sensor_type: "host"
+  event_type: "file_modified"
+  conditions:
+    - field: "file_path"
+      operator: "regex"
+      value: "\\.(encrypted|locked|crypt|crypto|vault|aes|rsa|enc)$"
+  recommended_actions:
+    - "IMMEDIATE: Isolate affected system from network"
+    - "Stop the encrypting process"
+    - "Preserve encrypted files for forensics"
+    - "Check backups for restoration"
+    - "Identify and block ransomware variant"
+  tags:
+    - "ransomware"
+    - "encryption"
+    - "impact"
+  mitre_attack:
+    tactic: "Impact"
+    technique: "T1486 - Data Encrypted for Impact"
+
+- id: "HOST-007"
+  name: "Shadow Copy Deletion"
+  description: "Volume shadow copies deleted - common ransomware behavior"
+  severity: "critical"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "command_line"
+      operator: "regex"
+      value: "(vssadmin.*delete.*shadows|wmic.*shadowcopy.*delete|bcdedit.*recoveryenabled.*no)"
+  recommended_actions:
+    - "IMMEDIATE: Isolate system"
+    - "Kill suspicious process"
+    - "Check for ransomware indicators"
+    - "Review recent process activity"
+  tags:
+    - "ransomware"
+    - "defense_evasion"
+    - "shadow_copy"
+  mitre_attack:
+    tactic: "Impact"
+    technique: "T1490 - Inhibit System Recovery"
+
+- id: "HOST-008"
+  name: "Backup Service Termination"
+  description: "Backup or security service terminated - {process_name}"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "process_terminated"
+  conditions:
+    - field: "process_name"
+      operator: "regex"
+      value: "(vss|backup|sql|msexchange|sophos|symantec|mcafee|defender)"
+  recommended_actions:
+    - "Investigate process that terminated the service"
+    - "Restart critical services"
+    - "Check for malware"
+    - "Review system for ransomware indicators"
+  tags:
+    - "ransomware"
+    - "service_stop"
+  mitre_attack:
+    tactic: "Impact"
+    technique: "T1489 - Service Stop"
+
+# CREDENTIAL THEFT DETECTION
+
+- id: "HOST-009"
+  name: "LSASS Memory Dumping"
+  description: "LSASS process memory access detected - credential theft attempt"
+  severity: "critical"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "command_line"
+      operator: "regex"
+      value: "(procdump.*lsass|comsvcs.*MiniDump|rundll32.*comsvcs|task.*manager.*lsass)"
+  recommended_actions:
+    - "IMMEDIATE: Isolate affected system"
+    - "Kill suspicious process"
+    - "Force password reset for all accounts on system"
+    - "Check for lateral movement"
+    - "Review authentication logs"
+  tags:
+    - "credential_theft"
+    - "lsass"
+    - "credential_access"
+  mitre_attack:
+    tactic: "Credential Access"
+    technique: "T1003.001 - OS Credential Dumping: LSASS Memory"
+
+- id: "HOST-010"
+  name: "SAM/SECURITY Registry Hive Access"
+  description: "Registry credential store accessed - {file_path}"
+  severity: "critical"
+  sensor_type: "host"
+  event_type: "file_created"
+  conditions:
+    - field: "file_path"
+      operator: "regex"
+      value: "(SAM|SECURITY|SYSTEM)$"
+  recommended_actions:
+    - "Investigate process accessing registry hives"
+    - "Check for credential dumping tools"
+    - "Force password resets"
+    - "Review for persistence mechanisms"
+  tags:
+    - "credential_theft"
+    - "registry"
+  mitre_attack:
+    tactic: "Credential Access"
+    technique: "T1003.002 - OS Credential Dumping: Security Account Manager"
+
+- id: "HOST-011"
+  name: "Mimikatz Execution Detected"
+  description: "Mimikatz or credential dumping tool detected"
+  severity: "critical"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "process_name"
+      operator: "regex"
+      value: "(mimikatz|sekurlsa|kiwi|pypykatz|lazagne|procdump|dumpert)"
+  recommended_actions:
+    - "IMMEDIATE: Isolate system"
+    - "Kill process immediately"
+    - "Force domain-wide password reset"
+    - "Review Kerberos tickets"
+    - "Check for Golden/Silver ticket attacks"
+  tags:
+    - "credential_theft"
+    - "mimikatz"
+  mitre_attack:
+    tactic: "Credential Access"
+    technique: "T1003 - OS Credential Dumping"
+
+- id: "HOST-012"
+  name: "Browser Credential File Access"
+  description: "Browser credential store accessed - {file_path}"
+  severity: "medium"
+  sensor_type: "host"
+  event_type: "file_created"
+  conditions:
+    - field: "file_path"
+      operator: "regex"
+      value: "(Login Data|Cookies|logins\\.json|key4\\.db)"
+  recommended_actions:
+    - "Investigate process accessing browser data"
+    - "Check for information stealer malware"
+    - "Advise user to change passwords"
+  tags:
+    - "credential_theft"
+    - "browser"
+  mitre_attack:
+    tactic: "Credential Access"
+    technique: "T1555.003 - Credentials from Password Stores: Credentials from Web Browsers"
+
+# LATERAL MOVEMENT DETECTION
+
+- id: "HOST-013"
+  name: "WMI Remote Process Creation"
+  description: "WMI used for remote process execution - possible lateral movement"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "command_line"
+      operator: "regex"
+      value: "(wmic.*process.*call.*create|wmic.*/node:)"
+  recommended_actions:
+    - "Verify legitimacy of remote execution"
+    - "Check if authorized administrative activity"
+    - "Investigate target system"
+    - "Review authentication logs"
+  tags:
+    - "lateral_movement"
+    - "wmi"
+  mitre_attack:
+    tactic: "Execution"
+    technique: "T1047 - Windows Management Instrumentation"
+
+- id: "HOST-014"
+  name: "PSExec/PsTools Execution"
+  description: "PSExec or SysInternals tool detected - {process_name}"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "process_name"
+      operator: "regex"
+      value: "(psexec|paexec|psexesvc)"
+  recommended_actions:
+    - "Verify authorized use"
+    - "Check for malicious lateral movement"
+    - "Review destination systems"
+    - "Investigate user account"
+  tags:
+    - "lateral_movement"
+    - "psexec"
+  mitre_attack:
+    tactic: "Lateral Movement"
+    technique: "T1570 - Lateral Tool Transfer"
+
+- id: "HOST-015"
+  name: "Multiple RDP Connections"
+  description: "Rapid RDP connections to multiple hosts - lateral movement suspected"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "connection_established"
+  conditions:
+    - field: "destination_port"
+      operator: "equals"
+      value: 3389
+  recommended_actions:
+    - "Investigate user performing RDP connections"
+    - "Verify legitimate administrative activity"
+    - "Check for compromised credentials"
+    - "Review target systems for suspicious activity"
+  tags:
+    - "lateral_movement"
+    - "rdp"
+  mitre_attack:
+    tactic: "Lateral Movement"
+    technique: "T1021.001 - Remote Services: Remote Desktop Protocol"
+
+# LIVING-OFF-THE-LAND BINARIES (LOLBins)
+
+- id: "HOST-016"
+  name: "Certutil/BITSAdmin Download"
+  description: "LOLBin used for file download - {process_name}"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "command_line"
+      operator: "regex"
+      value: "(certutil.*-urlcache|certutil.*-decode|bitsadmin.*transfer|bitsadmin.*download)"
+  recommended_actions:
+    - "Investigate downloaded file"
+    - "Check file for malware"
+    - "Review process parent"
+    - "Block destination URL if malicious"
+  tags:
+    - "lolbin"
+    - "download"
+    - "defense_evasion"
+  mitre_attack:
+    tactic: "Defense Evasion"
+    technique: "T1218 - System Binary Proxy Execution"
+
+- id: "HOST-017"
+  name: "Rundll32/Regsvr32 Suspicious Use"
+  description: "Rundll32/Regsvr32 executed with suspicious parameters"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "command_line"
+      operator: "regex"
+      value: "(rundll32.*javascript:|rundll32.*http|regsvr32.*/s.*/u.*/i:http)"
+  recommended_actions:
+    - "Kill suspicious process"
+    - "Investigate payload"
+    - "Check for malware"
+    - "Review network connections"
+  tags:
+    - "lolbin"
+    - "rundll32"
+    - "regsvr32"
+  mitre_attack:
+    tactic: "Defense Evasion"
+    technique: "T1218.011 - System Binary Proxy Execution: Rundll32"
+
+# PERSISTENCE MECHANISMS
+
+- id: "HOST-018"
+  name: "Registry Run Key Modification"
+  description: "Registry autorun key modified - {file_path}"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "file_modified"
+  conditions:
+    - field: "file_path"
+      operator: "regex"
+      value: "(\\\\Run\\\\|\\\\RunOnce\\\\|\\\\RunServices\\\\)"
+  recommended_actions:
+    - "Verify legitimacy of registry modification"
+    - "Investigate referenced executable"
+    - "Check for persistence mechanism"
+    - "Remove if malicious"
+  tags:
+    - "persistence"
+    - "registry"
+    - "autorun"
+  mitre_attack:
+    tactic: "Persistence"
+    technique: "T1547.001 - Boot or Logon Autostart Execution: Registry Run Keys"
+
+- id: "HOST-019"
+  name: "Startup Folder File Creation"
+  description: "File created in startup folder - {file_path}"
+  severity: "medium"
+  sensor_type: "host"
+  event_type: "file_created"
+  conditions:
+    - field: "file_path"
+      operator: "regex"
+      value: "(\\\\Start Menu\\\\Programs\\\\Startup\\\\)"
+  recommended_actions:
+    - "Investigate created file"
+    - "Verify legitimate software installation"
+    - "Check file for malware"
+    - "Remove if suspicious"
+  tags:
+    - "persistence"
+    - "startup"
+  mitre_attack:
+    tactic: "Persistence"
+    technique: "T1547.001 - Boot or Logon Autostart Execution: Startup Folder"
+
+- id: "HOST-020"
+  name: "Suspicious Windows Service Creation"
+  description: "New Windows service created with suspicious binary"
+  severity: "high"
+  sensor_type: "host"
+  event_type: "process_created"
+  conditions:
+    - field: "command_line"
+      operator: "regex"
+      value: "(sc.*create|New-Service.*-BinaryPathName)"
+  recommended_actions:
+    - "Investigate service binary location"
+    - "Check binary for malware"
+    - "Stop and remove service if malicious"
+    - "Review service configuration"
+  tags:
+    - "persistence"
+    - "service"
+  mitre_attack:
+    tactic: "Persistence"
+    technique: "T1543.003 - Create or Modify System Process: Windows Service"
+

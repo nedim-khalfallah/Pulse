@@ -17,6 +17,7 @@ from telemetry_parser import TelemetryParser
 from rule_engine import RuleEngine
 from alert_generator import AlertGenerator
 from database import Database
+from correlation_engine import CorrelationEngine
 
 
 # Configure logging
@@ -48,6 +49,7 @@ class DetectionEngine:
         self.alert_generator = None
         self.telemetry_parser = None
         self.mqtt_subscriber = None
+        self.correlation_engine = None
 
     def _load_config(self, config_path: str) -> dict:
         """Load configuration from YAML file."""
@@ -76,6 +78,11 @@ class DetectionEngine:
         rules_dir = self.config.get("rules", {}).get("directory", "config/rules")
         self.rule_engine = RuleEngine(rules_dir)
 
+        # Initialize correlation engine (for multi-step attack detection)
+        correlation_config = self.config.get("correlation", {})
+        retention_minutes = correlation_config.get("retention_minutes", 120)
+        self.correlation_engine = CorrelationEngine(retention_minutes=retention_minutes)
+
         # Initialize alert generator
         self.alert_generator = AlertGenerator(database=self.database)
 
@@ -97,36 +104,164 @@ class DetectionEngine:
             payload: Message payload
         """
         try:
+            # Log telemetry reception
+            sensor_id = payload.get("sensor_id", "unknown")
+            batch_id = payload.get("batch_id", 0)
+            logger.info(f"📡 TELEMETRY RECEIVED from {sensor_id} (batch {batch_id}) on topic: {topic}")
+
             # Parse telemetry batch
             events = self.telemetry_parser.parse_batch(topic, payload)
 
+            benign_count = 0
+            alert_count = 0
+            correlation_count = 0
+
             # Evaluate each event against rules
             for event in events:
+                event["sensor_id"] = sensor_id  # Ensure sensor_id is in event for correlation
                 matches = self.rule_engine.evaluate(event)
 
-                # Generate alerts for matches
-                for match in matches:
-                    alert = self.alert_generator.generate_alert(match)
-                    if alert:
-                        self._process_alert(alert)
+                if matches:
+                    # Event triggered one or more rules - generate alerts
+                    alert_count += len(matches)
+                    for match in matches:
+                        alert = self.alert_generator.generate_alert(match)
+                        if alert:
+                            self._process_alert(alert, event)
+                            
+                            # Add to correlation engine with matched rule
+                            correlation_matches = self.correlation_engine.add_event(
+                                event, 
+                                matched_rule=match.get("rule_id")
+                            )
+                            correlation_count += len(correlation_matches)
+                            
+                            # Process correlation matches (multi-step attacks)
+                            for corr_match in correlation_matches:
+                                self._process_correlation_match(corr_match)
+                else:
+                    # Benign event - no rules matched
+                    benign_count += 1
+                    self._log_benign_event(event)
+                    
+                    # Still add to correlation engine for pattern tracking
+                    correlation_matches = self.correlation_engine.add_event(event)
+                    correlation_count += len(correlation_matches)
+                    for corr_match in correlation_matches:
+                        self._process_correlation_match(corr_match)
+
+            # Summary log
+            summary = (
+                f"✅ BATCH PROCESSED: {len(events)} events | "
+                f"🟢 {benign_count} benign | "
+                f"🔴 {alert_count} alerts"
+            )
+            if correlation_count > 0:
+                summary += f" | 🔗 {correlation_count} correlation matches"
+            logger.info(summary)
 
         except Exception as e:
             logger.error(f"Error handling message: {e}")
 
-    def _process_alert(self, alert: dict):
+
+    def _log_benign_event(self, event: dict):
+        """
+        Log a benign event (no rules matched).
+
+        Args:
+            event: Event dictionary
+        """
+        event_type = event.get("event_type", "unknown")
+        sensor_type = event.get("sensor_type", "unknown")
+        
+        # Format event-specific details
+        details = ""
+        if sensor_type == "host":
+            if "process_name" in event:
+                details = f"Process: {event.get('process_name')}"
+            elif "file_path" in event:
+                details = f"File: {event.get('file_path')}"
+            elif "destination_ip" in event:
+                details = f"{event.get('source_ip')} → {event.get('destination_ip')}"
+        elif sensor_type == "network":
+            src = event.get("src_ip", event.get("source_ip", "?"))
+            dst = event.get("dst_ip", event.get("destination_ip", "?"))
+            details = f"{src} → {dst}"
+        
+        logger.info(f"  🟢 BENIGN: [{sensor_type.upper()}] {event_type} | {details}")
+
+    def _process_alert(self, alert: dict, event: dict):
         """
         Process a generated alert.
 
         Args:
             alert: Alert dictionary
+            event: Source event that triggered the alert
         """
-        # Log alert
+        # Format severity with emoji
+        severity_icons = {
+            "critical": "🔴",
+            "high": "🟠",
+            "medium": "🟡",
+            "low": "🔵",
+        }
+        icon = severity_icons.get(alert.get("severity", "medium").lower(), "⚠️")
+        
+        # Log alert with details
         logger.warning(
-            f"ALERT: [{alert['severity'].upper()}] {alert['rule_name']} - {alert['description']}"
+            f"  {icon} ALERT: [{alert['severity'].upper()}] {alert['rule_name']}\n"
+            f"       Description: {alert['description']}\n"
+            f"       Sensor: {alert.get('sensor_id', 'unknown')}"
         )
 
         # Send notifications based on configuration
         # (Future: email, syslog, webhook notifications)
+
+    def _process_correlation_match(self, corr_match):
+        """
+        Process a correlation match (multi-step attack detected).
+
+        Args:
+            corr_match: CorrelationMatch object from correlation engine
+        """
+        severity_icons = {
+            "critical": "🔴",
+            "high": "🟠", 
+            "medium": "🟡",
+            "low": "🔵",
+        }
+        icon = severity_icons.get(corr_match.severity.lower(), "⚠️")
+        
+        # Log correlation alert with MITRE ATT&CK info
+        mitre_info = ""
+        if corr_match.mitre_attack:
+            tactic = corr_match.mitre_attack.get("tactic", "")
+            technique = corr_match.mitre_attack.get("technique", "")
+            mitre_info = f"\n       MITRE ATT&CK: {tactic} / {technique}"
+        
+        logger.critical(
+            f"  {icon} 🔗 CORRELATION ALERT: [{corr_match.severity.upper()}] {corr_match.pattern_name}\n"
+            f"       ID: {corr_match.correlation_id}\n"
+            f"       Description: {corr_match.description}\n"
+            f"       Events in chain: {len(corr_match.events)}"
+            f"{mitre_info}"
+        )
+        
+        # Generate alert in database for correlation match
+        if self.database:
+            try:
+                alert_data = {
+                    "rule_id": corr_match.correlation_id,
+                    "rule_name": f"[CORRELATION] {corr_match.pattern_name}",
+                    "severity": corr_match.severity,
+                    "description": corr_match.description,
+                    "event_ids": [e.event_id for e in corr_match.events],
+                    "mitre_attack": corr_match.mitre_attack,
+                    "correlation_id": corr_match.correlation_id,
+                }
+                self.alert_generator.generate_alert(alert_data)
+            except Exception as e:
+                logger.error(f"Failed to save correlation alert: {e}")
 
     def start(self):
         """Start the detection engine."""

@@ -1,0 +1,587 @@
+.dashboard {
+    padding: var(--page-padding);
+    max-width: 1600px;
+    margin: 0 auto;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 2rem;
+}
+
+.title {
+    font-size: 1.875rem;
+    font-weight: var(--font-semibold);
+    margin-bottom: 0.25rem;
+}
+
+.subtitle {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
+/* KPIs */
+.kpiGrid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.25rem;
+    margin-bottom: 2rem;
+}
+
+.kpiCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: all var(--transition-fast);
+}
+
+.kpiCard:hover {
+    border-color: var(--border-medium);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-sm);
+}
+
+.kpiIcon {
+    width: 40px;
+    height: 40px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+}
+
+.kpiContent {
+    flex: 1;
+}
+
+.kpiValue {
+    font-size: 1.75rem;
+    font-weight: var(--font-bold);
+    line-height: 1;
+    margin-bottom: 0.25rem;
+}
+
+.kpiLabel {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Traffic Chart */
+.trafficCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.cardTitle {
+    font-size: 0.9375rem;
+    font-weight: var(--font-semibold);
+    margin-bottom: 1.25rem;
+    color: var(--text-primary);
+}
+
+/* Main Grid */
+.mainGrid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem;
+}
+
+/* Cool Card Design */
+.coolCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    min-height: 320px;
+    position: relative;
+    overflow: hidden;
+    transition: all var(--transition-fast);
+}
+
+.coolCard:hover {
+    border-color: var(--border-medium);
+    box-shadow: var(--shadow-md);
+}
+
+.coolCardHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+
+.coolCardTitle {
+    font-size: 1rem;
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+}
+
+.cardIcon {
+    color: var(--text-tertiary);
+}
+
+.viewAllLink {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    transition: color 0.2s;
+}
+
+.viewAllLink:hover {
+    color: var(--text-primary);
+}
+
+/* Donut Chart Coolness */
+.donutContainer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+}
+
+.chartWrapper {
+    position: relative;
+    width: 60%;
+    height: 180px;
+}
+
+.donutCenter {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.centerValue {
+    font-size: 2rem;
+    font-weight: var(--font-bold);
+    color: var(--text-primary);
+    line-height: 1;
+}
+
+.centerLabel {
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+}
+
+.donutLegend {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    width: 100%;
+}
+
+.legendItem {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--bg-tertiary);
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--radius-full);
+}
+
+.legendDot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.legendLabel {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.legendValue {
+    font-size: 0.75rem;
+    font-weight: var(--font-bold);
+    color: var(--text-primary);
+}
+
+/* Alerts List Coolness */
+.alertsList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.alertItem {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.75rem;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-md);
+    transition: all 0.2s;
+    border-left: 3px solid transparent;
+}
+
+.alertItem:hover {
+    background: var(--bg-elevated);
+    transform: translateX(4px);
+}
+
+.pulseDot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    position: relative;
+}
+
+.pulseDot::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: inherit;
+    opacity: 0.4;
+    animation: pulse 2s infinite;
+}
+
+.pulseDot.critical {
+    background: var(--status-critical);
+}
+
+.pulseDot.high {
+    background: var(--status-warning);
+}
+
+.pulseDot.medium {
+    background: var(--status-warning);
+}
+
+.pulseDot.low {
+    background: var(--status-success);
+}
+
+.alertContent {
+    flex: 1;
+    min-width: 0;
+}
+
+.alertName {
+    font-size: 0.8125rem;
+    font-weight: var(--font-medium);
+    margin-bottom: 0.125rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.alertMeta {
+    font-size: 0.6875rem;
+    color: var(--text-tertiary);
+}
+
+.alertTag {
+    font-size: 0.6875rem;
+    font-weight: var(--font-semibold);
+    text-transform: uppercase;
+    padding: 0.125rem 0.375rem;
+    background: var(--bg-primary);
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+}
+
+/* Sensor List Coolness */
+.sensorsList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.sensorItem {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.75rem;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+}
+
+.sensorItem:hover {
+    border-color: var(--border-medium);
+}
+
+.sensorIconWrapper {
+    width: 32px;
+    height: 32px;
+    background: var(--bg-primary);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+}
+
+.sensorContent {
+    flex: 1;
+}
+
+.sensorName {
+    font-size: 0.8125rem;
+    font-weight: var(--font-medium);
+}
+
+.sensorMeta {
+    font-size: 0.6875rem;
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+}
+
+.statusBadge {
+    font-size: 0.6875rem;
+    font-weight: var(--font-semibold);
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-full);
+    text-transform: uppercase;
+}
+
+.statusBadge.offline {
+    background: #334155;
+    color: #94a3b8;
+}
+
+.statusBadge.degraded {
+    background: rgba(234, 179, 8, 0.2);
+    color: #eab308;
+}
+
+.healthyState {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--status-success);
+    opacity: 0.8;
+}
+
+.healthyIcon {
+    margin-bottom: 0.5rem;
+    color: var(--status-success);
+}
+
+.healthySub {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
+}
+
+@media (max-width: 1200px) {
+    .kpiGrid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .mainGrid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .kpiGrid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Grid Layout System */
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.addWidgetBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.addWidgetBtn:hover {
+    background: var(--bg-elevated);
+    border-color: var(--text-tertiary);
+}
+
+.gridContainer {
+    width: 100%;
+    position: relative;
+}
+
+.gridContainer.editMode {
+    background-image:
+        linear-gradient(var(--border-subtle) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
+    background-size: 20px 20px;
+    border-radius: var(--radius-lg);
+    padding: 1rem;
+    border: 1px solid var(--border-medium);
+}
+
+.grid {
+    position: relative;
+}
+
+.dragHandle {
+    cursor: grab;
+}
+
+.dragHandle:active {
+    cursor: grabbing;
+}
+
+.loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 400px;
+    color: var(--text-secondary);
+    font-size: 1rem;
+}
+
+/* React Grid Layout overrides */
+.react-grid-layout {
+    position: relative;
+}
+
+.react-grid-item {
+    transition: all 200ms ease;
+    transition-property: left, top, width, height;
+}
+
+.react-grid-item.react-grid-placeholder {
+    background: var(--accent-glow);
+    border: 2px dashed var(--border-medium);
+    border-radius: var(--radius-lg);
+    opacity: 0.5;
+    transition-duration: 100ms;
+    z-index: 2;
+}
+
+.react-grid-item>.react-resizable-handle {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+}
+
+.react-grid-item>.react-resizable-handle::after {
+    content: "";
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 5px;
+    height: 5px;
+    border-right: 2px solid var(--text-tertiary);
+    border-bottom: 2px solid var(--text-tertiary);
+}
+
+/* Make grid responsive and fill container */
+.gridContainer {
+    width: 100%;
+    max-width: 100%;
+}
+
+.grid {
+    width: 100% !important;
+}
+
+/* Improve resize handle visibility */
+.react-grid-item>.react-resizable-handle {
+    background-image: none !important;
+}
+
+.react-grid-item>.react-resizable-handle::after {
+    border-right: 3px solid var(--text-secondary);
+    border-bottom: 3px solid var(--text-secondary);
+    width: 8px;
+    height: 8px;
+}
+
+.react-grid-item.react-grid-placeholder {
+    background: var(--accent-glow);
+    border: 2px dashed var(--text-primary);
+    border-radius: var(--radius-lg);
+    opacity: 0.3;
+}
+
+.staticWidget {
+    cursor: default !important;
+    user-select: none;
+}
+
+.staticWidget * {
+    cursor: default !important;
+}
+
+/* Ensure grid items are not draggable in static mode */
+.grid.react-grid-layout.static .react-grid-item {
+    cursor: default !important;
+    pointer-events: auto !important;
+}
+
+.templateSwitcher {
+    position: relative;
+}
+
+.templateDropdown {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    width: 200px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: 0.5rem;
+    z-index: 1000;
+    animation: fadeIn 0.1s ease-out;
+}
+
+.templateItem {
+    width: 100%;
+    text-align: left;
+    padding: 0.75rem 1rem;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    cursor: pointer;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-fast);
+}
+
+.templateItem:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}

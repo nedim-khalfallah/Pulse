@@ -1,0 +1,218 @@
+{
+    "common": {
+        "loading": "Loading...",
+        "save": "Save",
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "edit": "Edit",
+        "close": "Close",
+        "search": "Search",
+        "filter": "Filter",
+        "add": "Add",
+        "remove": "Remove",
+        "view": "View",
+        "english": "English",
+        "french": "Français"
+    },
+    "nav": {
+        "dashboard": "Dashboard",
+        "alerts": "Alerts",
+        "sensors": "Sensors",
+        "health": "Health",
+        "logs": "Logs",
+        "systemLogs": "System Logs",
+        "reports": "Reports",
+        "users": "Users",
+        "profile": "Profile",
+        "help": "Help",
+        "helpAbout": "Help & About",
+        "logout": "Logout",
+        "signOut": "Sign Out",
+        "main": "Main"
+    },
+    "header": {
+        "systemOperational": "All Systems Operational",
+        "systemsDegraded": "{count} System Degraded",
+        "systemsDegraded_plural": "{count} Systems Degraded",
+        "systemsDown": "{count} System Down",
+        "systemsDown_plural": "{count} Systems Down",
+        "lastUpdated": "Last updated",
+        "systemStatus": "System Operational"
+    },
+    "user": {
+        "admin": "Admin",
+        "adminUser": "Admin User",
+        "administrator": "Administrator"
+    },
+    "dashboard": {
+        "title": "Security Overview",
+        "subtitle": "Real-time monitoring and threat detection",
+        "loading": "Loading dashboard...",
+        "editMode": "Edit Mode",
+        "viewMode": "View Mode",
+        "addWidget": "Add Widget",
+        "saveLayout": "Save Layout",
+        "layoutTemplates": "Layout Templates",
+        "layout": "Layout"
+    },
+    "widgets": {
+        "categories": {
+            "kpi": "KPIs",
+            "chart": "Charts",
+            "info": "Information"
+        },
+        "alertsKpi": {
+            "name": "Total Alerts",
+            "description": "Display total alert count"
+        },
+        "criticalKpi": {
+            "name": "Critical Alerts",
+            "description": "Show critical severity alerts"
+        },
+        "sensorsKpi": {
+            "name": "Active Sensors",
+            "description": "Monitor active sensor count"
+        },
+        "eventsKpi": {
+            "name": "Events Today",
+            "description": "Total events processed today"
+        },
+        "trafficChart": {
+            "name": "Traffic Chart",
+            "description": "Real-time network traffic visualization"
+        },
+        "threatDistribution": {
+            "name": "Threat Distribution",
+            "description": "Alert severity distribution"
+        },
+        "priorityThreats": {
+            "name": "Priority Threats",
+            "description": "Top priority security threats"
+        },
+        "networkHealth": {
+            "name": "Network Health",
+            "description": "Overall network health status"
+        },
+        "clock": {
+            "name": "System Clock",
+            "description": "Current system time"
+        },
+        "systemHealth": {
+            "name": "System Health",
+            "description": "Backend system status"
+        },
+        "securityScore": {
+            "name": "Security Score",
+            "description": "Overall security rating"
+        },
+        "securityStatus": {
+            "name": "System Status",
+            "description": "Overall system security status"
+        },
+        "activeThreats": {
+            "name": "Active Threats",
+            "description": "Detailed threat counter with trends"
+        },
+        "alertsTimeline": {
+            "name": "Alert Timeline",
+            "description": "Time-based view of recent alerts"
+        },
+        "anomalyScore": {
+            "name": "ML Anomaly Score",
+            "description": "AI-driven anomaly detection score"
+        },
+        "topTalkers": {
+            "name": "Top Talkers",
+            "description": "Highest volume network sources"
+        },
+        "suspiciousProcesses": {
+            "name": "Suspicious Processes",
+            "description": "Processes with high risk scores"
+        },
+        "aiInsight": {
+            "name": "AI Insight",
+            "description": "Contextual AI explanation of alerts"
+        },
+        "securityDigest": {
+            "name": "Daily Security Digest",
+            "description": "SME-friendly daily summary"
+        },
+        "recommendedActions": {
+            "name": "Recommended Actions",
+            "description": "Prioritized actionable items"
+        }
+    },
+    "layouts": {
+        "morning": "☀️ Morning Briefing",
+        "morningDesc": "Start your day - quick catch-up and priorities",
+        "incident": "🚨 Incident Response",
+        "incidentDesc": "Fast-paced investigation and threat hunting",
+        "executive": "👔 Executive Dashboard",
+        "executiveDesc": "High-level overview for leadership",
+        "netops": "🌐 Network Operations",
+        "netopsDesc": "Traffic analysis and network monitoring",
+        "audit": "📋 Audit & Compliance",
+        "auditDesc": "Documentation, review, and sensor health"
+    },
+    "alerts": {
+        "title": "Security Alerts",
+        "subtitle": "Monitor and respond to security events",
+        "viewCards": "Cards",
+        "viewTable": "Table",
+        "allSeverities": "All Severities",
+        "allStatuses": "All Statuses",
+        "count": "{count} of {total} alerts",
+        "severity": {
+            "critical": "Critical",
+            "high": "High",
+            "medium": "Medium",
+            "low": "Low"
+        },
+        "status": {
+            "new": "New",
+            "acknowledged": "Acknowledged",
+            "dismissed": "Dismissed"
+        },
+        "actions": {
+            "viewDetails": "View Details",
+            "acknowledge": "Acknowledge",
+            "dismiss": "Dismiss"
+        },
+        "table": {
+            "time": "Time",
+            "severity": "Severity",
+            "rule": "Rule",
+            "sensor": "Sensor",
+            "status": "Status"
+        }
+    },
+    "sensors": {
+        "title": "Sensors",
+        "subtitle": "Monitor and manage security sensors",
+        "status": {
+            "online": "Online",
+            "offline": "Offline",
+            "degraded": "Degraded"
+        }
+    },
+    "logs": {
+        "title": "System Logs",
+        "subtitle": "View system activity and events"
+    },
+    "profile": {
+        "title": "Profile",
+        "subtitle": "Manage your account settings"
+    },
+    "modals": {
+        "addWidget": {
+            "title": "Add Widget",
+            "searchPlaceholder": "Search widgets..."
+        },
+        "saveLayout": {
+            "title": "Save Layout",
+            "namePlaceholder": "Layout name...",
+            "save": "Save Layout"
+        }
+    },
+    "version": "v1.0.0"
+}

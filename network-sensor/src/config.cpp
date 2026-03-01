@@ -40,7 +40,7 @@ SensorConfig ConfigManager::GetDefaultConfig() {
   config.compression.enabled = true;
   config.compression.level = 6;
 
-  config.capture.interface = "auto";
+  config.capture.interface_name = "auto";
   config.capture.promiscuous_mode = true;
   config.capture.buffer_size_mb = 10;
   config.capture.snapshot_length = 65535;
@@ -121,7 +121,7 @@ void ConfigManager::from_json(const nlohmann::json &j, SensorConfig &config) {
 
   if (j.contains("capture")) {
     auto capture = j["capture"];
-    config.capture.interface = capture.value("interface", "auto");
+    config.capture.interface_name = capture.value("interface", "auto");
     config.capture.promiscuous_mode = capture.value("promiscuous_mode", true);
     config.capture.buffer_size_mb = capture.value("buffer_size_mb", 10);
     config.capture.snapshot_length = capture.value("snapshot_length", 65535);
@@ -196,7 +196,7 @@ void ConfigManager::to_json(nlohmann::json &j, const SensorConfig &config) {
        {{"enabled", config.compression.enabled},
         {"level", config.compression.level}}},
       {"capture",
-       {{"interface", config.capture.interface},
+       {{"interface", config.capture.interface_name},
         {"promiscuous_mode", config.capture.promiscuous_mode},
         {"buffer_size_mb", config.capture.buffer_size_mb},
         {"snapshot_length", config.capture.snapshot_length},

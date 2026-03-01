@@ -3,7 +3,6 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 
-
 using json = nlohmann::json;
 
 namespace vetraguard {
@@ -22,8 +21,12 @@ bool ConfigManager::LoadConfig(const std::string &config_file_path,
     json j;
     config_file >> j;
 
-    // Parse sensor ID
+    // Parse sensor ID and registration settings
     config.sensor_id = j.value("sensor_id", "unknown-sensor");
+    config.serial_number = j.value("serial_number", "");
+    config.client_slug = j.value("client_slug", "");
+    config.api_key = j.value("api_key", "");
+    config.backend_url = j.value("backend_url", "http://localhost:3001");
 
     // Parse MQTT config
     auto mqtt = j["mqtt"];
@@ -130,6 +133,10 @@ SensorConfig ConfigManager::GetDefaultConfig() {
 
 void ConfigManager::SetDefaults(SensorConfig &config) {
   config.sensor_id = "host-sensor-default";
+  config.serial_number = "";
+  config.client_slug = "";
+  config.api_key = "";
+  config.backend_url = "http://localhost:3001";
 
   config.mqtt.broker_host = "localhost";
   config.mqtt.broker_port = 1883;

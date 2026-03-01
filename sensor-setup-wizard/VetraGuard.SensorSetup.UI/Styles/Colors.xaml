@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    
+    <!-- Primary Colors - Dashboard Theme -->
+    <SolidColorBrush x:Key="BgPrimary" Color="#000000"/>
+    <SolidColorBrush x:Key="BgSecondary" Color="#0A0A0A"/>
+    <SolidColorBrush x:Key="BgElevated" Color="#141414"/>
+    <SolidColorBrush x:Key="BgCard" Color="#1A1A1A"/>
+    
+    <!-- Text Colors -->
+    <SolidColorBrush x:Key="TextPrimary" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#B3B3B3"/> <!-- 70% opacity white -->
+    <SolidColorBrush x:Key="TextTertiary" Color="#666666"/> <!-- 40% opacity white -->
+    <SolidColorBrush x:Key="TextMuted" Color="#4D4D4D"/>
+    
+    <!-- Accent Colors - Minimal Palette -->
+    <SolidColorBrush x:Key="AccentPrimary" Color="#FFFFFF"/> <!-- White for primary actions -->
+    <SolidColorBrush x:Key="AccentHover" Color="#E6E6E6"/> <!-- Slightly dimmed white -->
+    <SolidColorBrush x:Key="Error" Color="#EF4444"/> <!-- Red for errors -->
+    <SolidColorBrush x:Key="Success" Color="#FFFFFF"/> <!-- White checkmarks -->
+    
+    <!-- Border Colors -->
+    <SolidColorBrush x:Key="BorderPrimary" Color="#333333"/>
+    <SolidColorBrush x:Key="BorderSecondary" Color="#1A1A1A"/>
+    <SolidColorBrush x:Key="BorderFocus" Color="#FFFFFF"/>
+    
+    <!-- Glass Effects -->
+    <SolidColorBrush x:Key="GlassBorder" Color="#1AFFFFFF"/> <!-- rgba(255,255,255,0.1) -->
+    <SolidColorBrush x:Key="GlassBg" Color="#0DFFFFFF"/> <!-- rgba(255,255,255,0.05) -->
+    
+    <!-- Shadows -->
+    <DropShadowEffect x:Key="StandardShadow" 
+                     Color="Black" 
+                     Opacity="0.5" 
+                     BlurRadius="32" 
+                     ShadowDepth="8"/>
+    
+    <DropShadowEffect x:Key="SubtleShadow" 
+                     Color="Black" 
+                     Opacity="0.3" 
+                     BlurRadius="16" 
+                     ShadowDepth="4"/>
+    
+</ResourceDictionary>

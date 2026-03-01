@@ -1,0 +1,57 @@
+/* Button Base Styles */
+.btn {
+    @apply inline-flex items-center justify-center gap-2;
+    @apply px-4 py-2.5 rounded-lg;
+    @apply font-medium text-sm;
+    @apply transition-all duration-200;
+    @apply border border-transparent;
+    @apply cursor-pointer;
+    @apply focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-bg-primary;
+}
+
+.btn:disabled {
+    @apply opacity-50 cursor-not-allowed;
+}
+
+/* Primary Button */
+.btn-primary {
+    @apply bg-white text-black;
+    @apply hover:bg-gray-100 hover:shadow-lg hover:-translate-y-0.5;
+    @apply active:translate-y-0;
+    @apply focus:ring-white/50;
+}
+
+/* Secondary Button */
+.btn-secondary {
+    @apply bg-transparent text-text-primary;
+    @apply border-border-medium hover:border-white/40;
+    @apply hover:bg-bg-elevated hover:shadow-md;
+    @apply focus:ring-white/20;
+}
+
+/* Small Button */
+.btn-sm {
+    @apply px-3 py-2 text-xs;
+    @apply rounded-md;
+}
+
+/* Icon Button */
+.btn-icon {
+    @apply p-2 rounded-lg;
+    @apply hover:bg-bg-elevated;
+    @apply text-text-secondary hover:text-text-primary;
+    @apply transition-colors;
+    @apply cursor-pointer;
+}
+
+/* Danger Button */
+.btn-danger {
+    @apply hover:text-status-critical hover:border-status-critical/30;
+}
+
+/* Success Button */
+.btn-success {
+    @apply bg-status-success/10 text-status-success;
+    @apply border-status-success/30;
+    @apply hover:bg-status-success/20;
+}
