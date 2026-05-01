@@ -54,12 +54,26 @@ class DetectionEngine:
         self.ml_detector = None
 
     def _load_config(self, config_path: str) -> dict:
-        """Load configuration from YAML file."""
+        """Load configuration from YAML file, with env var overrides for secrets."""
         try:
             with open(config_path, "r") as f:
                 config = yaml.safe_load(f)
                 logger.info(f"Loaded configuration from {config_path}")
-                return config
+
+            # Allow environment variables to override YAML secrets.
+            # This lets Docker Compose inject passwords from the root .env
+            # without storing real credentials in the committed config file.
+            import os
+            if "database" in config:
+                pg_pass = os.getenv("POSTGRES_PASSWORD")
+                if pg_pass:
+                    config["database"]["password"] = pg_pass
+            if "mqtt" in config:
+                mqtt_pass = os.getenv("MQTT_PASSWORD")
+                if mqtt_pass:
+                    config["mqtt"]["password"] = mqtt_pass
+
+            return config
         except Exception as e:
             logger.error(f"Failed to load configuration: {e}")
             sys.exit(1)
