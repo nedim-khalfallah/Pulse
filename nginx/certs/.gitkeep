@@ -1,0 +1,8 @@
+# This directory holds TLS certificates for Nginx.
+# The actual .crt and .key files are gitignored — never committed.
+#
+# To generate the development self-signed certificate, run:
+#   On Linux/Mac:  ./scripts/generate-self-signed-cert.sh
+#   On Windows:    .\scripts\generate-self-signed-cert.ps1
+#
+# In production, this directory is superseded by the certbot-certs Docker volume.

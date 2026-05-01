@@ -91,6 +91,12 @@ detection-engine/ml_v3/outputs/
 # Docker
 docker-compose.override.yml
 
+# TLS certificates (never commit private keys)
+nginx/certs/*.crt
+nginx/certs/*.key
+nginx/certs/*.pem
+nginx/certs/dhparam.pem
+
 # Project Specific
 VetraGuard-Sensor-Setup-v1.0.zip
 VetraGuard-Sensor-Deploy/
@@ -102,3 +108,4 @@ mosquitto-vetraguard.conf
 !restart-mosquitto.ps1
 !start-sensors.ps1
 !start-services.ps1
+!scripts/generate-self-signed-cert.ps1
