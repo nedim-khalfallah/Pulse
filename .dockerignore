@@ -1,0 +1,48 @@
+# Root .dockerignore — applies when building from repo root context
+# Each service also has its own .dockerignore for service-specific builds
+
+# Version control
+.git
+.gitignore
+
+# All environment secrets
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules
+npm-debug.log*
+
+# Python
+__pycache__
+*.py[cod]
+*.so
+.venv
+venv/
+
+# Build outputs
+dist
+build
+.next
+out
+
+# ML training data and model artefacts (bind-mounted at runtime)
+detection-engine/ml/
+detection-engine/ml_v3/
+*.joblib
+*.pkl
+*.h5
+
+# Report (not needed in any container)
+Report/
+report/
+
+# IDE / OS
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Docker itself
+docker-compose.override.yml

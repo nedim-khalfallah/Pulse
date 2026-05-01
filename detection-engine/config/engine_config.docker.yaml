@@ -1,0 +1,55 @@
+# =============================================================
+# VetraGuard Detection Engine — Docker Configuration
+# =============================================================
+# This config is used when running inside Docker Compose.
+# Service hostnames reference Docker Compose service names on pulse-net.
+# For local development outside Docker, use engine_config.yaml instead.
+# =============================================================
+
+mqtt:
+  broker_host: pulse-broker       # Docker Compose service name
+  broker_port: 8883               # MQTTS (TLS) port
+  client_id: vetraguard_detection_engine
+  username: engine
+  # Password is injected at runtime via MQTT_PASSWORD env var
+  topics:
+    - Pulse/+/telemetry/host
+    - Pulse/+/telemetry/network
+  qos: 1
+  keepalive: 90
+  tls: false                      # Set to true when TLS certs are provisioned
+
+database:
+  host: pulse-db                  # Docker Compose service name
+  port: 5432
+  database: vetraguard
+  user: postgres
+  # Password is injected at runtime via POSTGRES_PASSWORD env var
+  pool_size: 10
+  sensor_cache_ttl: 3600
+
+logging:
+  level: INFO
+  format: json
+  # Logs go to stdout — captured by Docker's json-file driver with rotation
+  console: true
+
+rules:
+  directory: /app/config/rules
+  reload_interval: 300
+
+correlation:
+  enabled: true
+  time_window: 300
+  max_events: 1000
+
+alerts:
+  deduplication_window: 60
+  storage:
+    - database
+
+ml:
+  enabled: true
+  # Bind-mounted read-only at runtime: ./detection-engine/ml_v3/models:/app/models:ro
+  models_dir: /app/models
+  min_log_confidence: 0.5

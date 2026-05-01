@@ -1,0 +1,15 @@
+__pycache__
+*.py[cod]
+*.so
+.env
+.env.*
+ml/
+ml_v3/
+tests/
+*.log
+.git
+.gitignore
+README.md
+dashboard.py
+smoke_test_v3.py
+verify_v3.py
