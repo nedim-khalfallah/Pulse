@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { User, LogOut, Shield, ChevronDown, Bell, Search, Settings, Moon, Sun } from 'lucide-react';
+import { User, LogOut, ChevronDown, Bell, Search, Settings, Moon, Sun } from 'lucide-react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 export default function Navbar() {
     const [showUserMenu, setShowUserMenu] = useState(false);
@@ -47,10 +48,22 @@ export default function Navbar() {
         <header className="fixed top-0 left-0 right-0 h-[var(--navbar-height)] bg-bg-secondary border-b border-border-subtle flex items-center px-[var(--page-padding)] gap-8 z-50">
             {/* Logo Area (Left) */}
             <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-[var(--radius-md)] bg-text-primary flex items-center justify-center text-bg-primary">
-                    <Shield className="w-5 h-5" />
-                </div>
-                <span className="text-lg font-bold text-text-primary tracking-tight">VetraGuard</span>
+                <Image
+                    src="/pulse-logo-icon.png"
+                    alt="Pulse"
+                    width={32}
+                    height={32}
+                    className="object-contain"
+                    style={{ filter: 'var(--logo-filter, none)' }}
+                />
+                <Image
+                    src="/pulse-logo-full.png"
+                    alt="Pulse"
+                    width={90}
+                    height={28}
+                    className="object-contain hidden sm:block"
+                    style={{ filter: 'var(--logo-filter, none)' }}
+                />
             </div>
 
             {/* Navigation Links (Center/Left) */}
@@ -103,7 +116,7 @@ export default function Navbar() {
                         <div className="absolute top-[calc(100%+0.5rem)] right-0 w-60 bg-bg-secondary border border-border-subtle rounded-[var(--radius-lg)] shadow-[var(--shadow-lg)] p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
                             <div className="px-3 py-2 border-b border-border-subtle mb-2">
                                 <p className="text-sm font-semibold text-text-primary">Super Administrator</p>
-                                <p className="text-xs text-text-secondary">superadmin@vetraguard.local</p>
+                                <p className="text-xs text-text-secondary">superadmin@pulse.local</p>
                             </div>
                             <Link
                                 href="/profile"

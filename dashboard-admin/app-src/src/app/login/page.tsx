@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Shield, Mail, Lock, Eye, EyeOff, ArrowLeft, CheckCircle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, CheckCircle } from 'lucide-react';
+import Image from 'next/image';
 import styles from './login.module.css';
 
 // ─── Forgot Password Panel ────────────────────────────────────────────────────
@@ -166,10 +167,16 @@ export default function LoginPage() {
                 {/* Logo */}
                 <div className={styles.logoSection}>
                     <div className={styles.logo}>
-                        <Shield size={40} strokeWidth={2.5} />
+                        <Image
+                            src="/pulse-logo-icon.png"
+                            alt="Pulse"
+                            width={64}
+                            height={64}
+                            className="object-contain"
+                        />
                     </div>
-                    <h1 className={styles.title}>VetraGuard</h1>
-                    <p className={styles.subtitle}>by MediteraSec™</p>
+                    <h1 className={styles.title}>Pulse</h1>
+                    <p className={styles.subtitle}>Security Operations Platform</p>
                 </div>
 
                 {showForgot ? (

@@ -6,8 +6,8 @@ import MainLayout from "@/components/layout/MainLayout";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "VetraGuard Super Admin",
-  description: "Super Admin Dashboard for VetraGuard IDS/IPS",
+  title: "Pulse Super Admin",
+  description: "Super Admin Dashboard for Pulse IDS/IPS",
 };
 
 export default function RootLayout({

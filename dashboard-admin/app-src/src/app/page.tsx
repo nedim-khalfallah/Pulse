@@ -41,6 +41,7 @@ import SuspiciousProcessesWidget from '@/components/widgets/SuspiciousProcessesW
 import AiInsightWidget from '@/components/widgets/AiInsightWidget';
 import SecurityDigestWidget from '@/components/widgets/SecurityDigestWidget';
 import RecommendedActionsWidget from '@/components/widgets/RecommendedActionsWidget';
+import MlThreatClassWidget from '@/components/widgets/MlThreatClassWidget';
 
 // Dashboard UI components
 import WidgetContainer from '@/components/dashboard/WidgetContainer';
@@ -73,7 +74,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, React.ComponentType> = {
   'suspicious-processes': SuspiciousProcessesWidget,
   'ai-insight': AiInsightWidget,
   'security-digest': SecurityDigestWidget,
-  'recommended-actions': RecommendedActionsWidget
+  'recommended-actions': RecommendedActionsWidget,
+  'ml-threat-classes': MlThreatClassWidget,
 };
 
 export default function DashboardPage() {

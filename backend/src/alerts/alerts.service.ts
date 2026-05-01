@@ -284,5 +284,104 @@ export class AlertsService {
         }
         await this.alertsRepository.remove(alert);
     }
-}
 
+    /**
+     * Get ML threat class distribution for a client's alerts.
+     * Queries ml_class from the context JSONB column.
+     */
+    async getMlClassDistribution(clientId: string): Promise<Record<string, number>> {
+        const result = await this.alertsRepository
+            .createQueryBuilder('alert')
+            .select("alert.context->>'ml_class'", 'ml_class')
+            .addSelect('COUNT(*)', 'count')
+            .where('alert.clientId = :clientId', { clientId })
+            .andWhere("alert.context->>'ml_class' IS NOT NULL")
+            .groupBy("alert.context->>'ml_class'")
+            .getRawMany();
+
+        return result.reduce((acc, row) => {
+            if (row.ml_class) acc[row.ml_class] = parseInt(row.count, 10);
+            return acc;
+        }, {} as Record<string, number>);
+    }
+
+    /**
+     * Get detection source breakdown (rule / ml / hybrid) for a client.
+     */
+    async getDetectionSourceStats(clientId: string): Promise<{ rule: number; ml: number; hybrid: number; total: number }> {
+        const result = await this.alertsRepository
+            .createQueryBuilder('alert')
+            .select("COALESCE(alert.context->>'detection_source', 'rule')", 'source')
+            .addSelect('COUNT(*)', 'count')
+            .where('alert.clientId = :clientId', { clientId })
+            .groupBy("COALESCE(alert.context->>'detection_source', 'rule')")
+            .getRawMany();
+
+        const stats = { rule: 0, ml: 0, hybrid: 0, total: 0 };
+        for (const row of result) {
+            const src = row.source as 'rule' | 'ml' | 'hybrid';
+            const cnt = parseInt(row.count, 10);
+            if (src in stats) (stats as any)[src] = cnt;
+            stats.total += cnt;
+        }
+        return stats;
+    }
+
+    /**
+     * Get top N ML threat classes by alert count for a client.
+     */
+    async getTopMlClasses(clientId: string, limit = 10): Promise<{ mlClass: string; count: number }[]> {
+        const result = await this.alertsRepository
+            .createQueryBuilder('alert')
+            .select("alert.context->>'ml_class'", 'ml_class')
+            .addSelect('COUNT(*)', 'count')
+            .where('alert.clientId = :clientId', { clientId })
+            .andWhere("alert.context->>'ml_class' IS NOT NULL")
+            .groupBy("alert.context->>'ml_class'")
+            .orderBy('count', 'DESC')
+            .limit(limit)
+            .getRawMany();
+
+        return result.map(row => ({ mlClass: row.ml_class, count: parseInt(row.count, 10) }));
+    }
+
+    /**
+     * SuperAdmin: Get global ML class distribution across all clients.
+     */
+    async getGlobalMlClassDistribution(): Promise<Record<string, number>> {
+        const result = await this.alertsRepository
+            .createQueryBuilder('alert')
+            .select("alert.context->>'ml_class'", 'ml_class')
+            .addSelect('COUNT(*)', 'count')
+            .andWhere("alert.context->>'ml_class' IS NOT NULL")
+            .groupBy("alert.context->>'ml_class'")
+            .orderBy('count', 'DESC')
+            .getRawMany();
+
+        return result.reduce((acc, row) => {
+            if (row.ml_class) acc[row.ml_class] = parseInt(row.count, 10);
+            return acc;
+        }, {} as Record<string, number>);
+    }
+
+    /**
+     * SuperAdmin: Get global detection source stats across all clients.
+     */
+    async getGlobalDetectionSourceStats(): Promise<{ rule: number; ml: number; hybrid: number; total: number }> {
+        const result = await this.alertsRepository
+            .createQueryBuilder('alert')
+            .select("COALESCE(alert.context->>'detection_source', 'rule')", 'source')
+            .addSelect('COUNT(*)', 'count')
+            .groupBy("COALESCE(alert.context->>'detection_source', 'rule')")
+            .getRawMany();
+
+        const stats = { rule: 0, ml: 0, hybrid: 0, total: 0 };
+        for (const row of result) {
+            const src = row.source as 'rule' | 'ml' | 'hybrid';
+            const cnt = parseInt(row.count, 10);
+            if (src in stats) (stats as any)[src] = cnt;
+            stats.total += cnt;
+        }
+        return stats;
+    }
+}

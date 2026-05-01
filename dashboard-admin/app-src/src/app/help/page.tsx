@@ -9,7 +9,7 @@ export default function HelpPage() {
             <header className={styles.header}>
                 <h1 className={styles.title}>Help & About</h1>
                 <p className={styles.subtitle}>
-                    System information, capabilities, and terminology guide for VetraGuard.
+                    System information, capabilities, and terminology guide for Pulse.
                 </p>
             </header>
 
@@ -23,7 +23,7 @@ export default function HelpPage() {
                     </div>
                     <div className={styles.description}>
                         <p>
-                            VetraGuard is an advanced Intrusion Detection System (IDS) designed to provide visibility into network and host-based threats.
+                            Pulse is an advanced Intrusion Detection System (IDS) designed to provide visibility into network and host-based threats.
                             It combines deterministic rules with behavioral analysis to identify anomalies across your infrastructure.
                         </p>
                         <p>
@@ -41,7 +41,7 @@ export default function HelpPage() {
                     </div>
                     <div className={styles.comparisonGrid}>
                         <div className={styles.capabilityCard}>
-                            <h3>What VetraGuard Can Do</h3>
+                            <h3>What Pulse Can Do</h3>
                             <ul>
                                 <li>Detect known attack signatures and payloads</li>
                                 <li>Identify anomalous network traffic patterns</li>

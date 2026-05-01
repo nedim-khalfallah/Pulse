@@ -229,8 +229,8 @@ export default function ProfilePage() {
                                     <span className="text-text-secondary text-xs flex items-center gap-2 mb-1">
                                         <Building className="w-3.5 h-3.5" /> Organization
                                     </span>
-                                    <p className="text-text-primary font-medium text-sm pl-6 truncate" title={user?.clientName || 'VetraGuard HQ'}>
-                                        {user?.clientName || 'VetraGuard HQ'}
+                                    <p className="text-text-primary font-medium text-sm pl-6 truncate" title={user?.clientName || 'Pulse HQ'}>
+                                        {user?.clientName || 'Pulse HQ'}
                                     </p>
                                 </div>
 

@@ -18,6 +18,7 @@ from rule_engine import RuleEngine
 from alert_generator import AlertGenerator
 from database import Database
 from correlation_engine import CorrelationEngine
+from ml_detector import MLDetector
 
 
 # Configure logging
@@ -50,6 +51,7 @@ class DetectionEngine:
         self.telemetry_parser = None
         self.mqtt_subscriber = None
         self.correlation_engine = None
+        self.ml_detector = None
 
     def _load_config(self, config_path: str) -> dict:
         """Load configuration from YAML file."""
@@ -89,6 +91,12 @@ class DetectionEngine:
         # Initialize telemetry parser
         self.telemetry_parser = TelemetryParser()
 
+        # Initialize ML detector (loads models from disk)
+        ml_config = self.config.get("ml", {})
+        ml_enabled = ml_config.get("enabled", True)
+        self.ml_detector = MLDetector(enabled=ml_enabled)
+        self.ml_detector.load()
+
         # Initialize MQTT subscriber
         mqtt_config = self.config.get("mqtt", {})
         self.mqtt_subscriber = MQTTSubscriber(mqtt_config, self._handle_message)
@@ -116,35 +124,52 @@ class DetectionEngine:
             alert_count = 0
             correlation_count = 0
 
-            # Evaluate each event against rules
+            # Evaluate each event against rules + ML
             for event in events:
                 event["sensor_id"] = sensor_id  # Ensure sensor_id is in event for correlation
                 matches = self.rule_engine.evaluate(event)
 
+                # ML prediction (runs regardless of rule result)
+                ml_prediction = self.ml_detector.predict(event) if self.ml_detector else None
+
                 if matches:
-                    # Event triggered one or more rules - generate alerts
                     alert_count += len(matches)
                     for match in matches:
-                        alert = self.alert_generator.generate_alert(match)
+                        # Determine detection source — hybrid if ML also fired
+                        detection_source = "hybrid" if ml_prediction else "rule"
+                        alert = self.alert_generator.generate_alert(
+                            match, detection_source=detection_source, ml_prediction=ml_prediction
+                        )
                         if alert:
                             self._process_alert(alert, event)
-                            
-                            # Add to correlation engine with matched rule
+
                             correlation_matches = self.correlation_engine.add_event(
-                                event, 
+                                event,
                                 matched_rule=match.get("rule_id")
                             )
                             correlation_count += len(correlation_matches)
-                            
-                            # Process correlation matches (multi-step attacks)
                             for corr_match in correlation_matches:
                                 self._process_correlation_match(corr_match)
+
+                    # If ML also fired on this rule-matched event, no second alert needed
+                    # (already embedded as hybrid above)
+
+                elif ml_prediction:
+                    # ML-only detection — rule engine found nothing but ML is confident
+                    alert_count += 1
+                    alert = self.alert_generator.generate_ml_alert(ml_prediction, event)
+                    if alert:
+                        self._process_alert(alert, event)
+                        correlation_matches = self.correlation_engine.add_event(event)
+                        correlation_count += len(correlation_matches)
+                        for corr_match in correlation_matches:
+                            self._process_correlation_match(corr_match)
+
                 else:
-                    # Benign event - no rules matched
+                    # Benign event — neither rule nor ML fired
                     benign_count += 1
                     self._log_benign_event(event)
-                    
-                    # Still add to correlation engine for pattern tracking
+
                     correlation_matches = self.correlation_engine.add_event(event)
                     correlation_count += len(correlation_matches)
                     for corr_match in correlation_matches:

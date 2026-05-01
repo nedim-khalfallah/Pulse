@@ -171,6 +171,11 @@ class Database:
                 "recommended_actions": alert.get("recommended_actions", []),
                 "tags": alert.get("tags", []),
                 "mitre_attack": alert.get("mitre_attack", {}),
+                # ML enrichment fields
+                "detection_source": alert.get("detection_source", "rule"),
+                "ml_class": alert.get("ml_class"),
+                "ml_confidence": alert.get("ml_confidence"),
+                "ml_probabilities": alert.get("ml_probabilities", {}),
             }
 
             cursor.execute(

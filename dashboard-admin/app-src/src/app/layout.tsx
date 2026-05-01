@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "VetraGuard Admin Dashboard",
+  title: "Pulse Admin Dashboard",
   description: "Enterprise security monitoring and intrusion detection system",
 };
 

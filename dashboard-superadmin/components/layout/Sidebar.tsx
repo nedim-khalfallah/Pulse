@@ -17,6 +17,7 @@ import {
     Settings,
     LogOut,
     HelpCircle,
+    BrainCircuit,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { clearAuth } from '@/lib/api-client';
@@ -28,6 +29,7 @@ const menuItems = [
     { icon: Radio, label: 'Sensors', href: '/sensors' },
     { icon: Shield, label: 'Signatures', href: '/signatures' },
     { icon: AlertTriangle, label: 'Alerts', href: '/alerts' },
+    { icon: BrainCircuit, label: 'ML Models', href: '/models' },
     { icon: FileText, label: 'Logs', href: '/logs' },
     { icon: BarChart3, label: 'Reports', href: '/reports' },
     { icon: DollarSign, label: 'Finance', href: '/finance' },
@@ -102,7 +104,7 @@ export default function Sidebar() {
                     <LogOut size={18} />
                     Logout
                 </button>
-                <p className="text-center text-xs text-text-tertiary">VetraGuard v2.0</p>
+                <p className="text-center text-xs text-text-tertiary">Pulse v2.0</p>
             </div>
         </aside>
     );

@@ -61,6 +61,36 @@ ENV/
 .DS_Store
 Thumbs.db
 
+# ML Models & Training Data (too large for Git, bind-mounted at runtime)
+*.joblib
+*.h5
+*.pkl
+*.onnx
+detection-engine/ml/data/
+detection-engine/ml/outputs/
+detection-engine/ml/models/
+detection-engine/ml_v3/models/
+detection-engine/ml_v3/data/
+detection-engine/ml_v3/outputs/
+# Keep .gitkeep files inside model dirs
+!.gitkeep
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.toc
+*.synctex.gz
+*.synctex(busy)
+
+# Docker
+docker-compose.override.yml
+
 # Project Specific
 VetraGuard-Sensor-Setup-v1.0.zip
 VetraGuard-Sensor-Deploy/

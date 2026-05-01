@@ -44,3 +44,10 @@ alerts:
       from: alerts@vetraguard.local
       to:
         - security@example.com
+
+ml:
+  enabled: true
+  # Path to serialised model artefacts (absolute or relative to detection-engine/)
+  models_dir: ml/models
+  # Minimum attack confidence to log low-confidence ML events (below threshold, above this)
+  min_log_confidence: 0.5

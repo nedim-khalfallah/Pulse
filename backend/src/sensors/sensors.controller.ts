@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, Post, Put, Delete, Body, Ip, NotFoundException, UseGuards, Request, Headers, UnauthorizedException, Logger, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { SensorsService } from './sensors.service';
 import { HeartbeatMonitorService } from './heartbeat-monitor.service';
 import { RegisterSensorDto } from './dto/register-sensor.dto';
@@ -66,6 +67,7 @@ export class SensorsController {
     }
 
     @Get()
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get all sensors' })
@@ -76,6 +78,7 @@ export class SensorsController {
     }
 
     @Get('status/counts')
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor status counts' })
@@ -85,6 +88,7 @@ export class SensorsController {
     }
 
     @Get('health/stats')
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor health statistics' })
@@ -101,6 +105,7 @@ export class SensorsController {
     }
 
     @Get(':id')
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor by ID' })
