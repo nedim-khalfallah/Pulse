@@ -8,7 +8,7 @@
 
 mqtt:
   broker_host: pulse-broker       # Docker Compose service name
-  broker_port: 8883               # MQTTS (TLS) port
+  broker_port: 1883               # Plain MQTT for dev (switch to 8883 MQTTS in production)
   client_id: vetraguard_detection_engine
   username: engine
   # Password is injected at runtime via MQTT_PASSWORD env var
