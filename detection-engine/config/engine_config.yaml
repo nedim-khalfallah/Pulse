@@ -48,6 +48,11 @@ alerts:
 ml:
   enabled: true
   # Path to serialised model artefacts (absolute or relative to detection-engine/)
-  models_dir: ml/models
+  # LOCAL DEV:  ml_v3/models/  (relative to detection-engine/)
+  # DOCKER:     /app/models    (bind-mounted from host via docker-compose.yml)
+  #             -> detection-engine/ml_v3/models:/app/models:ro
+  # To update a model: replace the file on the HOST, then restart the container:
+  #   docker compose restart pulse-engine
+  models_dir: ml_v3/models
   # Minimum attack confidence to log low-confidence ML events (below threshold, above this)
   min_log_confidence: 0.5

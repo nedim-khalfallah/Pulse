@@ -4,12 +4,14 @@ VetraGuard Detection Engine - Main Application
 Entry point for the detection engine.
 """
 
+import json
 import logging
 import os
 import signal
 import sys
 import time
 import yaml
+from datetime import datetime, timezone
 from pathlib import Path
 
 from mqtt_subscriber import MQTTSubscriber
@@ -115,7 +117,92 @@ class DetectionEngine:
         mqtt_config = self.config.get("mqtt", {})
         self.mqtt_subscriber = MQTTSubscriber(mqtt_config, self._handle_message)
 
+        # Log loaded model inventory as structured JSON
+        self._log_model_inventory()
+
         logger.info("Detection engine initialized successfully")
+
+    def _log_model_inventory(self):
+        """
+        Log the model inventory as structured JSON records at startup.
+
+        Each model file gets one JSON log line so that log-aggregation tools
+        (e.g. Loki, CloudWatch, Datadog) can index and alert on model changes.
+
+        Expected output:
+            {"event": "model_loaded", "file": "network_clf.pkl",
+             "size_bytes": 2097152, "size_human": "2.0 MB",
+             "modified_at": "2025-04-20T14:32:00Z"}
+        """
+        ml_config   = self.config.get("ml", {})
+        models_dir  = Path(ml_config.get("models_dir", "ml/models"))
+
+        # Docker override: if /app/models exists (bind-mounted), prefer it
+        docker_path = Path("/app/models")
+        if docker_path.exists():
+            models_dir = docker_path
+
+        if not models_dir.exists():
+            logger.warning(
+                json.dumps({
+                    "event":   "model_inventory_skipped",
+                    "reason":  "models directory not found",
+                    "path":    str(models_dir),
+                })
+            )
+            return
+
+        model_files = sorted(models_dir.glob("*"))
+        model_files = [f for f in model_files if f.is_file()]
+
+        if not model_files:
+            logger.warning(
+                json.dumps({
+                    "event":  "model_inventory_empty",
+                    "path":   str(models_dir),
+                    "reason": "no model files found — ML predictions will be disabled",
+                })
+            )
+            return
+
+        total_bytes = 0
+        for model_file in model_files:
+            stat        = model_file.stat()
+            size_bytes  = stat.st_size
+            total_bytes += size_bytes
+            size_human  = self._human_size(size_bytes)
+            modified_at = datetime.fromtimestamp(
+                stat.st_mtime, tz=timezone.utc
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+            logger.info(
+                json.dumps({
+                    "event":       "model_loaded",
+                    "file":        model_file.name,
+                    "size_bytes":  size_bytes,
+                    "size_human":  size_human,
+                    "modified_at": modified_at,
+                    "path":        str(model_file),
+                })
+            )
+
+        logger.info(
+            json.dumps({
+                "event":        "model_inventory_complete",
+                "model_count":  len(model_files),
+                "total_size":   self._human_size(total_bytes),
+                "models_dir":   str(models_dir),
+            })
+        )
+
+    @staticmethod
+    def _human_size(size_bytes: int) -> str:
+        """Convert bytes to a human-readable string."""
+        for unit in ("B", "KB", "MB", "GB"):
+            if size_bytes < 1024:
+                return f"{size_bytes:.1f} {unit}"
+            size_bytes /= 1024
+        return f"{size_bytes:.1f} TB"
 
     def _handle_message(self, topic: str, payload: dict):
         """
