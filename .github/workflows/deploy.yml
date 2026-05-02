@@ -31,6 +31,13 @@ on:
   pull_request:
     branches: [main]
 
+# Grant GITHUB_TOKEN the minimum scopes needed:
+#   contents:read  — checkout the repo
+#   packages:write — push images to ghcr.io
+permissions:
+  contents: read
+  packages: write
+
 env:
   REGISTRY: ghcr.io
   IMAGE_PREFIX: ghcr.io/khnediem
