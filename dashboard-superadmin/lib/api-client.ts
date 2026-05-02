@@ -1,0 +1,157 @@
+/**
+ * Super Admin API Client
+ * Centralized HTTP client for super admin backend communication
+ */
+
+import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
+
+const API_URL = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/v1`;
+const API_TIMEOUT = parseInt(process.env.NEXT_PUBLIC_API_TIMEOUT || '10000', 10);
+
+// Token storage keys
+const TOKEN_KEY = 'superadmin_token';
+const USER_KEY = 'superadmin_user';
+
+/**
+ * Create axios instance with default configuration
+ */
+const apiClient: AxiosInstance = axios.create({
+    baseURL: API_URL,
+    timeout: API_TIMEOUT,
+    headers: {
+        'Content-Type': 'application/json',
+    },
+});
+
+/**
+ * Request interceptor - attach JWT token to requests
+ */
+apiClient.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+        const token = getToken();
+        if (token && config.headers) {
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+    },
+    (error: AxiosError) => {
+        return Promise.reject(error);
+    }
+);
+
+/**
+ * Response interceptor - handle errors globally
+ * Includes automatic retry with exponential backoff for 429 rate-limit responses.
+ */
+const MAX_RETRIES = 3;
+
+apiClient.interceptors.response.use(
+    (response) => {
+        return response;
+    },
+    async (error: AxiosError) => {
+        const config = error.config as InternalAxiosRequestConfig & { _retryCount?: number };
+
+        // ── 429 Too Many Requests: retry with backoff ──────────────────────
+        if (error.response?.status === 429 && config) {
+            config._retryCount = config._retryCount ?? 0;
+
+            if (config._retryCount < MAX_RETRIES) {
+                config._retryCount += 1;
+
+                const retryAfterHeader = error.response.headers?.['retry-after'];
+                const waitMs = retryAfterHeader
+                    ? parseInt(retryAfterHeader, 10) * 1000
+                    : Math.pow(2, config._retryCount) * 500; // 1s, 2s, 4s
+
+                await new Promise((resolve) => setTimeout(resolve, waitMs));
+                return apiClient(config);
+            }
+        }
+
+        // ── 401 Unauthorized: clear auth and redirect ─────────────────────
+        if (error.response?.status === 401) {
+            clearAuth();
+            if (typeof window !== 'undefined') {
+                window.location.href = '/login';
+            }
+        }
+
+        // ── 403 Forbidden: not super admin ────────────────────────────────
+        if (error.response?.status === 403) {
+            console.error('Access denied: Super admin privileges required');
+            if (typeof window !== 'undefined') {
+                window.location.href = '/access-denied';
+            }
+        }
+
+        // ── Network errors ────────────────────────────────────────────────
+        if (!error.response) {
+            console.error('Network error:', error.message);
+        }
+
+        return Promise.reject(error);
+    }
+);
+
+
+/**
+ * Token management functions
+ */
+export function getToken(): string | null {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string): void {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem(TOKEN_KEY);
+}
+
+/**
+ * User management functions
+ */
+export function getUser(): any | null {
+    if (typeof window === 'undefined') return null;
+    const userStr = localStorage.getItem(USER_KEY);
+    if (!userStr || userStr === 'undefined' || userStr === 'null') return null;
+    try {
+        return JSON.parse(userStr);
+    } catch (error) {
+        console.error('Failed to parse user from localStorage:', error);
+        localStorage.removeItem(USER_KEY);
+        return null;
+    }
+}
+
+export function setUser(user: any): void {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+export function clearUser(): void {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem(USER_KEY);
+}
+
+/**
+ * Clear all authentication data
+ */
+export function clearAuth(): void {
+    clearToken();
+    clearUser();
+}
+
+/**
+ * Check if user is authenticated
+ */
+export function isAuthenticated(): boolean {
+    return !!getToken();
+}
+
+export default apiClient;
