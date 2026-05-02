@@ -2,13 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: 'standalone',
-  // Prevents Docker build failures due to TS type errors and ESLint warnings.
-  // Type-checking and linting run as separate CI steps, not as build blockers.
+  // ignoreBuildErrors: skip TypeScript type-checking during 'next build'
+  // (type errors are caught in a dedicated CI step, not the Docker build)
   typescript: {
     ignoreBuildErrors: true,
-  },
-  eslint: {
-    ignoreDuringBuilds: true,
   },
 };
 
