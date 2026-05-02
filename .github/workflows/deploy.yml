@@ -198,28 +198,35 @@ jobs:
             docker push ${{ env.IMAGE_PREFIX }}/$svc:latest
           done
 
-  # ──────────────────────────────────────────────────────────────────
-  # Stage 4: Deploy
-  # SSHs into the deployment server and updates the running stack.
-  # Skipped automatically if DEPLOY_HOST secret is not configured.
-  # ──────────────────────────────────────────────────────────────────
   deploy:
     name: "Stage 4 — Deploy (SSH)"
     runs-on: ubuntu-latest
     needs: push
-    if: |
-      github.event_name == 'push' &&
-      secrets.DEPLOY_HOST != ''
-    environment: production
+    if: github.event_name == 'push'
     outputs:
       previous_tag: ${{ steps.record-prev.outputs.previous_tag }}
+      deployed: ${{ steps.check-host.outputs.has_host }}
 
     steps:
       - name: Set image tag
         id: set-tag
         run: echo "tag=${GITHUB_SHA::8}" >> $GITHUB_OUTPUT
 
+      - name: Check if deployment host is configured
+        id: check-host
+        run: |
+          if [ -n "$DEPLOY_HOST_VALUE" ]; then
+            echo "has_host=true" >> $GITHUB_OUTPUT
+            echo "DEPLOY_HOST is set — SSH deploy will proceed."
+          else
+            echo "has_host=false" >> $GITHUB_OUTPUT
+            echo "No DEPLOY_HOST secret configured — skipping SSH deploy (stages 4-6)."
+          fi
+        env:
+          DEPLOY_HOST_VALUE: ${{ secrets.DEPLOY_HOST }}
+
       - name: Configure SSH
+        if: steps.check-host.outputs.has_host == 'true'
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
@@ -228,36 +235,38 @@ jobs:
 
       - name: Record previous image tags (for rollback)
         id: record-prev
+        if: steps.check-host.outputs.has_host == 'true'
         run: |
           PREV=$(ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
             "cd ~/vetraguard && docker compose images pulse-backend --format json 2>/dev/null | jq -r '.[0].Tag' || echo 'latest'")
           echo "previous_tag=$PREV" >> $GITHUB_OUTPUT
 
       - name: Pull and redeploy
+        if: steps.check-host.outputs.has_host == 'true'
         run: |
           TAG=${{ steps.set-tag.outputs.tag }}
           ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} << EOF
             set -e
             cd ~/vetraguard
-            # Pull new images
             docker pull ${{ env.IMAGE_PREFIX }}/pulse-backend:$TAG
             docker pull ${{ env.IMAGE_PREFIX }}/pulse-engine:$TAG
             docker pull ${{ env.IMAGE_PREFIX }}/pulse-admin:$TAG
             docker pull ${{ env.IMAGE_PREFIX }}/pulse-superadmin:$TAG
-            # Update PULSE_IMAGE_TAG in .env and redeploy
             sed -i "s/^PULSE_IMAGE_TAG=.*/PULSE_IMAGE_TAG=$TAG/" .env
             docker compose up -d --no-build
           EOF
 
+
   # ──────────────────────────────────────────────────────────────────
   # Stage 5: Smoke Test
   # Asserts the three critical HTTP behaviours after deployment.
+  # Only runs when deploy actually performed the SSH deployment.
   # ──────────────────────────────────────────────────────────────────
   smoke:
     name: "Stage 5 — Smoke Test"
     runs-on: ubuntu-latest
     needs: deploy
-    if: needs.deploy.result == 'success'
+    if: needs.deploy.result == 'success' && needs.deploy.outputs.deployed == 'true'
 
     steps:
       - name: Wait for stack to stabilise
@@ -295,7 +304,7 @@ jobs:
     name: "Stage 6 — Rollback"
     runs-on: ubuntu-latest
     needs: [deploy, smoke]
-    if: needs.smoke.result == 'failure' && needs.deploy.result == 'success'
+    if: needs.smoke.result == 'failure' && needs.deploy.outputs.deployed == 'true'
 
     steps:
       - name: Configure SSH
