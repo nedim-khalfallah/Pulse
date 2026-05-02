@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -22,6 +22,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
 import { MlModule } from './ml/ml.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { TenantContextMiddleware } from './common/middleware/tenant-context.middleware';
 
 @Module({
   imports: [
@@ -102,4 +103,15 @@ import { AppService } from './app.service';
     },
   ],
 })
-export class AppModule { }
+export class AppModule implements NestModule {
+    /**
+     * Register the tenant-context middleware globally.
+     * Sets app.current_client_id on the PostgreSQL session for every
+     * authenticated request, enabling Row-Level Security enforcement.
+     */
+    configure(consumer: MiddlewareConsumer) {
+        consumer
+            .apply(TenantContextMiddleware)
+            .forRoutes('*');
+    }
+}

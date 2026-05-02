@@ -28,6 +28,9 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     \i /docker-entrypoint-initdb.d/sql/08_reports.sql
     \i /docker-entrypoint-initdb.d/sql/09_password_reset.sql
 
+    -- ── Row-Level Security policies + MediteraSec Demo tenant seed ───────
+    \i /docker-entrypoint-initdb.d/sql/10_rls_policies.sql
+
 EOSQL
 
 echo "==> [init] VetraGuard database initialised successfully."
