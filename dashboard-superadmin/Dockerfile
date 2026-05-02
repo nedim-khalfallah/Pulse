@@ -5,14 +5,14 @@
 # =============================================================
 
 # ── Stage 1: Install dependencies ─────────────────────────────────────
-FROM node:18-alpine AS deps
+FROM node:20-alpine AS deps
 WORKDIR /app
 
 COPY package*.json ./
 RUN npm ci
 
 # ── Stage 2: Build the Next.js app ────────────────────────────────────
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -23,7 +23,7 @@ COPY . .
 RUN npm run build
 
 # ── Stage 3: Production image ─────────────────────────────────────────
-FROM node:18-alpine AS production
+FROM node:20-alpine AS production
 WORKDIR /app
 
 ENV NODE_ENV=production
