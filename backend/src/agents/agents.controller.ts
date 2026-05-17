@@ -126,10 +126,13 @@ export class AgentsController {
                 });
             }
 
+            const isLocal = ip === '127.0.0.1' || ip === '::1' || ip.includes('localhost') || ip.includes('::ffff:127.0.0.1');
+            const mqttHost = isLocal ? 'localhost' : 'pulse.mediterasec.com';
+
             return {
                 agent_id: agentId,
                 tenant_id: `tenant-${clientId}`,
-                mqtt_host: 'localhost',
+                mqtt_host: mqttHost,
                 mqtt_port: 1883,
                 mqtt_username: 'sensor-user',
                 mqtt_password: 'sensor-password',

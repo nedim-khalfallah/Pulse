@@ -51,7 +51,11 @@ public sealed class InstallingViewModel : BaseViewModel
 
             InstallSucceeded?.Invoke();
         }
-        catch (OperationCanceledException) { /* cancelled */ }
+        catch (OperationCanceledException)
+        {
+            HasError     = true;
+            ErrorMessage = "The installation timed out or was cancelled. Please check your internet connection and try again.";
+        }
         catch (Exception ex)
         {
             HasError     = true;

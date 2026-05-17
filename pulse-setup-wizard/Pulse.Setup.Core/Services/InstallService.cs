@@ -83,7 +83,7 @@ public sealed class InstallService
                     "Pulse was installed but hasn't checked in yet. " +
                     "Please ensure this device has internet access and try again.");
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 throw;
             }
