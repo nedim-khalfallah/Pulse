@@ -51,7 +51,8 @@ docker compose run --rm pulse-certbot certonly \
     --agree-tos \
     --no-eff-email \
     --dry-run \
-    -d "$CERTBOT_DOMAIN"
+    -d "$CERTBOT_DOMAIN" \
+    -d "superadmin.mediterasec.com"
 
 echo "==> Dry run passed!"
 
@@ -63,7 +64,8 @@ docker compose run --rm pulse-certbot certonly \
     --email "$CERTBOT_EMAIL" \
     --agree-tos \
     --no-eff-email \
-    -d "$CERTBOT_DOMAIN"
+    -d "$CERTBOT_DOMAIN" \
+    -d "superadmin.mediterasec.com"
 
 # Step 4: Update nginx.conf to use Let's Encrypt cert
 echo ""
