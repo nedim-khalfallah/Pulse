@@ -136,8 +136,8 @@ export class SensorsService {
 
         const counts = {
             active: sensors.filter(s => s.status === 'active').length,
-            inactive: sensors.filter(s => s.status === 'inactive').length,
-            maintenance: sensors.filter(s => s.status === 'maintenance').length,
+            inactive: sensors.filter(s => s.status === 'inactive' || s.status === 'decommissioned').length,
+            maintenance: sensors.filter(s => s.status === 'maintenance' || s.status === 'error' || s.status === 'warning').length,
             total: sensors.length,
             maxSensors: maxSensors,
         };

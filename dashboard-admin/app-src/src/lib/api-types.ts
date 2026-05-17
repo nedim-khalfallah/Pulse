@@ -193,6 +193,8 @@ export function adaptSensor(apiSensor: ApiSensor | SensorWithMetadata): Sensor {
         'active': 'online',
         'inactive': 'offline',
         'maintenance': 'degraded',
+        'error': 'degraded',
+        'warning': 'degraded',
         'decommissioned': 'offline',
     };
 

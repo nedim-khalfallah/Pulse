@@ -145,17 +145,17 @@ export class SuperAdminSensorsService {
                 .addSelect('COUNT(sensor.id)', 'total')
                 // Cast to text to avoid ENUM errors (22P02) if checking for values not in the enum
                 .addSelect(`SUM(CASE WHEN CAST(sensor.status AS TEXT) = 'online' OR CAST(sensor.status AS TEXT) = 'active' THEN 1 ELSE 0 END)`, 'online')
-                .addSelect(`SUM(CASE WHEN CAST(sensor.status AS TEXT) = 'offline' OR CAST(sensor.status AS TEXT) = 'inactive' THEN 1 ELSE 0 END)`, 'offline')
-                .addSelect(`SUM(CASE WHEN CAST(sensor.status AS TEXT) = 'degraded' THEN 1 ELSE 0 END)`, 'degraded')
+                .addSelect(`SUM(CASE WHEN CAST(sensor.status AS TEXT) = 'offline' OR CAST(sensor.status AS TEXT) = 'inactive' OR CAST(sensor.status AS TEXT) = 'decommissioned' THEN 1 ELSE 0 END)`, 'offline')
+                .addSelect(`SUM(CASE WHEN CAST(sensor.status AS TEXT) = 'degraded' OR CAST(sensor.status AS TEXT) = 'maintenance' OR CAST(sensor.status AS TEXT) = 'error' OR CAST(sensor.status AS TEXT) = 'warning' THEN 1 ELSE 0 END)`, 'degraded')
                 .groupBy('client.id')
                 .addGroupBy('client.name')
                 .getRawMany();
-
+ 
             return {
                 total: allSensors.length,
                 online: allSensors.filter(s => s.status === 'online' || s.status === 'active').length,
-                offline: allSensors.filter(s => s.status === 'offline' || s.status === 'inactive').length,
-                degraded: allSensors.filter(s => s.status === 'degraded').length,
+                offline: allSensors.filter(s => s.status === 'offline' || s.status === 'inactive' || s.status === 'decommissioned').length,
+                degraded: allSensors.filter(s => s.status === 'degraded' || s.status === 'maintenance' || s.status === 'error' || s.status === 'warning').length,
                 byType: {
                     host: allSensors.filter(s => s.sensorType === 'host').length,
                     network: allSensors.filter(s => s.sensorType === 'network').length,

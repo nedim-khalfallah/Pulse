@@ -37,9 +37,9 @@ export class HeartbeatMonitorService {
             const staleSensors = await this.sensorsRepository.find({
                 where: [
                     { lastHeartbeatAt: LessThan(offlineThreshold), status: 'active' },
-                    { lastHeartbeatAt: LessThan(offlineThreshold), status: 'warning' },
+                    { lastHeartbeatAt: LessThan(offlineThreshold), status: 'error' },
                     { lastHeartbeatAt: IsNull(), status: 'active', createdAt: LessThan(offlineThreshold) },
-                    { lastHeartbeatAt: IsNull(), status: 'warning', createdAt: LessThan(offlineThreshold) },
+                    { lastHeartbeatAt: IsNull(), status: 'error', createdAt: LessThan(offlineThreshold) },
                 ],
             });
 
@@ -84,7 +84,7 @@ export class HeartbeatMonitorService {
                             `Last heartbeat: ${minsSinceHeartbeat} mins ago`
                         );
 
-                        sensor.status = 'warning';
+                        sensor.status = 'error';
                         await this.sensorsRepository.save(sensor);
                     }
                 }
@@ -121,7 +121,7 @@ export class HeartbeatMonitorService {
             byStatus: {
                 active: 0,
                 inactive: 0,
-                warning: 0,
+                error: 0,
                 maintenance: 0,
                 decommissioned: 0,
             }
