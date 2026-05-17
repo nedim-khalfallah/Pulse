@@ -53,4 +53,15 @@ export class CreateClientDto {
     @IsOptional()
     @IsString()
     subscriptionStatus?: string;
+
+    @IsOptional()
+    @IsNumber()
+    discountAmount?: number;
+
+    @IsOptional()
+    @IsString()
+    discountType?: string;
+
+    @IsOptional()
+    addOns?: any[];
 }
