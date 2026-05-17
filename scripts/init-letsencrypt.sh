@@ -21,9 +21,10 @@
 
 set -e
 
-# Load env vars from root .env
+# Load specific certbot env vars directly from .env (robust against multi-value vars and CRs)
 if [ -f .env ]; then
-    export $(grep -v '^#' .env | xargs)
+    CERTBOT_DOMAIN=$(grep -E "^CERTBOT_DOMAIN=" .env | cut -d'=' -f2- | tr -d '"\r' | xargs)
+    CERTBOT_EMAIL=$(grep -E "^CERTBOT_EMAIL=" .env | cut -d'=' -f2- | tr -d '"\r' | xargs)
 fi
 
 if [ -z "$CERTBOT_DOMAIN" ] || [ -z "$CERTBOT_EMAIL" ]; then

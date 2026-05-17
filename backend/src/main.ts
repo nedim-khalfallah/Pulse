@@ -13,13 +13,18 @@ async function bootstrap() {
     crossOriginEmbedderPolicy: false, // Allow embedding for Swagger UI
   }));
 
+  // Split CORS_ORIGIN by space or comma to support multiple production subdomains
+  const prodOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(/[\s,]+/)
+    : [];
+
   // Enable CORS for Next.js frontend (restrict in production)
   const corsOrigins = [
     'http://localhost:3000',   // Admin Dashboard (Dev)
     'http://localhost:3002',   // SuperAdmin Dashboard (Dev)
     'https://localhost',       // Nginx Secure Proxy (Production/Docker)
     'http://localhost',        // Nginx HTTP Proxy (Production/Docker)
-    process.env.CORS_ORIGIN,
+    ...prodOrigins,
   ].filter(Boolean) as string[];
 
   app.enableCors({
