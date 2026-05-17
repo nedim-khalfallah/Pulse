@@ -45,7 +45,7 @@ sleep 3
 
 # Step 2: Dry run first to validate everything is correct
 echo "==> Step 2: Dry run (no cert issued)..."
-docker compose run --rm pulse-certbot certonly \
+docker compose run --rm --entrypoint certbot pulse-certbot certonly \
     --webroot \
     --webroot-path=/var/www/certbot \
     --email "$CERTBOT_EMAIL" \
@@ -59,7 +59,7 @@ echo "==> Dry run passed!"
 
 # Step 3: Issue the real certificate
 echo "==> Step 3: Issuing real certificate..."
-docker compose run --rm pulse-certbot certonly \
+docker compose run --rm --entrypoint certbot pulse-certbot certonly \
     --webroot \
     --webroot-path=/var/www/certbot \
     --email "$CERTBOT_EMAIL" \
