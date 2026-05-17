@@ -13,8 +13,6 @@
 
 namespace pulse {
 
-using Timestamp = std::chrono::system_clock::time_point;
-
 // ─────────────────────────────────────────────────────────────────────────────
 // HOST TELEMETRY TYPES  (topic: vetraguard/telemetry/host)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -33,7 +31,7 @@ enum class HostEventType : uint8_t {
 
 struct ProcessEvent {
     HostEventType type;
-    Timestamp     timestamp;
+    std::chrono::system_clock::time_point timestamp;
     uint32_t      process_id;
     uint32_t      parent_process_id;
     std::string   executable_path;
@@ -44,7 +42,7 @@ struct ProcessEvent {
 
 struct FileEvent {
     HostEventType type;
-    Timestamp     timestamp;
+    std::chrono::system_clock::time_point timestamp;
     std::string   file_path;
     uint32_t      process_id;
     std::string   process_name;
@@ -52,7 +50,7 @@ struct FileEvent {
 
 struct NetworkEvent {
     HostEventType type;
-    Timestamp     timestamp;
+    std::chrono::system_clock::time_point timestamp;
     uint32_t      process_id;
     std::string   process_name;
     std::string   local_address;
@@ -159,7 +157,7 @@ struct NetworkBatch {
 // ─────────────────────────────────────────────────────────────────────────────
 namespace TimeUtils {
     uint64_t    NowMs();
-    std::string TimestampToIso8601(const Timestamp& ts);
+    std::string TimestampToIso8601(const std::chrono::system_clock::time_point& ts);
     std::string NowIso8601();
 }
 

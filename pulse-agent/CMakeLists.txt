@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Use static MSVC runtime to match vcpkg x64-windows-static triplet
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
@@ -14,6 +17,18 @@ find_package(ZLIB REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(eclipse-paho-mqtt-c REQUIRED)
 find_package(PahoMqttCpp REQUIRED)
+
+if(TARGET eclipse-paho-mqtt-c::paho-mqtt3as-static)
+    set(PAHO_C_LIB eclipse-paho-mqtt-c::paho-mqtt3as-static)
+else()
+    set(PAHO_C_LIB eclipse-paho-mqtt-c::paho-mqtt3as)
+endif()
+
+if(TARGET PahoMqttCpp::paho-mqttpp3-static)
+    set(PAHO_CPP_LIB PahoMqttCpp::paho-mqttpp3-static)
+else()
+    set(PAHO_CPP_LIB PahoMqttCpp::paho-mqttpp3)
+endif()
 
 option(BUILD_TESTS "Build unit tests" OFF)
 
@@ -68,7 +83,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 # ─── Compile definitions ──────────────────────────────────────────────────────
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     WIN32_LEAN_AND_MEAN
-    _WINSOCKAPI_
+    _WINSOCK_DEPRECATED_NO_WARNINGS
     NOMINMAX
     PULSE_AGENT_VERSION="${PROJECT_VERSION}"
 )
@@ -77,8 +92,8 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
     ZLIB::ZLIB
     nlohmann_json::nlohmann_json
-    eclipse-paho-mqtt-c::paho-mqtt3as
-    PahoMqttCpp::paho-mqttpp3
+    ${PAHO_C_LIB}
+    ${PAHO_CPP_LIB}
     # Windows system libraries
     tdh          # ETW — process events, DNS-Client provider
     iphlpapi     # TCP/UDP connection enumeration (GetExtendedTcpTable, GetExtendedUdpTable)
@@ -96,8 +111,8 @@ if(MSVC)
         /MP
         /permissive-
     )
-    # WINDOWS subsystem — no console window when running as a service
-    target_link_options(${PROJECT_NAME} PRIVATE /SUBSYSTEM:WINDOWS)
+    # WINDOWS subsystem — no console window when running as a service, using standard main entry point
+    target_link_options(${PROJECT_NAME} PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
 endif()
 
 # ─── Tests ────────────────────────────────────────────────────────────────────

@@ -18,10 +18,17 @@ WindowsService::WindowsService(const std::string& service_name,
     service_status_.dwCheckPoint              = 0;
     service_status_.dwWaitHint               = 0;
 
+    shutdown_evt_ = CreateEventA(nullptr, TRUE, FALSE, nullptr);
     instance_ = this;
 }
 
-WindowsService::~WindowsService() { instance_ = nullptr; }
+WindowsService::~WindowsService() {
+    if (shutdown_evt_) {
+        CloseHandle(shutdown_evt_);
+        shutdown_evt_ = nullptr;
+    }
+    instance_ = nullptr;
+}
 
 bool WindowsService::Run(std::function<void()> start_func,
                          std::function<void()> stop_func) {
@@ -143,6 +150,10 @@ void WINAPI WindowsService::ServiceMain(DWORD, LPSTR*) {
     if (instance_->start_func_) instance_->start_func_();
     instance_->ReportStatus(SERVICE_RUNNING, NO_ERROR, 0);
     LogInfo("PulseAgent started");
+
+    if (instance_->shutdown_evt_) {
+        WaitForSingleObject(instance_->shutdown_evt_, INFINITE);
+    }
 }
 
 void WINAPI WindowsService::ServiceCtrlHandler(DWORD ctrl) {
@@ -152,6 +163,11 @@ void WINAPI WindowsService::ServiceCtrlHandler(DWORD ctrl) {
     case SERVICE_CONTROL_SHUTDOWN:
         instance_->ReportStatus(SERVICE_STOP_PENDING, NO_ERROR, 5000);
         if (instance_->stop_func_) instance_->stop_func_();
+        
+        if (instance_->shutdown_evt_) {
+            SetEvent(instance_->shutdown_evt_);
+        }
+        
         instance_->ReportStatus(SERVICE_STOPPED, NO_ERROR, 0);
         LogInfo("PulseAgent stopped");
         break;

@@ -4,10 +4,8 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 
-#define WIN32_LEAN_AND_MEAN
-#define _WINSOCKAPI_
-#include <windows.h>
 #include <winsock2.h>
+#include <windows.h>
 #include <iphlpapi.h>
 
 #pragma comment(lib, "iphlpapi.lib")
@@ -64,7 +62,7 @@ std::string AutoRegistration::GetMACAddress() {
 
 std::string AutoRegistration::GetOSVersion() {
     // RtlGetVersion is the reliable way on Win10+ (GetVersionEx is deprecated)
-    typedef NTSTATUS(WINAPI* RtlGetVersionPtr)(OSVERSIONINFOEXW*);
+    typedef LONG(__stdcall* RtlGetVersionPtr)(OSVERSIONINFOEXW*);
     auto fn = reinterpret_cast<RtlGetVersionPtr>(
         GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
     if (fn) {

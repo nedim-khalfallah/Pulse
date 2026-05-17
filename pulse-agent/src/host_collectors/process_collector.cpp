@@ -9,6 +9,13 @@
 
 #pragma comment(lib, "tdh.lib")
 
+#ifdef PROCESS_CREATE
+#undef PROCESS_CREATE
+#endif
+#ifdef PROCESS_TERMINATE
+#undef PROCESS_TERMINATE
+#endif
+
 namespace pulse {
 
 // ETW session name for this collector

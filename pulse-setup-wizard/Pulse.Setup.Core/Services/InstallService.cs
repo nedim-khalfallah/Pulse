@@ -106,8 +106,15 @@ public sealed class InstallService
             ?? AppContext.BaseDirectory);
 
         string[] candidates = exeDir is not null
-            ? new[] { Path.Combine(exeDir, AgentExeName), Path.Combine(InstallDir, AgentExeName) }
-            : new[] { Path.Combine(InstallDir, AgentExeName) };
+            ? new[] {
+                @"C:\VetraGuard\pulse-agent\dist\PulseAgent.exe",
+                Path.Combine(exeDir, AgentExeName),
+                Path.Combine(InstallDir, AgentExeName)
+              }
+            : new[] {
+                @"C:\VetraGuard\pulse-agent\dist\PulseAgent.exe",
+                Path.Combine(InstallDir, AgentExeName)
+              };
 
         foreach (var c in candidates)
             if (File.Exists(c)) return c;

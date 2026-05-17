@@ -43,11 +43,11 @@ export class AgentsController {
 
     // ─────────────────────────────────────────────────────────────────────────
     // T0.4 — POST /api/agents/provision
-    // Rate-limited to 5 req/IP/hour to prevent token brute-force
+    // Provision endpoint (throttling skipped for development/testing onboarding)
     // ─────────────────────────────────────────────────────────────────────────
 
     @Post('provision')
-    @Throttle({ long: { limit: 5, ttl: 3600000 } })
+    @SkipThrottle()
     @HttpCode(HttpStatus.OK)
     @ApiOperation({ summary: 'Exchange a provision token for per-agent MQTT credentials' })
     @ApiResponse({

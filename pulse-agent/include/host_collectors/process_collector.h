@@ -24,6 +24,7 @@ public:
 
     // Drain the internal event queue — called by the collection loop
     std::vector<ProcessEvent> GetEvents();
+    void OnProcessEvent(const ProcessEvent& ev);
 
 private:
     std::atomic<bool>         running_{ false };
@@ -33,7 +34,6 @@ private:
     std::vector<ProcessEvent> pending_events_;
 
     void EtwLoop();
-    void OnProcessEvent(const ProcessEvent& ev);
 };
 
 } // namespace pulse

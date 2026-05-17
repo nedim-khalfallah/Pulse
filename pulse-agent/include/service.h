@@ -38,6 +38,7 @@ private:
 
     SERVICE_STATUS        service_status_{};
     SERVICE_STATUS_HANDLE service_status_handle_{ nullptr };
+    HANDLE                shutdown_evt_{ nullptr };
 
     std::function<void()> start_func_;
     std::function<void()> stop_func_;

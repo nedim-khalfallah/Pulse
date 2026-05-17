@@ -15,14 +15,14 @@
         </Border>
 
         <!-- Headline -->
-        <TextBlock Text="{Binding Headline}"
+        <TextBlock Text="{Binding Headline, FallbackValue='Pulse is now protecting this device.'}"
                    Style="{StaticResource H1}"
                    HorizontalAlignment="Center"
                    TextAlignment="Center"
                    Margin="0,0,0,16"/>
 
         <!-- Body -->
-        <TextBlock Text="{Binding Body}"
+        <TextBlock Text="{Binding Body, FallbackValue='Security monitoring is active. You can view alerts and activity at your Pulse dashboard.'}"
                    Style="{StaticResource BodySecondary}"
                    HorizontalAlignment="Center"
                    TextAlignment="Center"
@@ -31,12 +31,12 @@
 
         <!-- Action buttons -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-            <Button Content="{Binding DashboardLabel}"
+            <Button Content="{Binding DashboardLabel, FallbackValue='Open Dashboard'}"
                     Command="{Binding OpenDashboardCommand}"
                     Style="{StaticResource PrimaryButton}"
                     Margin="0,0,16,0"/>
 
-            <Button Content="{Binding CloseLabel}"
+            <Button Content="{Binding CloseLabel, FallbackValue='Close'}"
                     Style="{StaticResource SecondaryButton}"
                     Click="CloseBtn_Click"/>
         </StackPanel>

@@ -33,7 +33,7 @@
   <data name="Installing_Retry"         xml:space="preserve"><value>Try Again</value></data>
 
   <!-- Done screen -->
-  <data name="Done_Headline"            xml:space="preserve"><value>✅ Pulse is now protecting this device.</value></data>
+  <data name="Done_Headline"            xml:space="preserve"><value>Pulse is now protecting this device.</value></data>
   <data name="Done_Body"                xml:space="preserve"><value>Security monitoring is active. You can view alerts and activity at your Pulse dashboard.</value></data>
   <data name="Done_Dashboard"           xml:space="preserve"><value>Open Dashboard</value></data>
   <data name="Done_Close"               xml:space="preserve"><value>Close</value></data>

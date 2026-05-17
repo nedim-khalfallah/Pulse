@@ -1,17 +1,35 @@
 // PulseAgent — unified host + network security agent
 // MediteraSec / VetraGuard  |  v1.0.0
 
+// Standard C++ library headers first
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <csignal>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <string>
+#include <vector>
+
+// Project telemetry first to avoid Windows preprocessor pollution
+#include "telemetry.h"
+
+// Windows headers next
 #define WIN32_LEAN_AND_MEAN
-#define _WINSOCKAPI_
 #include <windows.h>
 
+// Third-party config
+#include <nlohmann/json.hpp>
+
+// Project headers last
 #include "auto_registration.h"
 #include "batcher.h"
 #include "compressor.h"
 #include "config.h"
 #include "mqtt_client.h"
 #include "service.h"
-#include "telemetry.h"
 #include "update_checker.h"
 
 #include "host_collectors/file_collector.h"
@@ -22,38 +40,31 @@
 #include "network_analyzers/tcp_analyzer.h"
 #include "network_analyzers/udp_analyzer.h"
 
-#include <atomic>
-#include <chrono>
-#include <csignal>
-#include <iostream>
-#include <memory>
-#include <nlohmann/json.hpp>
-#include <thread>
-
 using namespace pulse;
 using json = nlohmann::json;
 
 // ── Global components ─────────────────────────────────────────────────────────
 
-static AgentConfig                      g_config;
-static std::unique_ptr<PulseMqttClient> g_mqtt;
-static std::unique_ptr<PulseBatcher>    g_batcher;
-static std::unique_ptr<Compressor>      g_compressor;
-static std::unique_ptr<UpdateChecker>   g_updater;
+static pulse::AgentConfig                      g_config;
+static std::unique_ptr<pulse::PulseMqttClient> g_mqtt;
+static PulseBatcher*                           g_batcher = nullptr;
+static std::unique_ptr<pulse::Compressor>      g_compressor;
+static std::unique_ptr<pulse::UpdateChecker>   g_updater;
 
 // Host collectors
-static std::unique_ptr<ProcessCollector> g_proc;
-static std::unique_ptr<FileCollector>    g_file;
-static std::unique_ptr<NetworkCollector> g_net;
+static std::unique_ptr<pulse::ProcessCollector> g_proc;
+static std::unique_ptr<pulse::FileCollector>    g_file;
+static std::unique_ptr<pulse::NetworkCollector> g_net;
 
 // Network analyzers
-static std::unique_ptr<DnsCollector>    g_dns;
-static std::unique_ptr<TcpAnalyzer>     g_tcp;
-static std::unique_ptr<UdpAnalyzer>     g_udp;
+static std::unique_ptr<pulse::DnsCollector>    g_dns;
+static std::unique_ptr<pulse::TcpAnalyzer>     g_tcp;
+static std::unique_ptr<pulse::UdpAnalyzer>     g_udp;
 
 static std::atomic<bool> g_running{ false };
 
 // Background threads
+static std::unique_ptr<std::thread> g_main_thread;
 static std::unique_ptr<std::thread> g_host_publish_thread;
 static std::unique_ptr<std::thread> g_net_publish_thread;
 static std::unique_ptr<std::thread> g_collect_thread;
@@ -183,7 +194,7 @@ static void HandleCommand(const std::string& payload) {
 
 // ── Service start / stop ──────────────────────────────────────────────────────
 
-static void AgentStart() {
+static void AgentStartActual() {
     WindowsService::LogInfo("PulseAgent starting...");
 
     // 1. Load config
@@ -197,7 +208,7 @@ static void AgentStart() {
     WindowsService::LogInfo("Agent ID: " + agent_id);
 
     // 2. Init core components
-    g_batcher    = std::make_unique<PulseBatcher>(
+    g_batcher    = new PulseBatcher(
                        "pulse-agent-" + agent_id,
                        g_config.batching.interval_seconds,
                        g_config.batching.max_events_per_batch);
@@ -269,6 +280,11 @@ static void AgentStart() {
     WindowsService::LogInfo("PulseAgent running");
 }
 
+static void AgentStart() {
+    WindowsService::LogInfo("PulseAgent starting main thread...");
+    g_main_thread = std::make_unique<std::thread>(AgentStartActual);
+}
+
 static void AgentStop() {
     WindowsService::LogInfo("PulseAgent stopping...");
     g_running = false;
@@ -277,6 +293,7 @@ static void AgentStop() {
     auto join = [](std::unique_ptr<std::thread>& t) {
         if (t && t->joinable()) t->join();
     };
+    join(g_main_thread);
     join(g_collect_thread);
     join(g_host_publish_thread);
     join(g_net_publish_thread);
@@ -291,7 +308,11 @@ static void AgentStop() {
     if (g_tcp)  g_tcp->Stop();
     if (g_udp)  g_udp->Stop();
 
-    if (g_batcher) g_batcher->Stop();
+    if (g_batcher) {
+        g_batcher->Stop();
+        delete g_batcher;
+        g_batcher = nullptr;
+    }
     
     if (g_mqtt && g_mqtt->IsConnected()) {
         // Publish OFFLINE status gracefully

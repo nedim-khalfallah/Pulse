@@ -16,7 +16,7 @@ uint64_t TimeUtils::NowMs() {
             std::chrono::system_clock::now().time_since_epoch()).count());
 }
 
-std::string TimeUtils::TimestampToIso8601(const Timestamp& ts) {
+std::string TimeUtils::TimestampToIso8601(const std::chrono::system_clock::time_point& ts) {
     auto tt = std::chrono::system_clock::to_time_t(ts);
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         ts.time_since_epoch()).count() % 1000;

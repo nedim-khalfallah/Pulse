@@ -33,7 +33,7 @@
   <data name="Installing_Retry"          xml:space="preserve"><value>Réessayer</value></data>
 
   <!-- Done screen -->
-  <data name="Done_Headline"             xml:space="preserve"><value>✅ Pulse protège maintenant cet appareil.</value></data>
+  <data name="Done_Headline"             xml:space="preserve"><value>Pulse protège maintenant cet appareil.</value></data>
   <data name="Done_Body"                 xml:space="preserve"><value>La surveillance de sécurité est active. Vous pouvez consulter les alertes sur votre tableau de bord Pulse.</value></data>
   <data name="Done_Dashboard"            xml:space="preserve"><value>Ouvrir le tableau de bord</value></data>
   <data name="Done_Close"                xml:space="preserve"><value>Fermer</value></data>

@@ -42,12 +42,13 @@ bool UpdateChecker::CheckAndApply() {
     std::string response_body;
 
     // Simple WinHTTP GET
-    URL_COMPONENTSA components{};
+    std::wstring wurl(url.begin(), url.end());
+    URL_COMPONENTS components{};
     components.dwStructSize = sizeof(components);
-    char host[256]{}, path[512]{};
-    components.lpszHostName    = host; components.dwHostNameLength = sizeof(host);
-    components.lpszUrlPath     = path; components.dwUrlPathLength  = sizeof(path);
-    InternetCrackUrlA(url.c_str(), static_cast<DWORD>(url.size()), 0, &components);
+    wchar_t host[256]{}, path[512]{};
+    components.lpszHostName    = host; components.dwHostNameLength = 256;
+    components.lpszUrlPath     = path; components.dwUrlPathLength  = 512;
+    WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &components);
 
     HINTERNET session = WinHttpOpen(L"PulseAgent/1.0",
                                     WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
@@ -55,8 +56,8 @@ bool UpdateChecker::CheckAndApply() {
                                     WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return false;
 
-    std::wstring whost(host, host + strlen(host));
-    std::wstring wpath(path, path + strlen(path));
+    std::wstring whost(host);
+    std::wstring wpath(path);
 
     HINTERNET conn = WinHttpConnect(session, whost.c_str(), components.nPort, 0);
     if (!conn) { WinHttpCloseHandle(session); return false; }
@@ -136,20 +137,21 @@ bool UpdateChecker::ApplyCommandUpdate(const std::string& version,
 bool UpdateChecker::DownloadFile(const std::string& url,
                                   const std::string& dest_path) {
     // Re-use same WinHTTP pattern as CheckAndApply but write to file
-    URL_COMPONENTSA comp{};
+    std::wstring wurl(url.begin(), url.end());
+    URL_COMPONENTS comp{};
     comp.dwStructSize = sizeof(comp);
-    char host[256]{}, path[512]{};
-    comp.lpszHostName = host; comp.dwHostNameLength = sizeof(host);
-    comp.lpszUrlPath  = path; comp.dwUrlPathLength  = sizeof(path);
-    InternetCrackUrlA(url.c_str(), static_cast<DWORD>(url.size()), 0, &comp);
+    wchar_t host[256]{}, path[512]{};
+    comp.lpszHostName = host; comp.dwHostNameLength = 256;
+    comp.lpszUrlPath  = path; comp.dwUrlPathLength  = 512;
+    WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &comp);
 
     HINTERNET session = WinHttpOpen(L"PulseAgent/1.0",
                                     WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                     WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return false;
 
-    std::wstring whost(host, host + strlen(host));
-    std::wstring wpath(path, path + strlen(path));
+    std::wstring whost(host);
+    std::wstring wpath(path);
     HINTERNET conn = WinHttpConnect(session, whost.c_str(), comp.nPort, 0);
     DWORD flags = (comp.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
     HINTERNET req = conn

@@ -26,6 +26,7 @@ public:
     bool IsRunning() const { return running_; }
 
     std::vector<DnsQueryEvent> GetEvents();
+    void OnDnsEvent(const DnsQueryEvent& ev);
 
 private:
     std::atomic<bool> running_{ false };
@@ -35,7 +36,6 @@ private:
     std::vector<DnsQueryEvent> pending_events_;
 
     void EtwLoop();
-    void OnDnsEvent(const DnsQueryEvent& ev);
 };
 
 } // namespace pulse
