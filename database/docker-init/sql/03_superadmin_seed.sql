@@ -2,8 +2,8 @@
 -- Password: SuperAdmin123! (hashed with bcrypt)
 
 -- First, ensure we have a super_admin role
-INSERT INTO roles (id, name, description, created_at)
-VALUES (999, 'super_admin', 'Super administrator with system-wide access', NOW())
+INSERT INTO roles (name, description, is_system_role, created_at)
+VALUES ('super_admin', 'Super administrator with system-wide access', true, NOW())
 ON CONFLICT (name) DO NOTHING;
 
 -- Get the default client ID (or create one)
@@ -30,12 +30,12 @@ ON CONFLICT (user_id) DO UPDATE SET
 
 -- Assign super_admin role
 INSERT INTO user_roles (user_id, role_id, assigned_at)
-VALUES (1, 999, NOW())
+SELECT 1, id, NOW() FROM roles WHERE name = 'super_admin'
 ON CONFLICT (user_id, role_id) DO NOTHING;
 
 -- Grant all permissions to super_admin role
 INSERT INTO role_permissions (role_id, permission_id)
-SELECT 999, id FROM permissions
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p WHERE r.name = 'super_admin'
 ON CONFLICT DO NOTHING;
 
 COMMIT;
