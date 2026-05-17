@@ -3,11 +3,10 @@
 # =============================================================
 # Stages:
 #   1. test      — Run Python pytest suite (detection engine)
-#   2. build     — Build all 4 Docker images, tagged with commit SHA
-#   3. push      — Push images to ghcr.io/khnediem
-#   4. deploy    — SSH deploy (conditional: only when DEPLOY_HOST secret is set)
-#   5. smoke     — 3 HTTP assertions against the live stack
-#   6. rollback  — Re-deploy previous images if smoke tests fail
+#   2. build     — Build & Push Docker images to GHCR (with conditional push)
+#   3. deploy    — SSH deploy (conditional: only when DEPLOY_HOST secret is set)
+#   4. smoke     — 3 HTTP assertions against the live stack
+#   5. rollback  — Re-deploy previous images if smoke tests fail
 #
 # Required GitHub Secrets (Settings → Secrets → Actions):
 #   DEPLOY_SSH_KEY   — Private SSH key for the deployment server
@@ -17,19 +16,15 @@
 #
 # Note: GITHUB_TOKEN is provided automatically by GitHub Actions
 #       and is used to push images to ghcr.io.
-#
-# Local development: the deploy + smoke stages are skipped unless
-# DEPLOY_HOST is configured. Stages 1-3 (test + build + push)
-# run on every push to main.
 # =============================================================
 
 name: Pulse CI/CD
 
 on:
   push:
-    branches: [main, dashboard-admin]
+    branches: [master, dashboard-admin]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 # Grant GITHUB_TOKEN the minimum scopes needed:
 #   contents:read  — checkout the repo
@@ -75,14 +70,15 @@ jobs:
 
       - name: Run test suite
         run: pytest tests/ -v --tb=short --ignore=tests/simulate_telemetry.py
-        # simulate_telemetry.py is a helper script, not a test module
 
   # ──────────────────────────────────────────────────────────────────
-  # Stage 2: Build
-  # Builds all 4 Docker images and tags them with the commit SHA.
+  # Stage 2: Build & Push
+  # Builds and conditionally pushes all 4 Docker images to GHCR.
+  # PRs: builds only to check for errors (push: false).
+  # Pushes to master/dashboard-admin: builds and pushes to registry.
   # ──────────────────────────────────────────────────────────────────
   build:
-    name: "Stage 2 — Build Docker Images"
+    name: "Stage 2 — Build & Push Docker Images"
     runs-on: ubuntu-latest
     needs: test
     outputs:
@@ -99,116 +95,70 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build pulse-backend
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          push: false
-          tags: ${{ env.IMAGE_PREFIX }}/pulse-backend:${{ steps.set-tag.outputs.tag }}
-          cache-from: type=gha,scope=backend
-          cache-to:   type=gha,scope=backend,mode=max
-          outputs: type=docker,dest=/tmp/pulse-backend.tar
-
-      - name: Build pulse-engine
-        uses: docker/build-push-action@v5
-        with:
-          context: ./detection-engine
-          file: ./detection-engine/Dockerfile
-          push: false
-          tags: ${{ env.IMAGE_PREFIX }}/pulse-engine:${{ steps.set-tag.outputs.tag }}
-          cache-from: type=gha,scope=engine
-          cache-to:   type=gha,scope=engine,mode=max
-          outputs: type=docker,dest=/tmp/pulse-engine.tar
-
-      - name: Build pulse-admin
-        uses: docker/build-push-action@v5
-        with:
-          context: ./dashboard-admin/app-src
-          file: ./dashboard-admin/Dockerfile
-          push: false
-          tags: ${{ env.IMAGE_PREFIX }}/pulse-admin:${{ steps.set-tag.outputs.tag }}
-          cache-from: type=gha,scope=admin
-          cache-to:   type=gha,scope=admin,mode=max
-          outputs: type=docker,dest=/tmp/pulse-admin.tar
-
-      - name: Build pulse-superadmin
-        uses: docker/build-push-action@v5
-        with:
-          context: ./dashboard-superadmin
-          file: ./dashboard-superadmin/Dockerfile
-          push: false
-          tags: ${{ env.IMAGE_PREFIX }}/pulse-superadmin:${{ steps.set-tag.outputs.tag }}
-          cache-from: type=gha,scope=superadmin
-          cache-to:   type=gha,scope=superadmin,mode=max
-          outputs: type=docker,dest=/tmp/pulse-superadmin.tar
-
-      - name: Upload image tarballs
-        uses: actions/upload-artifact@v4
-        with:
-          name: docker-images-${{ steps.set-tag.outputs.tag }}
-          path: /tmp/pulse-*.tar
-          retention-days: 1
-
-  # ──────────────────────────────────────────────────────────────────
-  # Stage 3: Push
-  # Authenticates to ghcr.io and pushes all 4 images.
-  # Only runs on pushes to main (not on PRs).
-  # ──────────────────────────────────────────────────────────────────
-  push:
-    name: "Stage 3 — Push to GHCR"
-    runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name == 'push'
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set image tag
-        id: set-tag
-        run: echo "tag=${GITHUB_SHA::8}" >> $GITHUB_OUTPUT
-
-      - name: Download image tarballs
-        uses: actions/download-artifact@v4
-        with:
-          name: docker-images-${{ steps.set-tag.outputs.tag }}
-          path: /tmp/
-
-      - name: Load images into Docker
-        run: |
-          docker load < /tmp/pulse-backend.tar
-          docker load < /tmp/pulse-engine.tar
-          docker load < /tmp/pulse-admin.tar
-          docker load < /tmp/pulse-superadmin.tar
-
       - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push all images (SHA tag)
-        run: |
-          TAG=${{ steps.set-tag.outputs.tag }}
-          docker push ${{ env.IMAGE_PREFIX }}/pulse-backend:$TAG
-          docker push ${{ env.IMAGE_PREFIX }}/pulse-engine:$TAG
-          docker push ${{ env.IMAGE_PREFIX }}/pulse-admin:$TAG
-          docker push ${{ env.IMAGE_PREFIX }}/pulse-superadmin:$TAG
+      - name: Build and push pulse-backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/pulse-backend:${{ steps.set-tag.outputs.tag }}
+            ${{ env.IMAGE_PREFIX }}/pulse-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to:   type=gha,scope=backend,mode=max
 
-      - name: Re-tag and push as latest
-        run: |
-          TAG=${{ steps.set-tag.outputs.tag }}
-          for svc in pulse-backend pulse-engine pulse-admin pulse-superadmin; do
-            docker tag ${{ env.IMAGE_PREFIX }}/$svc:$TAG ${{ env.IMAGE_PREFIX }}/$svc:latest
-            docker push ${{ env.IMAGE_PREFIX }}/$svc:latest
-          done
+      - name: Build and push pulse-engine
+        uses: docker/build-push-action@v5
+        with:
+          context: ./detection-engine
+          file: ./detection-engine/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/pulse-engine:${{ steps.set-tag.outputs.tag }}
+            ${{ env.IMAGE_PREFIX }}/pulse-engine:latest
+          cache-from: type=gha,scope=engine
+          cache-to:   type=gha,scope=engine,mode=max
 
+      - name: Build and push pulse-admin
+        uses: docker/build-push-action@v5
+        with:
+          context: ./dashboard-admin/app-src
+          file: ./dashboard-admin/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/pulse-admin:${{ steps.set-tag.outputs.tag }}
+            ${{ env.IMAGE_PREFIX }}/pulse-admin:latest
+          cache-from: type=gha,scope=admin
+          cache-to:   type=gha,scope=admin,mode=max
+
+      - name: Build and push pulse-superadmin
+        uses: docker/build-push-action@v5
+        with:
+          context: ./dashboard-superadmin
+          file: ./dashboard-superadmin/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/pulse-superadmin:${{ steps.set-tag.outputs.tag }}
+            ${{ env.IMAGE_PREFIX }}/pulse-superadmin:latest
+          cache-from: type=gha,scope=superadmin
+          cache-to:   type=gha,scope=superadmin,mode=max
+
+  # ──────────────────────────────────────────────────────────────────
+  # Stage 3: Deploy (SSH)
+  # SSH deploys the containers on the VPS (only when DEPLOY_HOST is set)
+  # ──────────────────────────────────────────────────────────────────
   deploy:
-    name: "Stage 4 — Deploy (SSH)"
+    name: "Stage 3 — Deploy (SSH)"
     runs-on: ubuntu-latest
-    needs: push
+    needs: build
     if: github.event_name == 'push'
     outputs:
       previous_tag: ${{ steps.record-prev.outputs.previous_tag }}
@@ -227,7 +177,7 @@ jobs:
             echo "DEPLOY_HOST is set — SSH deploy will proceed."
           else
             echo "has_host=false" >> $GITHUB_OUTPUT
-            echo "No DEPLOY_HOST secret configured — skipping SSH deploy (stages 4-6)."
+            echo "No DEPLOY_HOST secret configured — skipping SSH deploy (stages 3-5)."
           fi
         env:
           DEPLOY_HOST_VALUE: ${{ secrets.DEPLOY_HOST }}
@@ -263,14 +213,13 @@ jobs:
             docker compose up -d --no-build
           EOF
 
-
   # ──────────────────────────────────────────────────────────────────
-  # Stage 5: Smoke Test
+  # Stage 4: Smoke Test
   # Asserts the three critical HTTP behaviours after deployment.
   # Only runs when deploy actually performed the SSH deployment.
   # ──────────────────────────────────────────────────────────────────
   smoke:
-    name: "Stage 5 — Smoke Test"
+    name: "Stage 4 — Smoke Test"
     runs-on: ubuntu-latest
     needs: deploy
     if: needs.deploy.result == 'success' && needs.deploy.outputs.deployed == 'true'
@@ -304,11 +253,11 @@ jobs:
           SERVER_DOMAIN: ${{ secrets.SERVER_DOMAIN }}
 
   # ──────────────────────────────────────────────────────────────────
-  # Stage 6: Rollback
+  # Stage 5: Rollback
   # If smoke tests fail, re-deploys the previous known-good image tag.
   # ──────────────────────────────────────────────────────────────────
   rollback:
-    name: "Stage 6 — Rollback"
+    name: "Stage 5 — Rollback"
     runs-on: ubuntu-latest
     needs: [deploy, smoke]
     if: needs.smoke.result == 'failure' && needs.deploy.outputs.deployed == 'true'
