@@ -8,7 +8,7 @@ ON CONFLICT (name) DO NOTHING;
 
 -- Get the default client ID (or create one)
 INSERT INTO clients (id, name, slug, is_active, created_at)
-VALUES (1, 'VetraGuard System', 'vetraguard-system', true, NOW())
+VALUES (1, 'VetraGuard System', 'system', true, NOW())
 ON CONFLICT (id) DO NOTHING;
 
 -- Create the super admin user
