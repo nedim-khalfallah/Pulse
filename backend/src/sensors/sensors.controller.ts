@@ -104,6 +104,17 @@ export class SensorsController {
         return this.heartbeatMonitor.triggerOfflineCheck();
     }
 
+    @Get(':serialNumber/status')
+    @SkipThrottle()
+    @ApiOperation({ summary: 'Get sensor status by serial number anonymously' })
+    async getStatus(@Param('serialNumber') serialNumber: string) {
+        const sensor = await this.sensorsService.findOneBySerialNumber(serialNumber);
+        if (!sensor) {
+            throw new NotFoundException(`Sensor with serial number ${serialNumber} not found`);
+        }
+        return { status: sensor.status };
+    }
+
     @Get(':id')
     @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)

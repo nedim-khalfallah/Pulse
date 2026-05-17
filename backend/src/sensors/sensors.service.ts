@@ -105,6 +105,21 @@ export class SensorsService {
     }
 
     /**
+     * Find a sensor by its serial number, checking with/without prefix
+     */
+    async findOneBySerialNumber(serialNumber: string): Promise<Sensor | null> {
+        let sensor = await this.sensorsRepository.findOne({
+            where: { serialNumber, deletedAt: IsNull() }
+        });
+        if (!sensor && !serialNumber.startsWith('pulse-agent-')) {
+            sensor = await this.sensorsRepository.findOne({
+                where: { serialNumber: `pulse-agent-${serialNumber}`, deletedAt: IsNull() }
+            });
+        }
+        return sensor;
+    }
+
+    /**
      * Get sensor with metadata, ensuring client ownership
      */
     async getSensorWithMetadata(clientId: string, id: number) {
