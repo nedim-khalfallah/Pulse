@@ -152,9 +152,8 @@ export class SensorsController {
     @ApiOperation({ summary: 'Generate a new provisioning token' })
     async generateProvisionToken(@Request() req) {
         const clientId = req.user.clientId;
-        // In a real system, this would store the token in the DB with an expiry
-        // For local dev, we just return a secure-looking random token
-        const token = 'TOKEN-' + Math.random().toString(36).substring(2, 15).toUpperCase();
+        // Embed the tenant ID inside the mock token so local dev auto-registers to the correct tenant
+        const token = `TOKEN-${clientId}-` + Math.random().toString(36).substring(2, 15).toUpperCase();
         return { token, provisionToken: token, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) };
     }
 

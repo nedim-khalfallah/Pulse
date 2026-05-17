@@ -71,7 +71,8 @@ export class AgentsController {
         
         // Mock implementation for local dev
         if (dto.token?.startsWith('TOKEN-')) {
-            const clientId = '1';
+            const parts = dto.token.split('-');
+            const clientId = parts[1] || '1';
             const hostname = dto.hostname || `Pulse-Agent-${Math.random().toString(36).substring(2, 6)}`;
             
             // Try to find existing sensor by ID or Hostname
