@@ -28,7 +28,7 @@ import { ConfigService } from '@nestjs/config';
         origin: [
             'http://localhost:3000',   // Admin Dashboard
             'http://localhost:3002',   // SuperAdmin Dashboard
-            process.env.CORS_ORIGIN,
+            ...(process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(/[\s,]+/) : []),
         ].filter(Boolean),
         credentials: true,
     },
