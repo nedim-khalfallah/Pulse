@@ -136,6 +136,8 @@ jobs:
           tags: |
             ${{ env.IMAGE_PREFIX }}/pulse-admin:${{ steps.set-tag.outputs.tag }}
             ${{ env.IMAGE_PREFIX }}/pulse-admin:latest
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://pulse.mediterasec.com
           cache-from: type=gha,scope=admin
           cache-to:   type=gha,scope=admin,mode=max
 
@@ -148,6 +150,8 @@ jobs:
           tags: |
             ${{ env.IMAGE_PREFIX }}/pulse-superadmin:${{ steps.set-tag.outputs.tag }}
             ${{ env.IMAGE_PREFIX }}/pulse-superadmin:latest
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://pulse.mediterasec.com
           cache-from: type=gha,scope=superadmin
           cache-to:   type=gha,scope=superadmin,mode=max
 
