@@ -20,16 +20,16 @@
 #
 # Local development: the deploy + smoke stages are skipped unless
 # DEPLOY_HOST is configured. Stages 1-3 (test + build + push)
-# run on every push to main.
+# run on every push to master.
 # =============================================================
 
 name: Pulse CI/CD
 
 on:
   push:
-    branches: [main, dashboard-admin]
+    branches: [master, dashboard-admin]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 # Grant GITHUB_TOKEN the minimum scopes needed:
 #   contents:read  — checkout the repo
