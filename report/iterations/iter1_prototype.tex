@@ -1,10 +1,10 @@
 \section{Iteration 1: Core Detection Prototype}
 
-The first iteration's objective is to create the core of the detection system, this includes developing a central detection engine and the sensors, integrate the signature-based detection for known attacks and basic alerting system along with both admin and super-admin dashboards.
+The first iteration's objective is to create the core of the detection system, this includes developing a central detection engine and the sensors, integrate the rule-based detection for known attacks and basic alerting system along with both admin and super-admin dashboards.
 
 \subsection{Problem Investigation}
 
-In order to develop an advanced intrusion detection system, we must first model a basic version before tackling the advanced features. The absence of the core would result into a meaningless ML and dashboard, and alert explainability would be impossible. First, we should define the core's boundaries, it contains the host/network sensors, the pre-processing of the collected data and a signature based detection logic capable of generating alerts and storing events. Establishing this core allows us to validate that the system can reliably process telemetry, detect known attacks, and persist results. Also, prioritizing the core first helps integration and data quality issues while establishing measurable baselines for evaluation, that involve alert latency, detection accuracy, and system reliability. We ensure that all subsequent iterations can reliably and systematically improve functionality with a lower risk of failure or misalignment with functional requirements by concentrating on the core in this iteration.
+In order to develop an advanced intrusion detection system, we must first model a basic version before tackling the advanced features. The absence of the core would result into a meaningless ML and dashboard, and alert explainability would be impossible. First, we should define the core's boundaries, it contains the host/network sensors, the pre-processing of the collected data and a rule based detection logic capable of generating alerts and storing events. Establishing this core allows us to validate that the system can reliably process telemetry, detect known attacks, and persist results. Also, prioritizing the core first helps integration and data quality issues while establishing measurable baselines for evaluation, that involve alert latency, detection accuracy, and system reliability. We ensure that all subsequent iterations can reliably and systematically improve functionality with a lower risk of failure or misalignment with functional requirements by concentrating on the core in this iteration.
 
 \subsection{Solution Design}
 
@@ -14,6 +14,7 @@ We will start with the solution design by defining our actors and components. Th
 \centering
 \renewcommand{\arraystretch}{1.4}
 \label{tab:actors}
+\caption{Actors in the Pulse System}
 \begin{tabular}{|p{3cm}|p{9cm}|}
 \hline
 \textbf{Actor} & \textbf{Description} \\
@@ -23,7 +24,6 @@ Admin & Represents a human user who interacts with the system to monitor its ope
 Super Admin & Represents a human user who oversees multiple client environments and manages the overall system configuration and health. \\
 \hline
 \end{tabular}
-\caption{Actors in the VetraGuard System}
 \end{table}
 
 
@@ -317,7 +317,7 @@ QA-01 & Availability & The system must remain operational and accessible to user
 \hline
 QA-02 & Security & The system must protect data, services, and user access against unauthorized access and tampering through authentication, authorization, and secure communication mechanisms. \\
 \hline
-QA-03 & Performance &The system must ensure high performance, enabling fast data processing and responsive dashboards so that users can monitor alerts and system status in real time without delays. \\
+QA-03 & Usability &The system must ensure high usability, providing an intuitive and user-friendly interface so that users can easily navigate dashboards, interpret alerts, and interact with the platform efficiently without requiring extensive technical expertise. \\
 \hline
 \end{tabular}
 \end{table}
@@ -343,7 +343,7 @@ Figure \ref{fig:adminusecasediagram} represents the main functional requirements
 \end{figure}
 
 % ---- TODO: Write intro paragraph for Sequence Diagram ----
-Figure \ref{fig:superadminusecasediagram} represents the main functional requirements of the super admin. The super admin can manage clients with enabling and disabling the usage of each user, manage users and sening them the credentials that contains the configuration of their system for setting up the sensors via email, register sensors by generating an api key, monitor the global system, add detection signatures and generate system health reports, all of this while being authenticated to the system.  
+Figure \ref{fig:superadminusecasediagram} represents the main functional requirements of the super admin. The super admin can manage clients with enabling and disabling the usage of each user, manage users and sening them the credentials that contains the configuration of their system for setting up the sensors via email, register sensors by generating an api key, monitor the global system, add detection rules and generate system health reports, all of this while being authenticated to the system.  
 
 \begin{figure}[H]
     \centering
@@ -358,7 +358,7 @@ Figure \ref{fig:activitydiagram} shows the flow of the most common scenario for 
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\textwidth]{phase1sd.jpg}
+    \includegraphics[width=1\textwidth]{phase1sd.png}
     \caption{Sequence Diagram Phase 1}
     \label{fig:sequencediagramp1}
 \end{figure}
@@ -367,19 +367,19 @@ In the figure \ref{fig:sequencediagramp1}, we showcase the first phase in detail
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\textwidth]{phase2sd.jpg}
+    \includegraphics[width=1\textwidth]{phase2sd.png}
     \caption{Sequence Diagram Phase 2}
     \label{fig:sequencediagramp2}
 \end{figure}
 
-For the second phase, the detection engine ingests the telemetry batch to the database in order to maintain traceability over the sensors activities and will fetch the detection signatures in order to analyze the incoming data against the rules.
+For the second phase, the detection engine ingests the telemetry batch to the database in order to maintain traceability over the sensors activities and will fetch the detection rules in order to analyze the incoming data against the rules.
 
 
 % ---- TODO: Write intro paragraph for Sequence Diagram Phase 3a ----
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\textwidth]{phase3asd.jpg}
+    \includegraphics[width=1\textwidth]{phase3asd.png}
     \caption{Sequence Diagram Phase 3a}
     \label{fig:sequencediagramp3a}
 \end{figure}
@@ -388,7 +388,7 @@ The next phase will have two different scenarios, the first one being a threat r
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\textwidth]{phase3bsd.jpg}
+    \includegraphics[width=1\textwidth]{phase3bsd.png}
     \caption{Sequence Diagram Phase 3b}
     \label{fig:sequencediagramp3b}
 \end{figure}
@@ -397,7 +397,7 @@ For the second scenario, the admin can invesitgate the alert by accessing the da
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=1\textwidth]{phase4sd.jpg}
+    \includegraphics[width=1\textwidth]{phase4sd.png}
     \caption{Sequence Diagram Phase 4}
     \label{fig:sequencediagramp4}
 \end{figure}
@@ -406,15 +406,12 @@ And for the last phase, which is about the second alternative, in which there is
 \subsection{Design Validation}
 In order to validate, visualize, specify, and document component-based systems as well as to build executable systems through forward and reverse engineering, component diagrams are utilized to represent the physical features of object-oriented systems. In basic terms, component diagrams are class diagrams that highlight the various parts of a system and are frequently used to describe the system's static implementation perspective.
 
-
-\vspace{0.5cm}
-
-\hspace*{1.27cm}The actual system under development is divided into several high levels of functionality in a component diagram. Within the system, each component is in charge of a single, distinct goal and only communicates with other crucial components when necessary.
+The actual system under development is divided into several high levels of functionality in a component diagram. Within the system, each component is in charge of a single, distinct goal and only communicates with other crucial components when necessary.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=1\textwidth]{Component Diagram Iteration 1.png}
-    \caption{High Level Component Diagram for VetraGuard Iteration 1}
+    \caption{High Level Component Diagram for Pulse Iteration 1}
     \label{fig:component_iteration1}
 \end{figure}
 
@@ -422,7 +419,7 @@ Table \ref{tab:components} will highlight and explain each component in detail, 
 
 \begin{table}[htbp]
 \centering
-\caption{Main Components of the VetraGuard System}
+\caption{Main Components of the Pulse System}
 \label{tab:components}
 \renewcommand{\arraystretch}{1.4}
 \begin{tabular}{|p{0.45\textwidth}|p{0.45\textwidth}|}
@@ -457,12 +454,11 @@ A network monitoring sensor crashes due to a memory leak. The system must automa
   \caption{Quality Scenario Security}
   \label{fig:QSS}
 \end{figure}
-\subsubsection{Performance (Traffic Spike / DDoS)}
-A massive burst of over 50,000 packets per second hits the detection engine under peak load. The system must dynamically allocate resources or shed non-critical traffic, keeping latency under 50ms and critical packet drop below 0.1\%.
-\begin{figure}[H]
+\subsubsection{Usability}
+A system administrator with limited cybersecurity expertise must identify a critical alert, understand its cause, and choose an appropriate response within 3 minutes without assistance. The system must provide clear explanations and intuitive navigation, enabling 90\% task accuracy with a cognitive workload below 3/5.\begin{figure}[H]
   \centering
   \includegraphics[width=1\textwidth]{QSP.png}
-  \caption{Quality Scenario Performance}
+  \caption{Quality Scenario Usability}
   \label{fig:QSP}
 \end{figure}
 
@@ -487,11 +483,11 @@ Network Sensor & C++17 & Npcap, Paho MQTT, zlib, nlohmann-json \\
 \hline
 Detection Engine & Python 3.11 & paho-mqtt, psycopg2, PyYAML \\
 \hline
-Backend API & TypeScript (Node.js 18) & NestJS, TypeORM, Passport JWT, Swagger/OpenAPI \\
+Backend API & TypeScript (Node.js 20) & NestJS, TypeORM, Passport JWT, Swagger/OpenAPI \\
 \hline
-Admin Dashboard & TypeScript & React 18, Next.js 15, TailwindCSS, Recharts \\
+Admin Dashboard & TypeScript & React 18, Next.js 20, TailwindCSS, Recharts \\
 \hline
-Super Admin Dashboard & TypeScript & React 18, Next.js 16, TailwindCSS \\
+Super Admin Dashboard & TypeScript & React 18, Next.js 20, TailwindCSS \\
 \hline
 Database & SQL & PostgreSQL 14+ \\
 \hline
@@ -501,6 +497,7 @@ Message Broker & N/A & Eclipse Mosquitto (MQTT 3.1.1) \\
 \end{table}
 
 % ─── 4.2 Database ────────────────────────────────────────────
+\subsubsection{Database Implementation}
 The database schema was implemented first,
 as all other components depend on its structure. The schema defines 16 tables organised across nine logical domains (Table~\ref{tab:iter1-schema}).
 
@@ -533,6 +530,7 @@ Notifications & notifications \\
 \hline
 \end{tabular}
 \end{table}% ─── 4.3 Sensors ─────────────────────────────────────────────
+\subsubsection{Sensors Implementation}
 The host sensor is a lightweight service that runs on the background of OS systems (only Windows). It monitors important activities of the system and it collects three main types of information:
 
 \begin{itemize}
@@ -541,16 +539,9 @@ The host sensor is a lightweight service that runs on the background of OS syste
   \item \textbf{Network connections}: Monitors the active network communications. Also including the applications that are connected to the network and the remote endpoints with which they communicate.
 \end{itemize}
 
+The collected events are temporarily stored and grouped into small batches before being sent to the system. Since the sizes of these batches can be too heavy, the sensors compresses it and publishes it to the MQTT broker. When the sensor runs for the first time, it automatically contacts the backend server to register itself and receive a unique sensor identifier that is stored for future use.
 
-\vspace{0.5cm}
-
-\hspace*{1.27cm}The collected events are temporarily stored and grouped into small batches before being sent to the system. Since the sizes of these batches can be too heavy, the sensors compresses it and publishes it to the MQTT broker. When the sensor runs for the first time, it automatically contacts the backend server to register itself and receive a unique sensor identifier that is stored for future use.
-
-
-
-\vspace{0.5cm}
-
-\hspace*{1.27cm}The network sensor performs deep packet inspection on a selected interface
+The network sensor performs deep packet inspection on a selected interface
 using Npcap. Protocol-specific analysers implement the threat detection
 capabilities listed in Table~\ref{tab:iter1-threats}.
 
@@ -578,23 +569,21 @@ UDP Amplification & Asymmetric request/response ratio on DNS/NTP/SSDP ports \\
 \end{table}
 
 % ─── 4.4 Detection Engine ────────────────────────────────────
+\subsubsection{Detection Engine Implementation}
 The Detection Engine acts as the central intelligence layer that contains the broker. It subscribes to both sensor via MQTT and process incoming events through a rule pipeline. Rules are then applied to decide if it's suspicious. When a thread is detected, an alert is generated and stored in the database. The detection rules are written in YAML format and organized into different rule files, Figure \ref{fig:netrules} and figure \ref{fig:hostrules} are a sample of these files:
 
 \begin{figure}[H]
-\centering
-\begin{minipage}{0.48\textwidth}
     \centering
-    \includegraphics[width=\textwidth]{figures/Network rules.png}
-    \caption{Sample of Network Signature Rules}
+    \includegraphics[width=0.8\textwidth]{figures/Network rules.png}
+    \caption{Sample of Network Rules}
     \label{fig:netrules}
-\end{minipage}
-\hfill
-\begin{minipage}{0.48\textwidth}
+\end{figure}
+
+\begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{figures/Host rules.png}
-    \caption{Sample of Host Signature Rules}
+    \includegraphics[width=0.8\textwidth]{figures/Host rules.png}
+    \caption{Sample of Host Rules}
     \label{fig:hostrules}
-\end{minipage}
 \end{figure}
 
 The correlation engine uses a sliding time window to maintain these host, user or process to track sequences of activity over time. It detects combined and multi-step behaviors such as reconnaissance activity that leads to an exploit, or persistence behaviours such as a process created. It can also highlight patterns that suggest lateral movement. When events are related they get assigned common alert IDs, all of this to improve detection of complex attacks.
@@ -602,15 +591,15 @@ The correlation engine uses a sliding time window to maintain these host, user o
 
 \vspace{0.5cm}
 
-\hspace*{1.27cm}
+
 
 % ─── 4.5 Backend API ─────────────────────────────────────────
+\subsubsection{Backend Implementation}
 The backend is divided into several modules, each of which represents the core components of the system and has a variety of security features. Secure JWT tokens are used in the authentication procedure, and they are automatically renewed. Role-based permissions restrict access to API endpoints so that users may only do actions that are permitted by their role. HTTP security headers, login attempt restrictions to stop misuse, and automatically created API documentation that can be accessible using Swagger are some further security features.
 % ─── 4.6 Admin Dashboard ─────────────────────────────────────
+\subsubsection{Admin Dashboard Implementation}
 
-\vspace{0.5cm}
 
-\hspace*{1.27cm}
 The Admin Dashboard is the primary operational
 interface for security analysts and administrators, adopting a dark-mode-first
 design system. Navigation is organised via a top bar with six main sections:
@@ -706,13 +695,14 @@ documentation, and Sign Out.
 
 \vspace{0.5cm}
 
-\hspace*{1.27cm}
+
 % ─── 4.7 Super Admin Dashboard ───────────────────────────────
+\subsubsection{Super Admin Dashboard Implementation}
 The Super Admin Dashboard provides a
 platform-wide management interface in a dedicated application, targeting the system-operator role. Unlike the Admin Dashboard, which
 uses a top navigation bar, the Super Admin interface uses a persistent
 left-sidebar with 13 sections, reflecting its broader operational scope:
-Overview, Clients, Users, Sensors, Signatures, Alerts, Logs, Reports,
+Overview, Clients, Users, Sensors, Rules, Alerts, Logs, Reports,
 Finance, Health, Integrations, Notifications, and Config.
 
 \begin{figure}[H]
@@ -762,34 +752,25 @@ cross-organisation sensor registry. The summary row shows all sensors. The senso
 (Network sensor, Host sensor), owning organisation, IP
 address, and last heartbeat. The Register Sensor action allows manual
 provisioning to any client.
-\vspace{0.5cm}
 
 % ─── 4.8 Infrastructure ──────────────────────────────────────
+\subsubsection{Infrastructure}
 
-\vspace{0.5cm}
-
-\hspace*{1.27cm}For the MQTT broker, it uses Eclipse Mosquitto which is configured with persistent sessions enabled
-so sensors resume subscriptions after reconnection. Sensors publish to
-the broker; the Detection Engine subscribes to
-both topics.
+For the MQTT broker, it uses Eclipse Mosquitto which is configured with persistent sessions enabled so sensors resume subscriptions after reconnection. Sensors publish to the broker; the Detection Engine subscribes to both topics.
 % ─── Placeholder figures for live sensor screenshots ─────────
+
 \begin{figure}[H]
-\centering
-\begin{minipage}{0.48\textwidth}
     \centering
-    \includegraphics[width=\textwidth]{figures/Network Sensor.png}
+    \includegraphics[width=0.8\textwidth]{figures/Network Sensor.png}
     \caption{Network Sensor}
     \label{fig:netsensor}
-\end{minipage}
-\hfill
-\begin{minipage}{0.48\textwidth}
-    \centering
-    \includegraphics[width=\textwidth]{figures/Host Sensor.png}
+
+    \vspace{0.5cm}
+
+    \includegraphics[width=0.8\textwidth]{figures/Host Sensor.png}
     \caption{Host Sensor}
     \label{fig:hostsensor}
-\end{minipage}
 \end{figure}
-
 Figure \ref{fig:netsensor} and Figure \ref{fig:hostsensor} show the live telemetry consoles for the network and host sensors, while Figure \ref{fig:cde} depicts the broker in the central detection engine managing data flow between components.
 
 \begin{figure}[H]
@@ -801,20 +782,15 @@ Figure \ref{fig:netsensor} and Figure \ref{fig:hostsensor} show the live telemet
 
 
 % ─── Implementation Summary ───────────────────────────────────
+\subsubsection{Implementation Summary}
 All six components are independently deployable and communicate over
 well-defined interfaces (MQTT for sensor$\rightarrow$engine; REST API for
 all other interactions), validating the decoupled architecture established
 in the design phase.
 
+Iteration 1 was developed successfully after delivering a fully functional end-to-end intrusion detection system that encloses all mentioned components. The two sensors (network and host) with a real time telemetry collection and MQTT publicaiton. A rule-based detection engine with YAML driven rule evaluation and multi-event correlation. A fully secure backend with a full SWAGER documentation. Two functional dashboards for both the admin and the super-admin. And finally, a normalised database schema across 16 tables with full audit and alert lifecycle tracking.
 
-\vspace{0.5cm}
-
-\hspace*{1.27cm}Iteration 1 was developed successfully after delivering a fully functional end-to-end intrusion detection system that encloses all mentioned components. The two sensors (network and host) with a real time telemetry collection and MQTT publicaiton. A signature-based detection engine with YAML driven rule evaluation and multi-event correlation. A fully secure backend with a full SWAGER documentation. Two functional dashboards for both the admin and the super-admin. And finally, a normalised database schema across 16 tables with full audit and alert lifecycle tracking.
-
-
-\vspace{0.5cm}
-
-\hspace*{1.27cm}All six components are independently deployable and communicate over well-defined interfaces.
+All six components are independently deployable and communicate over well-defined interfaces.
 
 \subsection{Solution Evaluation}
 
@@ -825,16 +801,12 @@ of the detection engine. Both evaluations are conducted on the live stack
 running in a local deployment environment.
 
 % ─── 5.1 Quality Attribute Evaluation ────────────────────────────────────────
+\subsubsection{Quality Attribute Evaluation}
 
-\vspace{0.5cm}
-
-\hspace*{1.27cm}
 Three quality attributes were specified for this iteration
 (Table~\ref{tab:qa_iteration1}). Each is evaluated with a concrete,
 reproducible test.
 
-
-\vspace{0.5cm}
 \textbf{QA-01 Availability:} The availability attribute ensures the system stays operational under normal conditions and must remain accessible to users. The system should continuously ingest data and alerts must be visible at all times. To test this, the full stack was started and was left running without any manual interaction for 30 minutes. Table \ref{tab:qa01-results} displays the observations recorded after the test period.
 
 
@@ -861,9 +833,7 @@ reproducible test.
 
 \textbf{QA-02 Security:} The security attribute ensures that the system must protect data and services against unauthorised access through authentication, role-based authorisation, and secure communication mechanisms. 
 
-\vspace{0.5cm}
-
-\hspace*{1.27cm}Two targeted API checks were performed against the live backend. The first check sent a GET request to the alerts API with no Authorization header, expecting an HTTP 401 Unauthorized response. The second check sent the same request authenticated with a valid Admin JWT expecting an HTTP 403 Forbidden response. The results are shown in Table~\ref{tab:qa02-results}.
+Two targeted API checks were performed against the live backend. The first check sent a GET request to the alerts API with no Authorization header, expecting an HTTP 401 Unauthorized response. The second check sent the same request authenticated with a valid Admin JWT expecting an HTTP 403 Forbidden response. The results are shown in Table~\ref{tab:qa02-results}.
 
 \begin{table}[H]
   \centering
@@ -899,7 +869,7 @@ that produced the Admin JWT used for the second check.
   \label{fig:qa02-login}
 \end{figure}
 
-\textbf{QA-03 Usability:} The usability requirement states that the system must provide clear, intuitive dashboards that allow Admin and Super Admin users to monitor security alerts and system status with minimal training. Usability was evaluated through a supervisor walkthrough of both dashboards using a subset of Nielsen's usability heuristics~\cite{nielsen1994usability}. This method is academically appropriate for a solo internship project where external user recruitment is not feasible. Each heuristic was rated as Satisfied, Partially Satisfied, or Not Met, and the results are summarised in Table~\ref{tab:qa03-results}.
+\textbf{QA-03 Usability:} The usability requirement states that the system must provide clear, intuitive dashboards that allow Admin and Super Admin users to monitor security alerts and system status with minimal training. Usability was evaluated through a supervisor walkthrough of both dashboards using a subset of Nielsen's usability heuristics~\cite{nielsen1994usability}. In section 5, we will be introducing the survey taken under a tested environment by six system administrators with limited cybersecurity expertise. For now, we will stick to the following Nielsen heuristic approach. Each heuristic was rated as Satisfied, Partially Satisfied, or Not Met, and the results are summarized in Table~\ref{tab:qa03-results}.
 
 \begin{table}[H]
   \centering
@@ -923,14 +893,15 @@ that produced the Admin JWT used for the second check.
   \end{tabularx}
 \end{table}
 
-% ─── 5.2 Detection Engine Effectiveness ──────────────────────────────────────
 
+% ─── 5.2 Detection Engine Effectiveness ──────────────────────────────────────
+\subsubsection{Detection Engine Effectiveness}
 Now, moving to the effectiveness of the detection engine, it was evaluated in two stages:
 an automated unit test suite targeting the rule evaluation logic and a live
 end-to-end injection test verifying the complete telemetry-to-alert pipeline.
-\vspace{0.5cm}
 
-\hspace*{1.27cm}The detection engine includes an Automated Unit Test Suit covering four test classes: host-based rule matching, network-based rule matching, multi-event temporal correlation, and individual condition operator correctness. A fifth class, \texttt{TestFalsePositivePrevention}, validates that known-benign processes (Windows Update, Windows Defender, normal DNS queries) do not produce false alerts.
+
+The detection engine includes an Automated Unit Test Suit covering four test classes: host-based rule matching, network-based rule matching, multi-event temporal correlation, and individual condition operator correctness. A fifth class, \texttt{TestFalsePositivePrevention}, validates that known-benign processes (Windows Update, Windows Defender, normal DNS queries) do not produce false alerts.
 \noindent Table~\ref{tab:pytest-results} summarises the outcome.
 
 \begin{table}[H]
@@ -1011,6 +982,7 @@ end-to-end pipeline operation.
 \end{figure}
 
 % ─── 5.3 Evaluation Summary ───────────────────────────────────────────────────
+\subsubsection{Evaluation Summary}
 The system in iteration 1 meets its core quality requirements. All components are tested and works correctly. The detection engine functions as expected in the automated and real-time tests, the availability attribute was satisfied by the stability of components and the consistent tactics across the sensors. The security was validated by the enforcing of JWT authentication and the RBAC. And finally, the usability evaluation went good, dashboards are clear and easy to navigate, but a minor issue arrises, which is the bulk operation that needs improvement.
 
 Overall, 55 unit tests were executed, covered 13 classes and all tests passed. Rule evaluation, event correlation and telemetry parsing have all been confirmed. All 6 representative rules triggered successfully and generated 7 alerts in total. We will now introduce a more advanced detection approach which is the anomaly detection.

@@ -2,6 +2,10 @@
 VetraGuard Detection Engine - Rule Engine
 
 Evaluates telemetry events against detection rules.
+Rules are loaded from:
+  1. Local YAML files  (config/rules/*.yaml) — always active
+  2. Database rows in detection_signatures WHERE review_status = 'approved'
+     (Sigma-synced rules that have been reviewed by a Super Admin)
 """
 
 import logging
@@ -16,38 +20,94 @@ logger = logging.getLogger(__name__)
 class RuleEngine:
     """Rule-based threat detection engine."""
 
-    def __init__(self, rules_directory: str):
+    def __init__(self, rules_directory: str, database=None):
         """
         Initialize rule engine.
 
         Args:
             rules_directory: Directory containing YAML rule files
+            database:        Optional Database instance; when provided, approved
+                             DB rules are loaded alongside file-based rules.
         """
         self.rules_directory = rules_directory
+        self._database = database
         self.rules: List[Dict[str, Any]] = []
         self.load_rules()
 
     def load_rules(self):
-        """Load all rules from YAML files."""
+        """Load all rules from YAML files and (if available) the database."""
         self.rules = []
 
+        # 1. File-based rules (always loaded)
         if not os.path.exists(self.rules_directory):
             logger.warning(f"Rules directory does not exist: {self.rules_directory}")
-            return
+        else:
+            for filename in os.listdir(self.rules_directory):
+                if filename.endswith(".yaml") or filename.endswith(".yml"):
+                    filepath = os.path.join(self.rules_directory, filename)
+                    try:
+                        with open(filepath, "r") as f:
+                            rules = yaml.safe_load(f)
+                            if isinstance(rules, list):
+                                self.rules.extend(rules)
+                                logger.info(f"Loaded {len(rules)} rules from {filename}")
+                    except Exception as e:
+                        logger.error(f"Failed to load rules from {filename}: {e}")
 
-        for filename in os.listdir(self.rules_directory):
-            if filename.endswith(".yaml") or filename.endswith(".yml"):
-                filepath = os.path.join(self.rules_directory, filename)
+        file_count = len(self.rules)
+
+        # 2. Database rules (approved Sigma rules only)
+        db_count = self._load_rules_from_db()
+
+        logger.info(
+            f"Total rules loaded: {len(self.rules)} "
+            f"(file={file_count}, db_approved={db_count})"
+        )
+
+    def _load_rules_from_db(self) -> int:
+        """
+        Load approved detection_signatures rows from the database as rule dicts.
+        Only rows with review_status = 'approved' and is_enabled = true are loaded.
+        Returns the number of rules loaded.
+        """
+        if not self._database or not self._database.conn:
+            return 0
+
+        loaded = 0
+        try:
+            cur = self._database.conn.cursor()
+            cur.execute(
+                """
+                SELECT rule_definition
+                FROM detection_signatures
+                WHERE review_status = 'approved'
+                  AND is_enabled = true
+                """
+            )
+            rows = cur.fetchall()
+            cur.close()
+
+            for (rule_definition,) in rows:
                 try:
-                    with open(filepath, "r") as f:
-                        rules = yaml.safe_load(f)
-                        if isinstance(rules, list):
-                            self.rules.extend(rules)
-                            logger.info(f"Loaded {len(rules)} rules from {filename}")
-                except Exception as e:
-                    logger.error(f"Failed to load rules from {filename}: {e}")
+                    parsed = yaml.safe_load(rule_definition)
+                    if isinstance(parsed, dict):
+                        self.rules.append(parsed)
+                        loaded += 1
+                    elif isinstance(parsed, list):
+                        self.rules.extend(parsed)
+                        loaded += len(parsed)
+                except Exception as exc:
+                    logger.debug(f"Failed to parse DB rule definition: {exc}")
 
-        logger.info(f"Total rules loaded: {len(self.rules)}")
+        except Exception as exc:
+            logger.warning(f"Failed to load DB rules: {exc}")
+
+        return loaded
+
+    def reload_all(self):
+        """Re-load all rules (called by SigmaSync after a sync completes)."""
+        logger.info("[rule-engine] Reloading rules (triggered by Sigma sync)...")
+        self.load_rules()
 
     def evaluate(self, event: Dict[str, Any]) -> List[Dict[str, Any]]:
         """

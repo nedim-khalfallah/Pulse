@@ -1,128 +1,150 @@
+/* ═══ AlertModal — Brand Modal §4 ════════════════════════════════════════ */
+
 .overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.8);
+    background: rgba(18, 65, 112, 0.25);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 1000;
-    padding: 2rem;
-    backdrop-filter: blur(4px);
-    animation: fadeIn 0.2s ease;
+    padding: var(--space-8);
+    animation: overlayIn 0.2s ease;
 }
 
+[data-theme='dark'] .overlay { background: rgba(0, 0, 0, 0.55); }
+
 .modal {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-medium);
-    border-radius: var(--radius-xl);
+    background: var(--modal-bg);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
     max-width: 600px;
     width: 100%;
     max-height: 90vh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    box-shadow: var(--shadow-lg);
-    animation: slideUp 0.3s ease;
+    box-shadow: 0 20px 60px rgba(18, 65, 112, 0.15);
+    animation: modalUp 0.25s ease;
+}
+
+[data-theme='dark'] .modal {
+    background: #1A4F72;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 
 .header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 1.5rem;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: var(--space-6);
+    border-bottom: 1px solid var(--border-primary);
 }
 
 .title {
-    font-size: 1.125rem;
-    font-weight: var(--font-semibold);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--color-teal);
+    margin: 0;
 }
+[data-theme='dark'] .title { color: var(--color-mint); }
 
 .closeBtn {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
     border-radius: var(--radius-md);
     color: var(--text-secondary);
     transition: all var(--transition-fast);
+    background: none; border: none; cursor: pointer;
 }
-
 .closeBtn:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+    background: rgba(103, 192, 144, 0.08);
+    color: var(--color-teal);
 }
+[data-theme='dark'] .closeBtn:hover { color: var(--color-mint); }
 
 .content {
-    flex: 1;
-    overflow-y: auto;
-    padding: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
+    flex: 1; overflow-y: auto;
+    padding: var(--space-6);
+    display: flex; flex-direction: column; gap: var(--space-6);
 }
 
-.section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.875rem;
-}
+.section { display: flex; flex-direction: column; gap: var(--space-3); }
 
 .sectionTitle {
-    font-size: 0.9375rem;
-    font-weight: var(--font-semibold);
-    margin-bottom: 0.25rem;
-    color: var(--text-primary);
+    font-family: var(--font-data);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-teal);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: var(--space-1);
 }
+[data-theme='dark'] .sectionTitle { color: var(--color-sage); }
 
 .row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.75rem;
+    padding: var(--space-3) var(--space-4);
     background: var(--bg-tertiary);
     border-radius: var(--radius-md);
+    border: 1px solid var(--border-secondary);
 }
 
 .label {
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-    font-weight: var(--font-medium);
+    font-family: var(--font-data);
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 400;
 }
 
 .value {
-    font-size: 0.8125rem;
+    font-family: var(--font-data);
+    font-size: 13px;
     color: var(--text-primary);
-    font-family: var(--font-mono);
+    font-weight: 500;
 }
 
 .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 0.75rem;
-    padding: 1.5rem;
-    border-top: 1px solid var(--border-subtle);
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-6);
+    border-top: 1px solid var(--border-primary);
 }
 
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-    }
-
-    to {
-        opacity: 1;
-    }
+@keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes slideUp {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
+/* ── IOC threat intel indicator ─────────────────────────────────────────── */
+.iocBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 0.77rem;
+    font-weight: 600;
+    color: #f87171;
+    white-space: nowrap;
+}
 
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+.iocType {
+    color: #fca5a5;
+    font-weight: 500;
+}
+
+.iocSource {
+    color: #94a3b8;
+    font-weight: 400;
+    font-size: 0.73rem;
 }

@@ -175,6 +175,11 @@ export const clientsService = {
         const response = await apiClient.post(`/superadmin/clients/${id}/send-credentials`, { recipientEmail });
         return response.data;
     },
+
+    async getResolvedFeatures(id: string) {
+        const response = await apiClient.get(`/superadmin/clients/${id}/resolved-features`);
+        return response.data;
+    },
 };
 
 /**
@@ -230,6 +235,61 @@ export const logsService = {
 export const financeService = {
     async getStats() {
         const response = await apiClient.get('/superadmin/finance/stats');
+        return response.data;
+    },
+
+    async getPlans() {
+        const response = await apiClient.get('/superadmin/finance/plans');
+        return response.data;
+    },
+
+    async getPlan(id: number) {
+        const response = await apiClient.get(`/superadmin/finance/plans/${id}`);
+        return response.data;
+    },
+
+    async createPlan(data: any) {
+        const response = await apiClient.post('/superadmin/finance/plans', data);
+        return response.data;
+    },
+
+    async updatePlan(id: number, data: any) {
+        const response = await apiClient.patch(`/superadmin/finance/plans/${id}`, data);
+        return response.data;
+    },
+
+    async deletePlan(id: number) {
+        const response = await apiClient.delete(`/superadmin/finance/plans/${id}`);
+        return response.data;
+    },
+
+    async getAddons() {
+        const response = await apiClient.get('/superadmin/finance/addons');
+        return response.data;
+    },
+
+    async getAddon(id: number) {
+        const response = await apiClient.get(`/superadmin/finance/addons/${id}`);
+        return response.data;
+    },
+
+    async createAddon(data: any) {
+        const response = await apiClient.post('/superadmin/finance/addons', data);
+        return response.data;
+    },
+
+    async updateAddon(id: number, data: any) {
+        const response = await apiClient.patch(`/superadmin/finance/addons/${id}`, data);
+        return response.data;
+    },
+
+    async deleteAddon(id: number) {
+        const response = await apiClient.delete(`/superadmin/finance/addons/${id}`);
+        return response.data;
+    },
+
+    async getInvoices() {
+        const response = await apiClient.get('/superadmin/finance/invoices');
         return response.data;
     },
 };
@@ -295,6 +355,21 @@ export const signaturesService = {
 
     async getStats() {
         const response = await apiClient.get('/signatures/stats');
+        return response.data;
+    },
+
+    async getPending() {
+        const response = await apiClient.get('/signatures/pending');
+        return response.data;
+    },
+
+    async approve(id: number) {
+        const response = await apiClient.put(`/signatures/${id}/approve`, {});
+        return response.data;
+    },
+
+    async reject(id: number) {
+        const response = await apiClient.put(`/signatures/${id}/reject`, {});
         return response.data;
     },
 };

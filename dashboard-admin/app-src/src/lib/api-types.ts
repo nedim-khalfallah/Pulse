@@ -77,8 +77,8 @@ export interface ApiSensor {
     id: number;
     serialNumber: string;
     hostname: string;
-    sensorType: string; // Backend field name
-    status: 'active' | 'inactive' | 'maintenance' | 'decommissioned'; // Backend status values
+    sensorType: string;
+    status: 'active' | 'inactive' | 'maintenance' | 'decommissioned';
     softwareVersion: string | null;
     ipAddress: string | null;
     macAddress: string | null;
@@ -86,6 +86,9 @@ export interface ApiSensor {
     lastHeartbeatAt: string | null;
     createdAt: string;
     updatedAt: string;
+    // T4.1 — Pulse agent version fields (set by heartbeat handler)
+    agentVersion?: string | null;
+    settings?: { pendingUpdate?: boolean; [k: string]: unknown } | null;
 }
 
 export interface SensorWithMetadata extends ApiSensor {
@@ -102,6 +105,8 @@ export interface SensorStatusCountsResponse {
     online: number;
     offline: number;
     degraded: number;
+    total: number;
+    maxSensors: number;
 }
 
 // ============================================
@@ -192,17 +197,20 @@ export function adaptSensor(apiSensor: ApiSensor | SensorWithMetadata): Sensor {
     };
 
     return {
-        id: apiSensor.id.toString(), // Use numeric ID for routing
+        id: apiSensor.id.toString(),
         hostname: apiSensor.hostname,
         type: (apiSensor.sensorType as 'host' | 'network') || 'host',
-        os: 'Unknown', // Backend doesn't provide OS info yet
+        os: (apiSensor as any).metadata?.metadata?.os_version || (apiSensor as any).metadata?.os_version || 'Unknown',
         version: apiSensor.softwareVersion || 'Unknown',
         status: statusMap[apiSensor.status] || 'offline',
         lastHeartbeat: apiSensor.lastHeartbeatAt || apiSensor.lastSeenAt || new Date().toISOString(),
         ipAddress: apiSensor.ipAddress || 'Unknown',
         eventsToday: metadata.eventsToday || 0,
         avgBatchSize: metadata.avgBatchSize || 0,
-        statusHistory: [], // Not provided by backend currently
+        statusHistory: [],
+        // T4.1 — Pulse agent version
+        agentVersion: apiSensor.agentVersion ?? null,
+        updateAvailable: apiSensor.settings?.pendingUpdate === true,
     };
 }
 

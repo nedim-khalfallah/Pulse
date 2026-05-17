@@ -65,6 +65,15 @@ class AlertGenerator:
             "status": "new",
             "tags": rule.get("tags", []),
             "detection_source": detection_source,
+            # Geo-IP enrichment fields
+            "source_country": event.get("source_country"),
+            "source_country_code": event.get("source_country_code"),
+            "source_asn": event.get("source_asn"),
+            "source_asn_org": event.get("source_asn_org"),
+            # Threat intel enrichment fields
+            "is_known_ioc": event.get("is_known_ioc", False),
+            "ioc_type": event.get("ioc_type"),
+            "ioc_source": event.get("ioc_source"),
         }
 
         # Attach ML enrichment when available
@@ -153,6 +162,15 @@ class AlertGenerator:
             "ml_confidence": confidence,
             "ml_probabilities": ml_prediction.get("ml_probabilities", {}),
             "ml_attack_confidence": ml_prediction.get("ml_attack_confidence"),
+            # Geo-IP enrichment fields
+            "source_country": event.get("source_country"),
+            "source_country_code": event.get("source_country_code"),
+            "source_asn": event.get("source_asn"),
+            "source_asn_org": event.get("source_asn_org"),
+            # Threat intel enrichment fields
+            "is_known_ioc": event.get("is_known_ioc", False),
+            "ioc_type": event.get("ioc_type"),
+            "ioc_source": event.get("ioc_source"),
         }
 
         # Deduplication

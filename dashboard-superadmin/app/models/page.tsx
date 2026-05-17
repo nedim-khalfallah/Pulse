@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BrainCircuit, CheckCircle2, XCircle, BarChart2, Shield, Activity, Layers } from 'lucide-react';
+import { BrainCircuit, CheckCircle2, XCircle, BarChart2, Shield, Activity, Layers, Database } from 'lucide-react';
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
     PieChart, Pie,
@@ -29,13 +29,17 @@ interface SourceStats { rule: number; ml: number; hybrid: number; total: number;
 // ─── Colours ──────────────────────────────────────────────────────────────────
 
 const CLASS_COLOURS = [
-    '#6366F1','#EC4899','#14B8A6','#F97316',
-    '#8B5CF6','#06B6D4','#F43F5E','#84CC16',
-    '#0EA5E9','#A78BFA','#FBBF24',
+    '#215B63', // Teal
+    '#67C090', // Sage
+    '#124170', // Navy
+    '#0284c7', // Info
+    '#d97706', // Warning
+    '#059669', // Success
+    '#dc2626', // Critical
 ];
 
 const SOURCE_COLOURS: Record<string, string> = {
-    Rule: '#6366F1', ML: '#EC4899', Hybrid: '#14B8A6',
+    Rule: '#124170', ML: '#67C090', Hybrid: '#215B63',
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -58,98 +62,86 @@ function ModelCard({ model }: { model: ModelStatus }) {
     const hasPerClass = model.perClassThresholds && Object.keys(model.perClassThresholds).length > 0;
 
     return (
-        <div style={{
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border-medium)',
-            borderRadius: '12px',
-            padding: '1.5rem',
-            flex: '1 1 300px',
-            minWidth: '280px',
-        }}>
+        <div className="card p-6 flex-1 min-w-[320px] hover:-translate-y-1 hover:shadow-md transition-all duration-200">
             {/* Card header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                    <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: 'rgba(99,102,241,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <BrainCircuit size={20} color="#6366F1" />
+            <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-brand-teal/10 flex items-center justify-center border border-brand-teal/20">
+                        <BrainCircuit className="w-5 h-5 text-brand-teal" />
                     </div>
                     <div>
-                        <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                        <div className="font-bold text-base text-text-primary capitalize">
                             {pipelineLabel(model.pipeline)} Model
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>{model.version}</div>
+                        <div className="text-xs text-text-tertiary font-mono mt-0.5">{model.version}</div>
                     </div>
                 </div>
                 {model.loaded
-                    ? <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.7rem', color: '#10B981', fontWeight: 600 }}><CheckCircle2 size={14} /> Loaded</span>
-                    : <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.7rem', color: '#EF4444', fontWeight: 600 }}><XCircle size={14} /> Offline</span>
+                    ? <span className="flex items-center gap-1.5 text-xs text-status-success font-semibold bg-status-success/10 border border-status-success/20 px-2.5 py-1 rounded-full"><CheckCircle2 className="w-3.5 h-3.5" /> Loaded</span>
+                    : <span className="flex items-center gap-1.5 text-xs text-status-danger font-semibold bg-status-danger/10 border border-status-danger/20 px-2.5 py-1 rounded-full"><XCircle className="w-3.5 h-3.5" /> Offline</span>
                 }
             </div>
 
             {/* Architecture badge */}
             {model.architecture && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '1rem' }}>
-                    <Layers size={12} color="var(--text-tertiary)" />
-                    <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)', fontStyle: 'italic' }}>{model.architecture}</span>
+                <div className="flex items-center gap-1.5 mb-5 px-3 py-1.5 bg-bg-tertiary border border-border-medium rounded w-fit">
+                    <Layers className="w-3.5 h-3.5 text-text-secondary" />
+                    <span className="text-xs text-text-secondary font-mono">{model.architecture}</span>
                 </div>
             )}
 
             {/* Macro-F1 meter */}
-            <div style={{ marginBottom: '0.6rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', marginBottom: '4px' }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Macro-F1</span>
-                    <span style={{ fontWeight: 700, color }}>{pct}%</span>
+            <div className="mb-3">
+                <div className="flex justify-between text-[11px] mb-1.5 uppercase tracking-wider font-semibold">
+                    <span className="text-text-secondary">Macro-F1</span>
+                    <span style={{ color }}>{pct}%</span>
                 </div>
-                <div style={{ height: '6px', background: 'var(--bg-tertiary)', borderRadius: '3px', overflow: 'hidden' }}>
-                    <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: '3px', transition: 'width 0.8s ease' }} />
+                <div className="h-2 bg-bg-tertiary rounded-full overflow-hidden border border-border-subtle">
+                    <div className="h-full rounded-full transition-all duration-1000 ease-out" style={{ width: `${pct}%`, background: color }} />
                 </div>
             </div>
 
             {/* Weighted-F1 meter (secondary) */}
             {wf1 > 0 && (
-                <div style={{ marginBottom: '1rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', marginBottom: '4px' }}>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Weighted-F1</span>
-                        <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{wPct}%</span>
+                <div className="mb-5">
+                    <div className="flex justify-between text-[11px] mb-1.5 uppercase tracking-wider font-semibold">
+                        <span className="text-text-tertiary">Weighted-F1</span>
+                        <span className="text-text-secondary">{wPct}%</span>
                     </div>
-                    <div style={{ height: '4px', background: 'var(--bg-tertiary)', borderRadius: '2px', overflow: 'hidden' }}>
-                        <div style={{ width: `${wPct}%`, height: '100%', background: 'rgba(99,102,241,0.5)', borderRadius: '2px', transition: 'width 0.8s ease' }} />
+                    <div className="h-1.5 bg-bg-tertiary rounded-full overflow-hidden">
+                        <div className="h-full rounded-full transition-all duration-1000 ease-out bg-brand-teal/50" style={{ width: `${wPct}%` }} />
                     </div>
                 </div>
             )}
 
             {/* Metadata grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '1rem' }}>
+            <div className="grid grid-cols-2 gap-3 mb-5">
                 {[
-                    {
-                        label: 'Threshold',
-                        value: hasPerClass
-                            ? `Per-class (avg ${(model.threshold * 100).toFixed(0)}%)`
-                            : `${(model.threshold * 100).toFixed(0)}%`,
-                    },
+                    { label: 'Threshold', value: hasPerClass ? `Per-class` : `${(model.threshold * 100).toFixed(0)}%` },
                     { label: 'Classes', value: model.classes.length },
                     { label: 'Datasets', value: model.datasets?.length ?? '–' },
                     { label: 'Trained', value: model.trainedAt ? new Date(model.trainedAt).toLocaleDateString() : '–' },
                 ].map(({ label, value }) => (
-                    <div key={label} style={{ background: 'var(--bg-tertiary)', borderRadius: '8px', padding: '0.5rem 0.7rem' }}>
-                        <div style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
-                        <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)', marginTop: '2px' }}>{value}</div>
+                    <div key={label} className="bg-bg-tertiary border border-border-medium rounded-[var(--radius-md)] p-3">
+                        <div className="text-[10px] text-text-tertiary uppercase tracking-wider font-semibold">{label}</div>
+                        <div className="font-bold text-sm text-text-primary mt-1">{value}</div>
                     </div>
                 ))}
             </div>
 
-            {/* Per-class threshold table (collapsed by default, shown inline for visibility) */}
+            {/* Per-class threshold table */}
             {hasPerClass && (
-                <div style={{ marginBottom: '1rem' }}>
-                    <div style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.4rem' }}>Per-class Thresholds</div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                <div className="mb-5 bg-bg-tertiary border border-border-subtle p-3 rounded-[var(--radius-md)]">
+                    <div className="text-[10px] text-text-secondary uppercase tracking-wider font-semibold mb-3">Per-class Thresholds</div>
+                    <div className="flex flex-col gap-2.5">
                         {Object.entries(model.perClassThresholds!).map(([cls, thr]) => (
-                            <div key={cls} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>{cls}</span>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    <div style={{ width: '60px', height: '4px', background: 'var(--bg-tertiary)', borderRadius: '2px' }}>
-                                        <div style={{ width: `${Math.round(thr * 100)}%`, height: '100%', background: f1Colour(thr), borderRadius: '2px' }} />
+                            <div key={cls} className="flex justify-between items-center">
+                                <span className="text-[11px] text-text-secondary font-medium truncate pr-2">{cls}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <div className="w-16 h-1.5 bg-bg-primary rounded-full overflow-hidden border border-border-subtle">
+                                        <div className="h-full rounded-full" style={{ width: `${Math.round(thr * 100)}%`, background: f1Colour(thr) }} />
                                     </div>
-                                    <span style={{ fontSize: '0.6rem', color: 'var(--text-tertiary)', minWidth: '28px', textAlign: 'right' }}>{Math.round(thr * 100)}%</span>
+                                    <span className="text-[10px] text-text-secondary font-mono w-6 text-right">{Math.round(thr * 100)}%</span>
                                 </div>
                             </div>
                         ))}
@@ -159,14 +151,17 @@ function ModelCard({ model }: { model: ModelStatus }) {
 
             {/* Classes list */}
             <div>
-                <div style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.4rem' }}>Detects</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                <div className="text-[10px] text-text-tertiary uppercase tracking-wider font-semibold mb-2.5">Detects</div>
+                <div className="flex flex-wrap gap-1.5">
                     {model.classes.map((cls, i) => (
-                        <span key={cls} style={{
-                            padding: '2px 8px', borderRadius: '12px', fontSize: '0.65rem', fontWeight: 600,
-                            background: `${CLASS_COLOURS[i % CLASS_COLOURS.length]}22`,
-                            color: CLASS_COLOURS[i % CLASS_COLOURS.length],
-                        }}>{cls}</span>
+                        <span key={cls} className="px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-semibold border"
+                            style={{
+                                background: `${CLASS_COLOURS[i % CLASS_COLOURS.length]}15`,
+                                color: CLASS_COLOURS[i % CLASS_COLOURS.length],
+                                borderColor: `${CLASS_COLOURS[i % CLASS_COLOURS.length]}30`
+                            }}>
+                            {cls}
+                        </span>
                     ))}
                 </div>
             </div>
@@ -216,77 +211,75 @@ export default function ModelsPage() {
     const totalAlerts = sourceData.reduce((a, d) => a + d.value, 0);
 
     return (
-        <div style={{ padding: '2rem', maxWidth: '1400px', margin: '0 auto' }}>
+        <div className="space-y-6 animate-fade-in relative">
 
             {/* Page header */}
-            <div style={{ marginBottom: '2rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-                    <BrainCircuit size={28} color="#6366F1" />
-                    <h1 style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-text-primary flex flex-wrap items-center gap-3">
                         ML Model Health
+                        {!loading && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-semibold text-status-success bg-status-success/10 border border-status-success/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                                    <Activity className="w-3.5 h-3.5" /> Live Monitor
+                                </span>
+                                <span className="text-xs font-semibold text-brand-navy bg-brand-navy/10 border border-brand-navy/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                                    <BrainCircuit className="w-3.5 h-3.5" /> {models.filter(m => m.loaded).length} Models
+                                </span>
+                                <span className="text-xs font-semibold text-brand-sage bg-brand-sage/10 border border-brand-sage/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                                    <Activity className="w-3.5 h-3.5" /> {(sourceData.find(d => d.name === 'ML')?.value ?? 0) + (sourceData.find(d => d.name === 'Hybrid')?.value ?? 0)} ML Alerts
+                                </span>
+                                <span className="text-xs font-semibold text-status-warning bg-status-warning/10 border border-status-warning/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                                    <Database className="w-3.5 h-3.5" /> {classData.length} Attack Classes
+                                </span>
+                            </div>
+                        )}
                     </h1>
+                    <p className="text-text-tertiary text-sm mt-2">
+                        Live status of deployed V3 detection models, global ML alert statistics, and attack class distribution.
+                    </p>
                 </div>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: 0 }}>
-                    Live status of deployed V3 detection models, global ML alert statistics, and attack class distribution across all clients.
-                </p>
             </div>
 
-            {/* Global stats strip */}
-            {!loading && (
-                <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
-                    {[
-                        { icon: <BrainCircuit size={18} color="#6366F1" />, label: 'Models Deployed',    value: models.filter(m => m.loaded).length },
-                        { icon: <Activity size={18} color="#EC4899" />,     label: 'ML Alerts (All Time)', value: (sourceData.find(d => d.name === 'ML')?.value ?? 0) + (sourceData.find(d => d.name === 'Hybrid')?.value ?? 0) },
-                        { icon: <Shield size={18} color="#14B8A6" />,       label: 'Total Alerts',         value: totalAlerts },
-                        { icon: <BarChart2 size={18} color="#F97316" />,    label: 'ML Attack Classes',    value: classData.length },
-                    ].map(({ icon, label, value }) => (
-                        <div key={label} style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-medium)', borderRadius: '10px', padding: '1rem 1.25rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flex: '1 1 160px' }}>
-                            <div style={{ width: '36px', height: '36px', borderRadius: '8px', background: 'var(--bg-tertiary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                {icon}
-                            </div>
-                            <div>
-                                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1 }}>{value}</div>
-                                <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: '2px' }}>{label}</div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            )}
+
 
             {/* Model cards */}
-            <section style={{ marginBottom: '2.5rem' }}>
-                <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '1rem' }}>Pipeline Status</h2>
+            <section className="space-y-4">
+                <h2 className="text-lg font-bold text-text-primary">Pipeline Status</h2>
                 {loading ? (
-                    <div style={{ color: 'var(--text-tertiary)', fontSize: '0.9rem' }}>Loading models…</div>
+                    <div className="flex items-center justify-center py-12 text-text-tertiary text-sm">Loading models...</div>
                 ) : models.length === 0 ? (
-                    <div style={{ color: 'var(--text-tertiary)', fontSize: '0.9rem' }}>No model metadata available.</div>
+                    <div className="flex flex-col items-center justify-center py-12 text-text-tertiary">
+                        <BrainCircuit className="w-10 h-10 mb-3 opacity-20" />
+                        <p>No model metadata available.</p>
+                    </div>
                 ) : (
-                    <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
+                    <div className="flex flex-wrap gap-4">
                         {models.map(m => <ModelCard key={m.pipeline} model={m} />)}
                     </div>
                 )}
             </section>
 
             {/* Charts row */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' } as any}>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
                 {/* Attack class bar chart */}
-                <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '1.25rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-                        <BrainCircuit size={16} color="#EC4899" />
-                        <h3 style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)', margin: 0 }}>Top ML Attack Classes (Global)</h3>
+                <div className="card p-6">
+                    <div className="flex items-center gap-2 mb-6">
+                        <Activity className="w-5 h-5 text-brand-sage" />
+                        <h3 className="font-bold text-base text-text-primary">Top ML Attack Classes (Global)</h3>
                     </div>
                     {classData.length === 0 ? (
-                        <div style={{ height: '200px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tertiary)', fontSize: '0.85rem' }}>
+                        <div className="h-[240px] flex items-center justify-center text-text-tertiary text-sm">
                             No ML alerts recorded yet
                         </div>
                     ) : (
-                        <ResponsiveContainer width="100%" height={240}>
+                        <ResponsiveContainer width="100%" height={260}>
                             <BarChart data={classData} layout="vertical" margin={{ left: 0, right: 16, top: 0, bottom: 0 }}>
-                                <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'var(--text-tertiary)' }} />
-                                <YAxis type="category" dataKey="name" width={120} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'var(--text-secondary)' }} />
-                                <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-medium)', borderRadius: '8px', fontSize: '0.75rem' }} cursor={{ fill: 'rgba(255,255,255,0.04)' }} formatter={(v: number) => [v, 'Alerts']} />
-                                <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={16}>
+                                <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--text-tertiary)' }} />
+                                <YAxis type="category" dataKey="name" width={130} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} />
+                                <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} contentStyle={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-medium)', borderRadius: 'var(--radius-lg)' }} formatter={(v: number) => [v, 'Alerts']} />
+                                <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={20}>
                                     {classData.map((_, i) => <Cell key={i} fill={CLASS_COLOURS[i % CLASS_COLOURS.length]} />)}
                                 </Bar>
                             </BarChart>
@@ -295,35 +288,38 @@ export default function ModelsPage() {
                 </div>
 
                 {/* Detection source pie */}
-                <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '1.25rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-                        <Shield size={16} color="#14B8A6" />
-                        <h3 style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)', margin: 0 }}>Detection Source Breakdown (Global)</h3>
+                <div className="card p-6">
+                    <div className="flex items-center gap-2 mb-6">
+                        <Shield className="w-5 h-5 text-brand-teal" />
+                        <h3 className="font-bold text-base text-text-primary">Detection Source Breakdown</h3>
                     </div>
                     {sourceData.length === 0 ? (
-                        <div style={{ height: '200px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tertiary)', fontSize: '0.85rem' }}>
+                        <div className="h-[240px] flex items-center justify-center text-text-tertiary text-sm">
                             No alerts recorded yet
                         </div>
                     ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-                            <ResponsiveContainer width="55%" height={200}>
+                        <div className="flex items-center h-[260px]">
+                            <ResponsiveContainer width="55%" height="100%">
                                 <PieChart>
-                                    <Pie data={sourceData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={3} dataKey="value">
-                                        {sourceData.map((entry, i) => <Cell key={i} fill={SOURCE_COLOURS[entry.name] ?? CLASS_COLOURS[i]} stroke="none" />)}
+                                    <Pie data={sourceData} cx="50%" cy="50%" innerRadius={70} outerRadius={95} paddingAngle={4} dataKey="value" stroke="none">
+                                        {sourceData.map((entry, i) => <Cell key={i} fill={SOURCE_COLOURS[entry.name] ?? CLASS_COLOURS[i]} />)}
                                     </Pie>
-                                    <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-medium)', borderRadius: '8px', fontSize: '0.75rem' }} formatter={(v: number) => [v, 'Alerts']} />
+                                    <Tooltip contentStyle={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-medium)', borderRadius: 'var(--radius-lg)' }} formatter={(v: number) => [v, 'Alerts']} />
                                 </PieChart>
                             </ResponsiveContainer>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                            <div className="flex flex-col gap-4">
                                 {sourceData.map((d, i) => {
                                     const color = SOURCE_COLOURS[d.name] ?? CLASS_COLOURS[i];
                                     const pct = totalAlerts > 0 ? Math.round((d.value / totalAlerts) * 100) : 0;
                                     return (
-                                        <div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                            <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: color, flexShrink: 0 }} />
-                                            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', minWidth: '52px' }}>{d.name}</span>
-                                            <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>{d.value}</span>
-                                            <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>({pct}%)</span>
+                                        <div key={d.name} className="flex items-center gap-3">
+                                            <div className="w-3 h-3 rounded-full shrink-0" style={{ background: color }} />
+                                            <div>
+                                                <div className="text-sm font-bold text-text-primary flex items-center gap-2">
+                                                    {d.value} <span className="text-xs font-normal text-text-tertiary">({pct}%)</span>
+                                                </div>
+                                                <div className="text-xs text-text-secondary mt-0.5">{d.name}</div>
+                                            </div>
                                         </div>
                                     );
                                 })}
@@ -334,8 +330,8 @@ export default function ModelsPage() {
             </div>
 
             {/* Footer note */}
-            <p style={{ marginTop: '2rem', fontSize: '0.7rem', color: 'var(--text-tertiary)', textAlign: 'center' }}>
-                Model metadata is read from <code>detection-engine/ml_v3/models/</code>. Alert statistics auto-refresh every 60 seconds.
+            <p className="mt-8 text-xs text-text-tertiary text-center">
+                Model metadata is read from <code className="font-mono text-[10px] bg-bg-tertiary px-1.5 py-0.5 rounded border border-border-subtle text-text-secondary">detection-engine/ml_v3/models/</code>. Alert statistics auto-refresh every 60 seconds.
             </p>
         </div>
     );

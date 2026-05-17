@@ -14,6 +14,7 @@ import {
     Activity,
     BarChart2,
     Users,
+    CreditCard,
 } from 'lucide-react';
 import { useTranslation } from '@/i18n/provider';
 import styles from './Sidebar.module.css';
@@ -32,6 +33,7 @@ const navItems: NavItem[] = [
     { href: '/logs', labelKey: 'nav.systemLogs', icon: <FileText size={20} /> },
     { href: '/reports', labelKey: 'nav.reports', icon: <BarChart2 size={20} /> },
     { href: '/users', labelKey: 'nav.users', icon: <Users size={20} /> },
+    { href: '/subscription', labelKey: 'nav.subscription', icon: <CreditCard size={20} /> },
     { href: '/profile', labelKey: 'nav.profile', icon: <User size={20} /> },
 ];
 

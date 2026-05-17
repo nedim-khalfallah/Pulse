@@ -9,6 +9,7 @@ export interface SignatureFilters {
     severity?: string;
     isEnabled?: boolean;
     search?: string;
+    reviewStatus?: 'pending' | 'approved' | 'rejected';
 }
 
 @Injectable()
@@ -31,6 +32,10 @@ export class SignaturesService {
 
         if (filters?.isEnabled !== undefined) {
             queryBuilder.andWhere('signature.isEnabled = :isEnabled', { isEnabled: filters.isEnabled });
+        }
+
+        if (filters?.reviewStatus) {
+            queryBuilder.andWhere('signature.reviewStatus = :reviewStatus', { reviewStatus: filters.reviewStatus });
         }
 
         if (filters?.search) {
@@ -88,10 +93,13 @@ export class SignaturesService {
     }
 
     async getStats() {
-        const [total, enabled, disabled] = await Promise.all([
+        const [total, enabled, disabled, pending, approved, rejected] = await Promise.all([
             this.signaturesRepository.count(),
             this.signaturesRepository.count({ where: { isEnabled: true } }),
             this.signaturesRepository.count({ where: { isEnabled: false } }),
+            this.signaturesRepository.count({ where: { reviewStatus: 'pending' } }),
+            this.signaturesRepository.count({ where: { reviewStatus: 'approved' } }),
+            this.signaturesRepository.count({ where: { reviewStatus: 'rejected' } }),
         ]);
 
         const byCategory = await this.signaturesRepository
@@ -108,12 +116,40 @@ export class SignaturesService {
             .groupBy('signature.severity')
             .getRawMany();
 
-        return {
-            total,
-            enabled,
-            disabled,
-            byCategory,
-            bySeverity,
-        };
+        return { total, enabled, disabled, pending, approved, rejected, byCategory, bySeverity };
+    }
+
+    /**
+     * Return all signatures with review_status = 'pending' ordered oldest-first.
+     */
+    async findPending(): Promise<DetectionSignature[]> {
+        return this.signaturesRepository.find({
+            where: { reviewStatus: 'pending' },
+            order: { createdAt: 'ASC' },
+        });
+    }
+
+    /**
+     * Approve a pending Sigma rule — set review_status=approved, is_enabled=true.
+     */
+    async approve(id: number, userId?: number): Promise<DetectionSignature> {
+        const signature = await this.findOne(id);
+        signature.reviewStatus = 'approved';
+        signature.isEnabled    = true;
+        signature.reviewedBy   = (userId ?? null) as any;
+        signature.reviewedAt   = new Date();
+        return this.signaturesRepository.save(signature);
+    }
+
+    /**
+     * Reject a pending Sigma rule — set review_status=rejected, is_enabled=false.
+     */
+    async reject(id: number, userId?: number): Promise<DetectionSignature> {
+        const signature = await this.findOne(id);
+        signature.reviewStatus = 'rejected';
+        signature.isEnabled    = false;
+        signature.reviewedBy   = (userId ?? null) as any;
+        signature.reviewedAt   = new Date();
+        return this.signaturesRepository.save(signature);
     }
 }

@@ -1,13 +1,14 @@
 import type { NextConfig } from "next";
 
+// basePath is only needed when deployed behind Nginx (Docker).
+// In local dev (npm run dev) there is no reverse proxy, so basePath
+// would break asset loading at localhost:3002.
+// Set  DEPLOY_MODE=docker  in the container environment to enable it.
+const isDocker = process.env.DEPLOY_MODE === 'docker';
+
 const nextConfig: NextConfig = {
   output: 'standalone',
-  // Mount at /superadmin so Nginx can route it correctly.
-  // Without this, Next.js generates /_next/static/... asset URLs which
-  // Nginx routes to the admin container instead of the superadmin container.
-  basePath: '/superadmin',
-  // ignoreBuildErrors: skip TypeScript type-checking during 'next build'
-  // (type errors are caught in a dedicated CI step, not the Docker build)
+  ...(isDocker ? { basePath: '/superadmin' } : {}),
   typescript: {
     ignoreBuildErrors: true,
   },

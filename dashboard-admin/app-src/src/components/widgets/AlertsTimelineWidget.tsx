@@ -53,18 +53,21 @@ export default function AlertsTimelineWidget() {
         <div style={{ height: '100%', padding: '0.5rem', overflow: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                 <thead>
-                    <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '0.75rem', textAlign: 'left' }}>
-                        <th style={{ padding: '0.5rem', fontWeight: 500 }}>Time</th>
-                        <th style={{ padding: '0.5rem', fontWeight: 500 }}>Severity</th>
-                        <th style={{ padding: '0.5rem', fontWeight: 500 }}>Rule Name</th>
-                        <th style={{ padding: '0.5rem', fontWeight: 500 }}>Target</th>
-                        <th style={{ padding: '0.5rem', width: '32px' }}></th>
+                    <tr style={{ background: '#215B63', color: '#FFFFFF', fontSize: '12px', textAlign: 'left' }}>
+                        <th style={{ padding: '10px 8px', fontFamily: 'var(--font-data)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Time</th>
+                        <th style={{ padding: '10px 8px', fontFamily: 'var(--font-data)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Severity</th>
+                        <th style={{ padding: '10px 8px', fontFamily: 'var(--font-data)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Rule Name</th>
+                        <th style={{ padding: '10px 8px', fontFamily: 'var(--font-data)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Target</th>
+                        <th style={{ padding: '10px 8px', width: '32px' }}></th>
                     </tr>
                 </thead>
                 <tbody>
                     {alerts.map(alert => (
-                        <tr key={alert.id} style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background 0.2s' }}>
-                            <td style={{ padding: '0.75rem 0.5rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}>
+                        <tr key={alert.id} style={{ borderBottom: '1px solid var(--border-primary)', transition: 'background 0.2s' }}
+                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(103,192,144,0.06)')}
+                            onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                        >
+                            <td style={{ padding: '10px 8px', color: 'var(--text-tertiary)', fontFamily: 'var(--font-data)', fontSize: '12px' }}>
                                 {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </td>
                             <td style={{ padding: '0.75rem 0.5rem' }}>
@@ -79,14 +82,14 @@ export default function AlertsTimelineWidget() {
                                     {alert.severity}
                                 </span>
                             </td>
-                            <td style={{ padding: '0.75rem 0.5rem', fontWeight: 500 }}>
+                            <td style={{ padding: '10px 8px', fontFamily: 'var(--font-data)', fontWeight: 500, fontSize: '13px' }}>
                                 {alert.ruleName}
                             </td>
-                            <td style={{ padding: '0.75rem 0.5rem', color: 'var(--text-secondary)' }}>
+                            <td style={{ padding: '10px 8px', color: 'var(--text-secondary)', fontFamily: 'var(--font-data)', fontSize: '13px' }}>
                                 {alert.sensorId || 'N/A'}
                             </td>
-                            <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
-                                <button style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}>
+                            <td style={{ padding: '10px 8px', textAlign: 'right' }}>
+                                <button style={{ background: 'none', border: 'none', color: 'var(--color-sage)', cursor: 'pointer' }}>
                                     <ArrowUpRight size={16} />
                                 </button>
                             </td>

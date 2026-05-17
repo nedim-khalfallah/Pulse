@@ -15,6 +15,12 @@ mqtt:
   topics:
     - Pulse/+/telemetry/host
     - Pulse/+/telemetry/network
+    - Pulse/+/status
+    - Pulse/+/heartbeat
+    - vetraguard/telemetry/host
+    - vetraguard/telemetry/network
+    - vetraguard/agents/+/heartbeat
+    - vetraguard/agents/+/status
   qos: 1
   keepalive: 90
   tls: false                      # Set to true when TLS certs are provisioned
@@ -53,3 +59,27 @@ ml:
   # Bind-mounted read-only at runtime: ./detection-engine/ml_v3/models:/app/models:ro
   models_dir: /app/models
   min_log_confidence: 0.5
+
+geoip:
+  enabled: true
+  # Populated by the pulse-geoipupdate sidecar (geoip-data Docker volume)
+  country_db: /app/geoip/GeoLite2-Country.mmdb
+  asn_db: /app/geoip/GeoLite2-ASN.mmdb
+
+threat_intel:
+  enabled: true
+  provider: otx
+  # API key injected via OTX_API_KEY environment variable (set in .env / docker-compose)
+  fetch_interval_hours: 6
+  cache_file: /tmp/otx_ioc_cache.json
+
+sigma_sync:
+  enabled: true
+  github_repo: SigmaHQ/sigma
+  sync_interval_hours: 24
+  max_rules_per_sync: 50
+  rule_paths:
+    - rules/windows/process_creation
+    - rules/linux/process_creation
+    - rules/network
+    - rules/web

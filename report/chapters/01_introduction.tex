@@ -28,22 +28,20 @@ The aim of this study is to design a tool that can monitor systems and help impr
 
 The idea behind this tool is to secure a system by keeping track of both incoming and outgoing traffic. It will then detect possible threats and present them in a simple, human-readable way, so users can understand what is happening without needing deep technical knowledge. Another advantage is that it reduces the need for a full technical team, since many of the security tasks are handled automatically.
 
-In this study, this system will be called VetraGuard (VG). It is intended to act as an information system that automates security processes within an enterprise, while also helping to lower overall costs.
+In this study, this system will be called Pulse. It is intended to act as an information system that automates security processes within an enterprise, while also helping to lower overall costs.
 \section{Research Objectives}
-The general objective of this research is to create a hybrid intrusion detection and prevention system that is tailored for SMEs. It combines both host based and network based architectures and provides a human centered design approach. In order to achieve this, this study is structured around the following research objectives that are divided into two approaches:
+The general objective of this research is to create a hybrid intrusion detection system that is tailored for SMEs. It combines both host based and network based architectures and provides a human centered design approach. In order to achieve this, this study is structured around the following research objectives that are divided into two approaches:
 \begin{itemize}
     \item \textbf{Quantitative Research Objectives: }
 \end{itemize}
 \begin{itemize}
     \begin{itemize}
-        \item \textbf{Objective 1 - RO1: }To evaluate the detection accuracy of ML-based anomaly detection models across host and network intrusion events in VetraGuard.
-        \item \textbf{Objective 2 - RO2:} To profile the real-time alert response latency of VetraGuard's distributed detection engine under varying network traffic loads.
-        \item \textbf{Objective 3 - RO3:} To compare the detection performance of rule-based and anomaly-based techniques across host-based and network-based intrusion scenarios in VetraGuard.
-        \item \textbf{Objective 4 - RO4:} To investigate the relationship between network traffic volume and the false positive rate of ML-based anomaly detection in VetraGuard's distributed IDPS environment.
+        \item \textbf{Objective 1 - RO1: }To evaluate the detection accuracy of ML-based anomaly detection models across host and network intrusion events in Pulse.
+        \item \textbf{Objective 2 - RO2:} To compare the detection performance of rule-based and anomaly-based techniques across host-based and network-based intrusion scenarios in Pulse.
     \end{itemize}
     \item \textbf{Qualitative Research Objective:}
     \begin{itemize}
-        \item \textbf{Objective 5 - RO5:} To explore the alignment of VetraGuard's dashboard design and alert visualization with human-centered security monitoring principles in a distributed IDPS deployment.
+        \item \textbf{Objective 3 - RO3:} To explore the alignment of Pulse's dashboard design and alert visualization with human-centered security monitoring principles in a distributed IDS deployment.
     \end{itemize}
 \end{itemize}
 
@@ -52,11 +50,9 @@ The general objective of this research is to create a hybrid intrusion detection
 \section{Research Questions}
 After defining what we are aiming to do to guide our methodology, we need to define what we are aiming to answer. In order to do that, here are the research questions that are mapped to each research objective. 
 \begin{itemize}
-    \item \textbf{Question 1 - RQ1:} What is the detection accuracy of ML-based anomaly detection models across host and network intrusion events in VetraGuard? 
-    \item \textbf{Question 2 - RQ2:} What is the real-time alert response latency of VetraGuard's distributed detection engine under varying network traffic loads? 
-    \item \textbf{Question 3 - RQ3:} How does the detection performance of rule-based and anomaly-based techniques differ across host-based and network-based intrusion scenarios in VetraGuard? 
-    \item \textbf{Question 4 - RQ4:} How does network traffic volume relate to the false positive rate of ML-based anomaly detection in VetraGuard's distributed IDPS environment? 
-    \item \textbf{Question 5 - RQ5:} To what extent does VetraGuard's dashboard design and alert visualization align with human-centered security monitoring principles in a distributed IDPS deployment? 
+    \item \textbf{Question 1 - RQ1:} What is the detection accuracy of ML-based anomaly detection models across host and network intrusion events in Pulse? 
+    \item \textbf{Question 2 - RQ2:} How does the detection performance of rule-based and anomaly-based techniques differ across host-based and network-based intrusion scenarios in Pulse? 
+    \item \textbf{Question 3 - RQ3:} To what extent does Pulse's dashboard design and alert visualization align with human-centered security monitoring principles in a distributed IDS deployment? 
 \end{itemize}
 
 \section{Approach and Boundaries of the Study}
@@ -64,7 +60,7 @@ In this section, We will be presenting the scope, limitations, delimitations and
 search was conducted
 
 \subsection{Scope}
-The scope of this project revolves around the design, implementation, evaluation, and deployment of VetraGuard. More specifically, the goal is to develop a tool that monitors both network and host traffic while combining two detection methods: rule-based and anomaly-based. This study covers the design of the most suitable architecture for this system along with the definition of its core components. The scope also includes ML model development and the design of a human-centered interface for usability and clarity. By the end of the project, a deployed working prototype will be ready for experimental testing in terms of efficiency, detection capability, and technical performance.
+The scope of this project revolves around the design, implementation, evaluation, and deployment of Pulse. More specifically, the goal is to develop a tool that monitors both network and host traffic while combining two detection methods: rule-based and anomaly-based. This study covers the design of the most suitable architecture for this system along with the definition of its core components. The scope also includes ML model development and the design of a human-centered interface for usability and clarity. By the end of the project, a deployed working prototype will be ready for experimental testing in terms of efficiency, detection capability, and technical performance.
 
 \subsection{Limitations}
 While developing this project, several limitations were anticipated. Identifying these limitations early on helps with better decision-making throughout the development process. The following limitations were identified:
@@ -78,8 +74,8 @@ While developing this project, several limitations were anticipated. Identifying
 \subsection{Delimitations}
 Now for the aspects and factors that we will exclude out of this research are:
     \begin{itemize}
-    \item \textbf{Focus on Detection Over Full Integration:} The project prioritizes detection capability over full enterprise integration, meaning large-scale deployment and automated mitigation are out of scope, keeping VetraGuard at the prototype level rather than a production-ready solution.
-    \item \textbf{Automated Prevention Restricted:} Prevention actions are limited to blocking malicious IPs, terminating suspicious processes, and quarantining flagged files. No advanced AI-driven responses or cross-system orchestration are included.
+    \item \textbf{Focus on Detection Over Full Integration:} The project prioritizes detection capability over full enterprise integration, meaning large-scale deployment and automated mitigation are out of scope, keeping Pulse at the prototype level rather than a production-ready solution.
+    % \item \textbf{Automated Prevention Restricted:} Prevention actions are limited to blocking malicious IPs, terminating suspicious processes, and quarantining flagged files. No advanced AI-driven responses or cross-system orchestration are included.
     \item \textbf{Focused on a Hybrid HIDS/NIDS with rule-Based and Anomaly-Based Detection:} No SIEM integration, threat intelligence feeds, or external security platform connections are part of this project. 
     \end{itemize}
 
@@ -88,7 +84,7 @@ Now for the aspects and factors that we will exclude out of this research are:
 This study relies on several assumptions to guide its approach. First, it is assumed that the dataset used is representing real-world network and host activity.  Second, it is assumed that sufficient computational resources are available for real-time monitoring and detection. Lastly, the system assumes that the collected host and network data are accurate, complete, and have not been tampered with. 
 
 \section{Contributions}
-By the end of this project, the final result is a fully functional tool that is capable of secure and fully monitor a user's system. VetraGuard provides human-readable alerts, making cybersecurity more accessible to SMEs without deep technical expertise. The system integrates real-time traffic and host monitoring with an AI model, bridging the gap between theory and practical deployment. And lastly, The project demonstrates how models can be integrated into a working IDS pipeline instead of trained in isolation. 
+By the end of this project, the final result is a fully functional tool that is capable of secure and fully monitor a user's system. Pulse provides human-readable alerts, making cybersecurity more accessible to SMEs without deep technical expertise. The system integrates real-time traffic and host monitoring with an AI model, bridging the gap between theory and practical deployment.
 
 \section{Structure}
 There are several sections in this research paper. The background of the study and a review of the literature are presented in the next section 2. Section 3 then discusses the adopted methodology and its aspects. Section 4 outlines the executed iterations during the project's development, according to the methodology's prescribed steps. The study's suggested questions are then thoroughly discussed in section 5 using the data that was gathered. Finally, the final section 6 presents a discussion about the study's impacts with general conclusions. 

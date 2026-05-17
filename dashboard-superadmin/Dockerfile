@@ -16,9 +16,15 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
+# Enable basePath=/superadmin for Nginx routing (local dev leaves this unset)
+ARG DEPLOY_MODE=docker
+ENV DEPLOY_MODE=$DEPLOY_MODE
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+
+ARG NEXT_PUBLIC_API_URL=https://localhost
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
 RUN npm run build
 

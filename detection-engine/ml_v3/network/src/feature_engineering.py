@@ -128,7 +128,58 @@ def importance_selection(
     return selected
 
 
-# ── Proto one-hot encoding ────────────────────────────────────────────────────
+# ── Tier 3: SQLInjection + Fuzzing features ───────────────────────────────────
+
+def add_flow_entropy_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Tier 3 (3.1 + 3.4): Derived entropy / payload-ratio features.
+
+    byte_entropy           — Shannon entropy proxy of the byte size ratio.
+                             High-entropy = malformed/fuzzed payloads or
+                             encoded SQL.  Formula: -p*log2(p) - (1-p)*log2(1-p)
+                             where p = src_bytes/(src_bytes+dst_bytes+1).
+    payload_ratio          — src_bytes / (dst_bytes + 1).  SQLi and fuzzing
+                             typically send many small requests; this ratio
+                             distinguishes request-heavy from response-heavy flows.
+    uri_length_proxy       — proxy for URI length: clipped log of src_bytes
+                             for TCP ACK-only flows (flag_syn==0, flag_ack==1).
+                             Real URI length is populated by the DPI sensor at
+                             inference time; this proxy fires for training data.
+    query_string_length_proxy — proxy for query-string complexity: number of
+                             payload bytes above 128 (small threshold separates
+                             simple GETs from parameterised requests).
+    pkt_len_cv             — coefficient of variation of packet lengths
+                             (pkt_len_std / (pkt_len_mean + 1e-9)).  High CV
+                             is a Fuzzing signature (random-length probes).
+    """
+    df = df.copy()
+    sb = pd.to_numeric(df.get("src_bytes", 0), errors="coerce").fillna(0).clip(lower=0)
+    db = pd.to_numeric(df.get("dst_bytes", 0), errors="coerce").fillna(0).clip(lower=0)
+    total = sb + db + 1.0
+    p = (sb / total).clip(1e-9, 1 - 1e-9)
+    df["byte_entropy"]   = -(p * np.log2(p) + (1 - p) * np.log2(1 - p))
+    df["payload_ratio"]  = sb / (db + 1.0)
+
+    # URI length proxy — only for established TCP flows
+    is_tcp_est = (
+        (df.get("flag_syn",  pd.Series(0, index=df.index)).fillna(0) == 0) &
+        (df.get("flag_ack",  pd.Series(0, index=df.index)).fillna(0) == 1) &
+        (df.get("proto_tcp", pd.Series(0, index=df.index)).fillna(0) == 1)
+    )
+    df["uri_length_proxy"] = 0.0
+    df.loc[is_tcp_est, "uri_length_proxy"] = np.log1p(sb[is_tcp_est])
+
+    # Query string length proxy
+    df["query_string_length_proxy"] = (sb - 128).clip(lower=0)
+
+    # Packet-size coefficient of variation  (Fuzzing)
+    pm = pd.to_numeric(df.get("pkt_len_mean", 0), errors="coerce").fillna(0)
+    ps = pd.to_numeric(df.get("pkt_len_std",  0), errors="coerce").fillna(0)
+    df["pkt_len_cv"] = ps / (pm + 1e-9)
+
+    return df
+
+
 
 def encode_proto(
     train: pd.DataFrame,
@@ -207,7 +258,7 @@ def add_proxy_payload_features(df: pd.DataFrame) -> pd.DataFrame:
 def build_feature_matrix(
     loader=None,
     split: tuple[float, float, float] = (0.60, 0.20, 0.20),
-    top_k: int = 30,
+    top_k: int = 30,            # reverted: Tier 3 entropy features caused regression
     corr_threshold: float = 0.98,
     var_threshold: float = 0.01,
     random_state: int = 42,
@@ -258,6 +309,7 @@ def build_feature_matrix(
 
     # ── 4. Proxy payload features ────────────────────────────────────────────
     X = add_proxy_payload_features(X)
+    # NOTE: add_flow_entropy_features() reverted — caused regression (SQLInjection 0.22→0.14)
 
     # ── 5. Train / val / test split ──────────────────────────────────────────
     train_frac, val_frac, test_frac = split

@@ -15,8 +15,10 @@ async function bootstrap() {
 
   // Enable CORS for Next.js frontend (restrict in production)
   const corsOrigins = [
-    'http://localhost:3000',   // Admin Dashboard
-    'http://localhost:3002',   // SuperAdmin Dashboard
+    'http://localhost:3000',   // Admin Dashboard (Dev)
+    'http://localhost:3002',   // SuperAdmin Dashboard (Dev)
+    'https://localhost',       // Nginx Secure Proxy (Production/Docker)
+    'http://localhost',        // Nginx HTTP Proxy (Production/Docker)
     process.env.CORS_ORIGIN,
   ].filter(Boolean) as string[];
 

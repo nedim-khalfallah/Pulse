@@ -17,22 +17,44 @@ export default function TrafficChartWidget() {
                 <AreaChart data={trafficData}>
                     <defs>
                         <linearGradient id="alertGradient" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="var(--text-primary)" stopOpacity={0.3} />
-                            <stop offset="95%" stopColor="var(--text-primary)" stopOpacity={0} />
+                            {/* Brand: Sage fill */}
+                            <stop offset="5%"  stopColor="#67C090" stopOpacity={0.35} />
+                            <stop offset="95%" stopColor="#67C090" stopOpacity={0} />
                         </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
-                    <XAxis dataKey="time" stroke="var(--text-tertiary)" style={{ fontSize: '0.75rem' }} axisLine={false} tickLine={false} />
-                    <YAxis stroke="var(--text-tertiary)" style={{ fontSize: '0.75rem' }} axisLine={false} tickLine={false} />
+                    <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="var(--chart-grid)"
+                        vertical={false}
+                    />
+                    <XAxis
+                        dataKey="time"
+                        tick={{ fontSize: 12, fill: 'var(--chart-axis)', fontFamily: 'var(--font-data)' }}
+                        axisLine={false} tickLine={false}
+                    />
+                    <YAxis
+                        tick={{ fontSize: 12, fill: 'var(--chart-axis)', fontFamily: 'var(--font-data)' }}
+                        axisLine={false} tickLine={false}
+                    />
                     <Tooltip
                         contentStyle={{
-                            backgroundColor: 'var(--bg-secondary)',
-                            border: '1px solid var(--border-medium)',
-                            borderRadius: 'var(--radius-md)',
-                            color: 'var(--text-primary)'
+                            background: 'var(--chart-tooltip-bg)',
+                            border: '1px solid var(--border-primary)',
+                            borderRadius: 'var(--radius-sm)',
+                            fontSize: '13px',
+                            fontFamily: 'var(--font-data)',
+                            color: 'var(--chart-tooltip-text)',
                         }}
                     />
-                    <Area type="monotone" dataKey="alerts" stroke="var(--text-primary)" fillOpacity={1} fill="url(#alertGradient)" strokeWidth={2} />
+                    {/* Brand: Sage stroke */}
+                    <Area
+                        type="monotone"
+                        dataKey="alerts"
+                        stroke="#67C090"
+                        strokeWidth={2}
+                        fillOpacity={1}
+                        fill="url(#alertGradient)"
+                    />
                 </AreaChart>
             </ResponsiveContainer>
         </div>

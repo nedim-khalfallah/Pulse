@@ -1,8 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
-import * as fs from 'fs';
-import * as path from 'path';
 
 @Injectable()
 export class EmailService {
@@ -25,7 +23,6 @@ export class EmailService {
             });
             this.logger.log('Email service initialized with SMTP configuration');
         } else {
-            // Fallback to Gmail if SMTP not configured
             this.transporter = nodemailer.createTransport({
                 service: 'gmail',
                 auth: {
@@ -37,260 +34,122 @@ export class EmailService {
         }
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // T3.2 — Onboarding email (updated for unified Pulse agent)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Sends the Pulse onboarding email with a signed one-click download link.
+     * Replaced the legacy "contact your admin" text with a direct download CTA.
+     *
+     * @param recipientEmail  Customer's email address
+     * @param clientName      Organisation name (e.g. "Acme Ltd")
+     * @param downloadUrl     Signed URL from DownloadService.generateSetupDownloadUrl()
+     * @param expiresInDays   Link lifetime shown to the user (default 7 days)
+     */
     async sendInstallerPackage(
         recipientEmail: string,
         clientName: string,
-        clientSlug: string,
-        apiKey: string,
-        backendUrl: string,
+        downloadUrl: string,
+        expiresInDays: number = 7,
     ): Promise<{ success: boolean; error?: string }> {
         try {
-            // Path to the deployment package (for reference/future hosting)
-            const zipPath = path.join('C:', 'VetraGuard', 'VetraGuard-Sensor-Setup-v1.0.zip');
+            const html = this.generatePulseOnboardingEmail(clientName, downloadUrl, expiresInDays);
+            const from = this.configService.get<string>(
+                'EMAIL_FROM',
+                'Pulse by MediteraSec <noreply@mediterasec.com>',
+            );
 
-            // Check if ZIP exists (for logging purposes)
-            if (!fs.existsSync(zipPath)) {
-                console.warn('Deployment package not found at:', zipPath);
-            }
-
-            const emailContent = this.generateEmailHTML(clientName, clientSlug, apiKey, backendUrl);
-
-            const mailOptions = {
-                from: {
-                    name: 'VetraGuard Security',
-                    address: process.env.EMAIL_USER || 'mediterasec@gmail.com',
-                },
+            await this.transporter.sendMail({
+                from,
                 to: recipientEmail,
-                replyTo: process.env.EMAIL_USER || 'mediterasec@gmail.com',
-                subject: `VetraGuard Sensor Installation Package for ${clientName}`,
-                html: emailContent,
-                headers: {
-                    'X-Mailer': 'VetraGuard Security Platform',
-                    'X-Priority': '3',
-                    'Importance': 'Normal',
-                },
-                // Note: Removed attachment due to Gmail's 25MB limit (our ZIP is 62MB)
-                // File must be hosted separately and downloaded
-            };
+                subject: `Your Pulse security agent is ready to install — ${clientName}`,
+                html,
+                headers: { 'X-Mailer': 'Pulse Security Platform', 'X-Priority': '3' },
+            });
 
-            await this.transporter.sendMail(mailOptions);
-
+            this.logger.log(`Pulse onboarding email sent to ${recipientEmail}`);
             return { success: true };
         } catch (error) {
-            console.error('Email sending error:', error);
-            return {
-                success: false,
-                error: error.message || 'Failed to send email',
-            };
+            this.logger.error('Onboarding email failed:', error);
+            return { success: false, error: error.message || 'Failed to send email' };
         }
     }
 
-    private generateEmailHTML(
+    private generatePulseOnboardingEmail(
         clientName: string,
-        clientSlug: string,
-        apiKey: string,
-        backendUrl: string,
+        downloadUrl: string,
+        expiresInDays: number,
     ): string {
-        return `
-<!DOCTYPE html>
-<html>
+        const expiryText = expiresInDays === 1 ? '24 hours' : `${expiresInDays} days`;
+        return `<!DOCTYPE html>
+<html lang="en">
 <head>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            line-height: 1.6;
-            color: #1a1a1a;
-            max-width: 600px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-        .header {
-            background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
-            color: white;
-            padding: 30px;
-            text-align: center;
-            border-radius: 8px 8px 0 0;
-        }
-        .header h1 {
-            margin: 0;
-            font-size: 28px;
-            font-weight: 700;
-        }
-        .header p {
-            margin: 10px 0 0 0;
-            font-size: 14px;
-            opacity: 0.9;
-        }
-        .content {
-            background: white;
-            padding: 30px;
-            border: 1px solid #e0e0e0;
-            border-top: none;
-        }
-        .credentials {
-            background: #f8f8f8;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 20px;
-            margin: 25px 0;
-        }
-        .credential-item {
-            margin: 15px 0;
-        }
-        .credential-label {
-            font-weight: 600;
-            color: #666;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 5px;
-        }
-        .credential-value {
-            background: white;
-            padding: 10px 15px;
-            border-radius: 4px;
-            font-family: 'Courier New', monospace;
-            font-size: 14px;
-            color: #1a1a1a;
-            border: 1px solid #d0d0d0;
-            word-break: break-all;
-        }
-        .step {
-            margin: 20px 0;
-            padding-left: 30px;
-            position: relative;
-        }
-        .step::before {
-            content: '✓';
-            position: absolute;
-            left: 0;
-            top: 3px;
-            background: #4CAF50;
-            color: white;
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 12px;
-            font-weight: bold;
-        }
-        .warning {
-            background: #fff3cd;
-            border-left: 4px solid #ffc107;
-            padding: 15px;
-            margin: 20px 0;
-            border-radius: 4px;
-        }
-        .footer {
-            background: #f8f8f8;
-            padding: 20px;
-            text-align: center;
-            border-radius: 0 0 8px 8px;
-            border: 1px solid #e0e0e0;
-            border-top: none;
-        }
-        .footer p {
-            margin: 5px 0;
-            font-size: 12px;
-            color: #666;
-        }
-        a {
-            color: #dc143c;
-            text-decoration: none;
-        }
-        a:hover {
-            text-decoration: underline;
-        }
-    </style>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Your Pulse agent is ready</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F1F5F9;color:#1E293B;line-height:1.6}
+    .wrap{max-width:600px;margin:32px auto}
+    .hdr{background:linear-gradient(135deg,#0F0F23,#1a1a3e);border-radius:12px 12px 0 0;padding:36px 40px;text-align:center}
+    .logo{font-size:36px;margin-bottom:8px}
+    .logo-name{color:#fff;font-size:22px;font-weight:700}
+    .logo-sub{color:#94A3B8;font-size:13px;margin-top:2px}
+    .body{background:#fff;padding:40px;border:1px solid #E2E8F0}
+    h2{font-size:20px;font-weight:700;color:#0F172A;margin-bottom:12px}
+    p{color:#475569;font-size:14px;margin-bottom:16px}
+    .dl-box{background:#F8FAFF;border:2px solid #6366F1;border-radius:12px;padding:28px 32px;text-align:center;margin:28px 0}
+    .dl-box p{color:#64748B;font-size:13px;margin-bottom:20px}
+    .btn{display:inline-block;background:linear-gradient(135deg,#6366F1,#818CF8);color:#fff!important;text-decoration:none;padding:14px 36px;border-radius:8px;font-weight:700;font-size:15px}
+    .expiry{display:inline-block;margin-top:14px;font-size:12px;color:#94A3B8}
+    .steps{margin:24px 0}
+    .step{display:flex;align-items:flex-start;gap:14px;margin-bottom:14px}
+    .sn{flex-shrink:0;width:28px;height:28px;background:#6366F1;color:#fff;border-radius:50%;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+    .st{font-size:14px;color:#334155;padding-top:4px}
+    .note{background:#FFF7ED;border-left:4px solid #F59E0B;padding:12px 16px;border-radius:4px;font-size:13px;color:#92400E;margin-bottom:20px}
+    .ftr{background:#F8FAFC;border-radius:0 0 12px 12px;border:1px solid #E2E8F0;border-top:none;padding:24px 40px;text-align:center}
+    .ftr p{font-size:12px;color:#94A3B8;margin-bottom:4px}
+    a{color:#6366F1;text-decoration:none}
+  </style>
 </head>
 <body>
-    <div class="header">
-        <h1>🛡️ VetraGuard Sensor Installation</h1>
-        <p>Endpoint Protection & Security Monitoring</p>
+  <div class="wrap">
+    <div class="hdr">
+      <div class="logo">⚡</div>
+      <div class="logo-name">Pulse</div>
+      <div class="logo-sub">by MediteraSec — Security Monitoring</div>
     </div>
-    
-    <div class="content">
-        <h2>Welcome to VetraGuard, ${clientName}!</h2>
-        
-        <p>Thank you for choosing VetraGuard for your security monitoring needs. This email contains everything you need to install and activate the VetraGuard Host Sensor on your Windows machines.</p>
-        
-        <h3>📦 Installation Package</h3>
-        <p>To install the VetraGuard Host Sensor, please <strong>contact your administrator</strong> or download the installation package from your designated secure location.</p>
-        
-        <div class="warning">
-            <strong>⚠️ Important:</strong> The installation package (VetraGuard-Sensor-Setup-v1.0.zip, ~62 MB) is too large to attach via email. Your administrator will provide you with the download link or physical media.
-        </div>
-        
-        <p><strong>Package Contents:</strong></p>
-        <ul>
-            <li>Installation wizard (VetraGuardSensorSetup.exe)</li>
-            <li>VetraGuard Host Sensor executable</li>
-            <li>Complete installation documentation</li>
-        </ul>
-        
-        <h3>🔑 Your Credentials</h3>
-        <p>Use these credentials during installation. <strong>Keep them secure!</strong></p>
-        
-        <div class="credentials">
-            <div class="credential-item">
-                <div class="credential-label">Client ID</div>
-                <div class="credential-value">${clientSlug}</div>
-            </div>
-            
-            <div class="credential-item">
-                <div class="credential-label">API Key</div>
-                <div class="credential-value">${apiKey}</div>
-            </div>
-            
-            <div class="credential-item">
-                <div class="credential-label">Backend URL</div>
-                <div class="credential-value">${backendUrl}</div>
-            </div>
-        </div>
-        
-        <h3>📋 Installation Steps</h3>
-        <div class="step">
-            <strong>Extract the ZIP file</strong> to a temporary folder
-        </div>
-        <div class="step">
-            <strong>Run VetraGuardSensorSetup.exe</strong> as Administrator
-        </div>
-        <div class="step">
-            <strong>Enter your credentials</strong> when prompted
-        </div>
-        <div class="step">
-            <strong>Follow the wizard</strong> - it handles everything automatically!
-        </div>
-        
-        <div class="warning">
-            <strong>⚠️ Important:</strong> Administrator privileges are required to install the sensor as a Windows service. Right-click the installer and select "Run as Administrator".
-        </div>
-        
-        <h3>📊 Post-Installation</h3>
-        <p>Once installed, your sensors will appear in your VetraGuard dashboard within minutes. You can monitor their status, view alerts, and configure policies from your dashboard.</p>
-        
-        <h3>💬 Need Help?</h3>
-        <p>If you encounter any issues during installation:</p>
-        <ul>
-            <li>Check the README.md file included in the package</li>
-            <li>Review logs at: <code>C:\\ProgramData\\VetraGuard\\sensor.log</code></li>
-            <li>Contact support: <a href="mailto:support@vetraguard.io">support@vetraguard.io</a></li>
-        </ul>
+    <div class="body">
+      <h2>Welcome to Pulse, ${clientName}!</h2>
+      <p>Your Pulse security agent is ready to install. Click the button below to download your personalised setup package — it takes about 2 minutes and requires no technical knowledge.</p>
+      <div class="dl-box">
+        <p>Your setup package includes everything needed — no manual configuration required.</p>
+        <a href="${downloadUrl}" class="btn">⬇️ Download Pulse Setup</a><br/>
+        <span class="expiry">⏱ This link expires in ${expiryText}</span>
+      </div>
+      <div class="steps">
+        <div class="step"><div class="sn">1</div><div class="st"><strong>Download</strong> PulseSetup.zip using the button above</div></div>
+        <div class="step"><div class="sn">2</div><div class="st"><strong>Extract</strong> the ZIP to any folder</div></div>
+        <div class="step"><div class="sn">3</div><div class="st"><strong>Right-click PulseWizard.exe</strong> and select <em>Run as administrator</em></div></div>
+        <div class="step"><div class="sn">4</div><div class="st"><strong>Follow the wizard</strong> — it activates and installs Pulse automatically</div></div>
+      </div>
+      <div class="note">⚠️ Administrator privileges are required. Right-click → <strong>Run as administrator</strong>.</div>
+      <p>Once installed, your devices will appear in your <a href="https://pulse.mediterasec.com">Pulse dashboard</a> within a few minutes. Need help? <a href="mailto:support@mediterasec.com">support@mediterasec.com</a></p>
     </div>
-    
-    <div class="footer">
-        <p><strong>VetraGuard Security Platform</strong></p>
-        <p>Advanced Threat Detection & Response</p>
-        <p style="margin-top: 15px; opacity: 0.7;">
-            This is an automated message. Please do not reply to this email.
-        </p>
+    <div class="ftr">
+      <p><strong>Pulse by MediteraSec</strong></p>
+      <p>Advanced Security Monitoring for SMEs</p>
+      <p style="margin-top:10px;opacity:.7">This is an automated message — please do not reply.<br/><a href="https://mediterasec.com/privacy">Privacy Policy</a></p>
     </div>
+  </div>
 </body>
-</html>
-        `;
+</html>`;
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Existing methods — unchanged
+    // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Send critical alert email
@@ -334,9 +193,7 @@ export class EmailService {
         `;
 
         const subject = `🚨 ${alert.severity.toUpperCase()} Alert: ${alert.title}`;
-
         const from = this.configService.get<string>('EMAIL_FROM', 'VetraGuard <noreply@vetraguard.com>');
-
         await this.transporter.sendMail({ from, to: recipientEmail, subject, html });
         this.logger.log(`Alert email sent to ${recipientEmail}`);
     }
@@ -377,7 +234,6 @@ export class EmailService {
 
         const subject = 'Password Reset Request - VetraGuard';
         const from = this.configService.get<string>('EMAIL_FROM', 'VetraGuard <noreply@vetraguard.com>');
-
         await this.transporter.sendMail({ from, to: email, subject, html });
         this.logger.log(`Password reset email sent to ${email}`);
     }

@@ -32,6 +32,7 @@ import json
 import logging
 import sys
 import os
+import time  # [QA-06] latency instrumentation
 from pathlib import Path
 from typing import Dict, Any, Optional, List
 
@@ -257,6 +258,7 @@ class MLDetector:
         the engine continues without network ML scoring for that event.
         """
         try:
+            _t0_net = time.perf_counter()  # [QA-06]
             feature_names: List[str] = self._net_metadata["feature_names"]
             classes: List[str]       = self._net_metadata["label_encoder_classes"]
             benign_idx: int          = classes.index("Benign") if "Benign" in classes else 0
@@ -297,6 +299,8 @@ class MLDetector:
             top3 = sorted(non_benign, key=lambda i: proba_vec[i], reverse=True)[:3]
             ml_probabilities = {classes[i]: round(float(proba_vec[i]), 4) for i in top3}
 
+            _net_ms = (time.perf_counter() - _t0_net) * 1000  # [QA-06]
+            logger.debug("[qa-06] network inference %.2f ms", _net_ms)
             return {
                 "ml_class":            top_cls,
                 "ml_confidence":       round(top_prob, 4),
@@ -304,6 +308,7 @@ class MLDetector:
                 "ml_probabilities":    ml_probabilities,
                 "sensor_type":         "network",
                 "detection_source":    "ml",
+                "_infer_ms":           round(_net_ms, 2),  # [QA-06]
             }
 
         except Exception as exc:
@@ -325,6 +330,7 @@ class MLDetector:
                   the raw 49-feature vector directly.
         """
         try:
+            _t0_host = time.perf_counter()  # [QA-06]
             from host_features_v3 import build_host_feature_vector_v3, V3_HOST_FEATURE_NAMES
 
             # ── Stage 1: binary gate ──────────────────────────────────────────
@@ -354,6 +360,8 @@ class MLDetector:
             top3_idx = sorted(range(len(classes)), key=lambda i: s2_proba_vec[i], reverse=True)[:3]
             ml_probabilities = {classes[i]: round(float(s2_proba_vec[i]), 4) for i in top3_idx}
 
+            _host_ms = (time.perf_counter() - _t0_host) * 1000  # [QA-06]
+            logger.debug("[qa-06] host inference %.2f ms", _host_ms)
             return {
                 "ml_class":             top_cls,
                 "ml_confidence":        round(top_prob, 4),
@@ -361,6 +369,7 @@ class MLDetector:
                 "ml_probabilities":     ml_probabilities,
                 "sensor_type":          "host",
                 "detection_source":     "ml",
+                "_infer_ms":            round(_host_ms, 2),  # [QA-06]
             }
 
         except Exception as exc:

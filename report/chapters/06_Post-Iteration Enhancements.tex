@@ -1,0 +1,207 @@
+
+\chapter{Post-Iteration Enhancements}
+\label{chap:enhancements}
+
+Following the completion of the three formal development iterations, a supplementary engineering phase was undertaken to extend Pulse's operational capabilities beyond the scope of the core development objectives. Three independent enhancements were designed and implemented: contextual Geo-IP enrichment, real-time threat intelligence integration via AlienVault OTX, and automated Sigma rule synchronisation with a supervised approval workflow. These features do not alter the core detection pipeline established in Iterations~1--3 but augment the system's investigative depth, threat awareness, and rule governance. The implementation follows the same containerised, configuration-driven patterns established throughout the project.
+
+% ============================================================
+\section{Enhancement 1: Geo-IP Contextual Enrichment}
+\label{sec:geoip}
+% ============================================================
+
+\subsection{Motivation}
+
+Raw alert data produced by Pulse's rule engine and ML classifiers contains network identifiers (IP addresses, ports, protocols) but no geographic or organisational context. Analysts must manually cross-reference external services to determine whether a source IP belongs to a known hosting provider, a sanctioned jurisdiction, or a corporate network — a friction-intensive step that slows triage. Geo-IP enrichment addresses this by automatically annotating each alert with the country, autonomous system number (ASN), and hosting organisation of the observed source IP at the point of ingestion.
+
+\subsection{Technical Design}
+
+The enrichment is implemented as a \texttt{GeoIPEnricher} class within the detection engine (\texttt{detection-engine/src/geo\_ip.py}). On initialisation the class downloads the MaxMind GeoLite2 City and ASN databases using a configurable license key. The databases are held in memory for O(1) per-lookup performance. During alert construction in \texttt{main.py}, the enricher is called with the source IP of each matched event; the resulting geographic and organisational metadata is serialised into the alert's \texttt{context} JSONB field. If the databases are unavailable or the IP is RFC-1918 private, the enricher returns \texttt{None} and the alert proceeds without enrichment, ensuring graceful degradation.
+
+On the frontend, the Admin Dashboard's \texttt{AlertModal} component was extended with a \texttt{GeoIpBadge} component that renders the country flag emoji (derived from the ISO country code), ASN number, and organisation name when the enrichment fields are present.
+
+\begin{figure}[H]
+  \centering
+  \fbox{\rule{0pt}{4cm}\rule{10cm}{0pt}}
+  \caption{GeoIP badge rendered within the alert detail modal, showing country flag, ASN number, and hosting organisation for a public-source alert.}
+  \label{fig:geoip-badge}
+\end{figure}
+
+\subsection{Configuration}
+
+The enricher is activated by setting the \texttt{MAXMIND\_LICENSE\_KEY} and \texttt{MAXMIND\_ACCOUNT\_ID} environment variables in \texttt{.env}. No code changes are required to enable or disable the feature at runtime; the engine checks for the presence of the database files and silently skips enrichment if they are absent.
+
+% ============================================================
+\section{Enhancement 2: AlienVault OTX Threat Intelligence}
+\label{sec:otx}
+% ============================================================
+
+\subsection{Motivation}
+
+Geo-IP context identifies \emph{where} a connection originates, but does not indicate \emph{whether} the source is known-malicious. Threat intelligence (TI) feeds address this gap by providing curated Indicators of Compromise (IOCs) — IP addresses, domains, and file hashes associated with confirmed adversary infrastructure. Integrating a live TI feed directly into the alert pipeline enables Pulse to flag events whose source artefacts have already been attributed to threat actors, elevating triage priority without requiring analyst intervention.
+
+\subsection{Technical Design}
+
+The \texttt{ThreatIntelEnricher} (\texttt{detection-engine/src/threat\_intel.py}) integrates with the AlienVault Open Threat Exchange (OTX) API. On startup, a background thread fetches the configured number of recent pulses from the OTX API and extracts all IP and domain indicators into in-memory Python \texttt{frozenset} structures, enabling O(1) membership testing per event. The IOC cache is refreshed every 6 hours. Between refreshes, the cache is serialised to disk (\texttt{/tmp/otx\_ioc\_cache.json}) so that a container restart does not trigger a full re-fetch before the first event is processed.
+
+At the ingest stage in \texttt{main.py}, each event's source IP and domain fields are tested against the IOC cache. A match appends \texttt{is\_known\_ioc: true}, \texttt{ioc\_type}, and \texttt{ioc\_source} to the alert context. The Admin Dashboard's \texttt{AlertModal} renders a red \textbf{Known IOC} badge when \texttt{is\_known\_ioc} is truthy, immediately drawing analyst attention.
+
+\begin{figure}[H]
+  \centering
+  \fbox{\rule{0pt}{4cm}\rule{10cm}{0pt}}
+  \caption{Alert detail modal showing the red IOC badge alongside the Geo-IP badge for an event whose source IP matched an AlienVault OTX indicator.}
+  \label{fig:ioc-badge}
+\end{figure}
+
+\subsection{Performance Characteristics}
+
+The use of \texttt{frozenset} lookup avoids any per-event network I/O; enrichment latency is negligible relative to alert persistence. Memory overhead scales with the number of loaded IOCs: a typical OTX subscription yields 10,000--50,000 unique IP indicators, consuming approximately 4--20~MB of resident memory. The background refresh thread is daemonised so that it does not block engine shutdown.
+
+% ============================================================
+\section{Enhancement 3: Sigma Rule Synchronisation and Approval Workflow}
+\label{sec:sigma}
+% ============================================================
+
+\subsection{Motivation}
+
+Pulse's rule engine loaded detection signatures exclusively from statically maintained YAML files committed to the repository. This approach requires a developer deployment cycle to introduce new rules. The Sigma project~\cite{sigma2023} maintains a community-curated repository of thousands of detection rules expressed in a vendor-neutral format. Automating ingestion from this corpus allows Pulse to track the evolving threat landscape without manual rule authoring, while the approval workflow ensures that only rules validated by a Super Admin become active in the engine.
+
+\subsection{Sigma Rule Format}
+
+Sigma rules are YAML documents describing log-source context, detection logic, and classification metadata. A representative rule structure is shown below:
+
+\begin{verbatim}
+title: Suspicious PowerShell Encoded Command
+id:    8d8a5f56-e88a-4c6e-a9ea-78bd0f20e3b9
+status: stable
+logsource:
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains: -EncodedCommand
+  condition: selection
+tags:
+  - attack.execution
+  - attack.t1059.001
+\end{verbatim}
+
+Pulse cannot directly evaluate Sigma's detection grammar at runtime, so the \texttt{SigmaSyncService} implements a field-mapping conversion layer that translates common Sigma constructs into Pulse's internal \texttt{rule\_definition} YAML schema.
+
+\subsection{Technical Design}
+
+\subsubsection{SigmaSyncService}
+
+The \texttt{SigmaSyncService} (\texttt{detection-engine/src/sigma\_sync.py}) runs as a background thread launched during engine initialisation. On first startup, and subsequently at the configured interval (default: 24~hours), the service:
+
+\begin{enumerate}
+  \item Fetches the contents of one or more paths within the \texttt{SigmaHQ/sigma} GitHub repository via the GitHub Contents API.
+  \item For each YAML file, parses the Sigma document and maps fields to the Pulse schema (name, severity, category, MITRE ATT\&CK IDs, rule definition).
+  \item Inserts new rules into the \texttt{detection\_signatures} table with \texttt{review\_status = `pending'} and \texttt{is\_enabled = false}.
+  \item Skips rules already present in the database (deduplicated on \texttt{sigma\_id}) and logs rules whose Sigma grammar exceeds the converter's current capability.
+\end{enumerate}
+
+A \texttt{GITHUB\_TOKEN} environment variable can be supplied to raise the API rate limit from 60 to 5,000 requests per hour, which is necessary for bulk synchronisation of the full SigmaHQ corpus.
+
+\subsubsection{Database Schema Extension}
+
+A non-breaking migration (\texttt{database/migrations/001\_add\_signature\_status.sql}) added the following columns to \texttt{detection\_signatures}:
+
+\begin{table}[H]
+  \centering
+  \caption{Schema additions to \texttt{detection\_signatures} for Sigma review workflow.}
+  \label{tab:sigma-schema}
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\textwidth}{|l|l|X|}
+    \hline
+    \textbf{Column} & \textbf{Type} & \textbf{Purpose} \\
+    \hline
+    \texttt{review\_status} & \texttt{ENUM} & One of \texttt{pending}, \texttt{approved}, \texttt{rejected}; default \texttt{approved} for pre-existing rules \\
+    \texttt{sigma\_id}      & \texttt{VARCHAR(255)} & Unique Sigma rule UUID; used for deduplication \\
+    \texttt{sigma\_source}  & \texttt{TEXT} & Repository path of the originating rule file \\
+    \texttt{reviewed\_by}   & \texttt{BIGINT} & Foreign key to the \texttt{users} table \\
+    \texttt{reviewed\_at}   & \texttt{TIMESTAMP} & Timestamp of the review action \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+The migration uses \texttt{ALTER TABLE ... ADD COLUMN IF NOT EXISTS} and sets the default for \texttt{review\_status} to \texttt{approved}, so all 25 pre-existing rules retained their active status without modification.
+
+\subsubsection{Backend API Extensions}
+
+The \texttt{SignaturesController} was extended with three new endpoints:
+
+\begin{table}[H]
+  \centering
+  \caption{API endpoints added for the Sigma review workflow.}
+  \label{tab:sigma-api}
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\textwidth}{|l|l|X|}
+    \hline
+    \textbf{Method} & \textbf{Endpoint} & \textbf{Description} \\
+    \hline
+    \texttt{GET}  & \texttt{/signatures/pending}        & Returns all rules with \texttt{review\_status = pending} \\
+    \texttt{PUT}  & \texttt{/signatures/:id/approve}    & Sets status to \texttt{approved} and \texttt{is\_enabled = true} \\
+    \texttt{PUT}  & \texttt{/signatures/:id/reject}     & Sets status to \texttt{rejected} and \texttt{is\_enabled = false} \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+The existing \texttt{GET /signatures} endpoint was also extended with an optional \texttt{?reviewStatus} query parameter to support filtered listing. An important implementation detail was route ordering: NestJS resolves routes top-to-bottom, so the literal \texttt{/pending} path had to be registered \emph{before} the wildcard \texttt{/:id} route to prevent \texttt{pending} being interpreted as a numeric identifier.
+
+\subsubsection{Rule Engine Integration}
+
+The \texttt{RuleEngine} class (\texttt{detection-engine/src/rule\_engine.py}) was extended to load approved database rules alongside static YAML file rules at startup:
+
+\begin{verbatim}
+SELECT rule_definition
+FROM   detection_signatures
+WHERE  review_status = 'approved'
+  AND  is_enabled    = true;
+\end{verbatim}
+
+Startup logs now report the source breakdown: \texttt{Total rules loaded: N (file=X, db\_approved=Y)}. A \texttt{reload\_all()} method was added to allow the rule set to be refreshed after a sync completes without restarting the engine process.
+
+\subsubsection{Super Admin Review Queue UI}
+
+A dedicated review queue page (\texttt{/signatures/review}) was added to the Super Admin dashboard. Each pending rule is displayed as a card showing its severity badge, category, MITRE ATT\&CK technique tags, description, and Sigma UUID. Two action buttons — \textbf{Approve} and \textbf{Reject} — invoke the corresponding API endpoints and immediately remove the card from the queue upon success with a toast notification.
+
+\begin{figure}[H]
+  \centering
+  \fbox{\rule{0pt}{6cm}\rule{12cm}{0pt}}
+  \caption{Sigma Rule Review Queue in the Super Admin dashboard showing five pending rules synced from SigmaHQ, each with severity badge, MITRE tags, and approve/reject controls.}
+  \label{fig:sigma-review}
+\end{figure}
+
+The Signatures list page was also updated to display a yellow \textbf{Review Queue (N)} badge button when pending rules exist, providing a persistent visual indicator without requiring the admin to navigate directly to the review page.
+
+% ============================================================
+\section{Enhancement Summary}
+\label{sec:enhancement-summary}
+% ============================================================
+
+Table~\ref{tab:enhancement-summary} summarises the three enhancements, their primary components, and the operational benefit delivered.
+
+\begin{table}[H]
+  \centering
+  \caption{Summary of post-iteration system enhancements.}
+  \label{tab:enhancement-summary}
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\textwidth}{|l|X|X|}
+    \hline
+    \textbf{Enhancement} & \textbf{Key Components} & \textbf{Operational Benefit} \\
+    \hline
+    Geo-IP Enrichment &
+      MaxMind GeoLite2 DB; \texttt{GeoIPEnricher}; \texttt{GeoIpBadge} UI component &
+      Reduces manual IP lookup burden; provides geographic and ASN context per alert \\
+    \hline
+    Threat Intel (OTX) &
+      AlienVault OTX API; \texttt{ThreatIntelEnricher}; background refresh thread; disk-backed IOC cache &
+      Flags known-malicious source IPs and domains without analyst intervention; O(1) lookup cost \\
+    \hline
+    Sigma Rule Sync &
+      \texttt{SigmaSyncService}; DB migration; NestJS review endpoints; Super Admin review queue UI; \texttt{RuleEngine} DB loader &
+      Continuously ingests community Sigma rules; approval workflow prevents untrusted rules from activating \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+All three enhancements are designed to be independently enabled or disabled through environment variables and configuration flags, ensuring that the core system remains functional if any external dependency (MaxMind, OTX, GitHub) is unavailable.

@@ -72,10 +72,17 @@ def _basename_hash(path_str: str) -> int:
 
 
 _IP_RE   = re.compile(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b")
+_UNC_RE  = re.compile(r"\\\\[a-zA-Z0-9_.-]+\\", re.IGNORECASE)   # UNC path \\host\\share
 _URL_RE  = re.compile(r"https?://", re.IGNORECASE)
 
 _BROWSER_NAMES  = frozenset({"chrome.exe", "firefox.exe", "msedge.exe",
                               "iexplore.exe", "opera.exe", "brave.exe"})
+_SHELL_NAMES    = frozenset({"cmd.exe", "powershell.exe", "pwsh.exe",
+                              "wscript.exe", "cscript.exe", "mshta.exe"})
+_REMOTE_TOOLS   = frozenset({"psexec.exe", "psexec64.exe", "wmic.exe",
+                              "winrs.exe", "winrm.cmd", "sc.exe",
+                              "net.exe", "net1.exe", "at.exe",
+                              "schtasks.exe", "reg.exe", "regsvr32.exe"})
 _SYSTEM32_LOWER = "system32"
 _TEMP_TOKENS    = ("\\temp\\", "\\appdata\\", "\\downloads\\", "/temp/",
                    "/appdata/", "/downloads/")
@@ -174,6 +181,80 @@ def encode_ancestry_chain(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+# ── Tier 3: CredentialDumping (3.2) + LateralMovement (3.3) features ─────────
+
+def add_parent_shell_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Tier 3.2 (CredentialDumping): Shell-parent context features.
+
+    parent_is_cmd    — parent process is a known shell (cmd, powershell, etc.).
+                       Credential dumping often spawns from a shell session.
+    parent_is_shell  — alias flag (1 if any known shell, superset of parent_is_cmd).
+    parent_child_mismatch — unusual parent spawning a process that accesses LSASS.
+                       Fires when parent is a shell AND target_is_lsass == 1
+                       AND process is NOT lsass itself.  Strong CredentialDumping
+                       indicator.
+    """
+    def _basename(s: str) -> str:
+        return str(s).replace("\\", "/").split("/")[-1].lower() if s else ""
+
+    parent_base = df["parent_image"].apply(_basename)
+    is_shell = parent_base.isin(_SHELL_NAMES).astype(np.uint8)
+    df["parent_is_cmd"]   = (parent_base == "cmd.exe").astype(np.uint8)
+    df["parent_is_shell"] = is_shell
+
+    # parent_child_mismatch: shell parent + LSASS target + not lsass itself
+    is_lsass_tgt = pd.to_numeric(df.get("is_lsass_target", 0), errors="coerce").fillna(0).astype(int)
+    proc_base    = df["process_image"].apply(_basename)
+    df["parent_child_mismatch"] = (
+        (is_shell == 1) & (is_lsass_tgt == 1) & (proc_base != "lsass.exe")
+    ).astype(np.uint8)
+    return df
+
+
+def add_ancestry_depth(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Tier 3.2: Proxy ancestry depth from command-line complexity.
+
+    ancestry_depth — number of pipe characters, semicolons, or '&&' in the
+                     command line (proxy for chained/scripted invocation depth).
+                     Long chains imply multi-hop shell ancestry typical in
+                     credential-dumping toolchains.
+    """
+    def _depth(s: str) -> int:
+        sl = str(s).lower() if s else ""
+        return sl.count("|") + sl.count(";") + sl.count("&&") + sl.count("invoke-")
+    df["ancestry_depth"] = df["cmdline"].apply(_depth).astype(np.int16)
+    return df
+
+
+def add_lateral_movement_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Tier 3.3 (LateralMovement): Remote-access indicator features.
+
+    has_remote_ip_in_cmdline — IP address or UNC path (\\\\host\\share) appears
+                               in the command line.  Psexec, wmic /node:, net use
+                               all trigger this.
+    is_remote_tool           — process or parent basename is a known lateral-
+                               movement tool (psexec, wmic, winrs, sc, net, etc.).
+    """
+    def _basename(s: str) -> str:
+        return str(s).replace("\\", "/").split("/")[-1].lower() if s else ""
+
+    def _has_remote(s: str) -> int:
+        sl = str(s) if s else ""
+        return int(bool(_IP_RE.search(sl)) or bool(_UNC_RE.search(sl)))
+
+    df["has_remote_ip_in_cmdline"] = df["cmdline"].apply(_has_remote).astype(np.uint8)
+
+    proc_base   = df["process_image"].apply(_basename)
+    parent_base = df["parent_image"].apply(_basename)
+    df["is_remote_tool"] = (
+        proc_base.isin(_REMOTE_TOOLS) | parent_base.isin(_REMOTE_TOOLS)
+    ).astype(np.uint8)
+    return df
+
+
 def add_user_sid_hash(df: pd.DataFrame) -> pd.DataFrame:
     """Hash of the user_sid column."""
     def _h(s: str) -> int:
@@ -201,6 +282,10 @@ def build_numeric_frame(df: pd.DataFrame) -> pd.DataFrame:
     df = add_event_id_flags(df)           # existing
     df = encode_ancestry_chain(df)        # updated to use basename hash
     df = add_user_sid_hash(df)            # existing
+    # Tier 3 additions
+    df = add_parent_shell_features(df)    # Tier 3.2: CredentialDumping
+    df = add_ancestry_depth(df)           # Tier 3.2: CredentialDumping
+    df = add_lateral_movement_features(df) # Tier 3.3: LateralMovement
 
     NUMERIC_FEATURES = [
         # ── Raw numerics ────────────────────────────────────────────
@@ -220,9 +305,14 @@ def build_numeric_frame(df: pd.DataFrame) -> pd.DataFrame:
         *[f"ga_bit_{b}" for b in range(16)],
         # ── Fix 3: GrantedAccess semantic flags ──────────────────────
         "ga_vm_read", "ga_all_access", "ga_query_limited",
-        # ── Fix 4: Target process identity ──────────────────────────
+        # ── Fix 4: Target process identity ──────────────────────────────────
         "target_is_browser", "target_is_winlogon",
         "target_is_explorer", "target_is_svchost",
+        # ── Tier 3.2: CredentialDumping features ─────────────────────────────
+        "parent_is_cmd", "parent_is_shell", "parent_child_mismatch",
+        "ancestry_depth",
+        # ── Tier 3.3: LateralMovement features ──────────────────────────────
+        "has_remote_ip_in_cmdline", "is_remote_tool",
     ]
 
     out = pd.DataFrame(index=df.index)

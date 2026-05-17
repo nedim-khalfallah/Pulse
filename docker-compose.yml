@@ -25,6 +25,7 @@ volumes:
   pulse-db-data:      # PostgreSQL data — survives container removal
   certbot-certs:      # Let's Encrypt certs — shared by proxy + broker
   certbot-www:        # ACME challenge webroot
+  geoip-data:         # MaxMind GeoLite2 .mmdb files — written by geoipupdate sidecar
 
 # ─────────────────────────────────────────────────────────────────────────
 # SERVICES
@@ -68,14 +69,14 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/acl:/mosquitto/config/acl:ro
-      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
-      # Certbot certs shared here — used in Phase 5 for MQTTS
-      - certbot-certs:/mosquitto/certs:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:rw
+      # Self-signed TLS certs (Task 2.3 — local verification)
+      - ./mosquitto/certs:/mosquitto/certs:ro
     ports:
-      # DEV: plain MQTT on 1883 (Phase 5 switches to MQTTS/8883)
+      # DEV: plain MQTT on 1883
       - "1883:1883"
-      # PRODUCTION: MQTTS (uncomment in Phase 5 when TLS certs exist)
-      # - "8883:8883"
+      # MQTTS on 8883 (self-signed TLS — Task 2.3)
+      - "8883:8883"
     networks:
       - pulse-net
     healthcheck:
@@ -100,12 +101,17 @@ services:
     container_name: pulse-engine
     restart: unless-stopped
     environment:
-      CONFIG_PATH:       /app/config/engine_config.docker.yaml
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      MQTT_PASSWORD:     ${MQTT_PASSWORD}
+      CONFIG_PATH:          /app/config/engine_config.docker.yaml
+      POSTGRES_PASSWORD:    ${POSTGRES_PASSWORD}
+      MQTT_PASSWORD:        ${MQTT_PASSWORD}
+      OTX_API_KEY:          ${OTX_API_KEY:-}
+      MAXMIND_LICENSE_KEY:  ${MAXMIND_LICENSE_KEY:-}
+      GITHUB_TOKEN:         ${GITHUB_TOKEN:-}
     volumes:
-      # ML model artefacts — read-only bind mount (never copied into image)
-      - ./detection-engine/ml_v3/models:/app/models:ro
+      # ML model artefacts and source code — read-only bind mount
+      - ./detection-engine/ml_v3:/app/ml_v3:ro
+      # GeoLite2 databases — written by pulse-geoipupdate sidecar
+      - geoip-data:/app/geoip:ro
     networks:
       - pulse-net
     depends_on:
@@ -113,11 +119,37 @@ services:
         condition: service_healthy
       pulse-broker:
         condition: service_healthy
+      pulse-geoipupdate:
+        condition: service_started
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "5"
+
+  # ── 3a. GeoIP Update Sidecar ──────────────────────────────────────────
+  # Runs weekly to refresh MaxMind GeoLite2-Country + GeoLite2-ASN databases.
+  # Writes .mmdb files into the geoip-data volume consumed by pulse-engine.
+  # Requires a free MaxMind account: https://www.maxmind.com/en/geolite2/signup
+  pulse-geoipupdate:
+    image: ghcr.io/maxmind/geoipupdate:latest
+    container_name: pulse-geoipupdate
+    restart: unless-stopped
+    environment:
+      GEOIPUPDATE_ACCOUNT_ID:  ${MAXMIND_ACCOUNT_ID:-0}
+      GEOIPUPDATE_LICENSE_KEY: ${MAXMIND_LICENSE_KEY:-000000000000}
+      GEOIPUPDATE_EDITION_IDS: "GeoLite2-Country GeoLite2-ASN"
+      GEOIPUPDATE_FREQUENCY:   168     # hours — weekly refresh
+      GEOIPUPDATE_DB_DIR:      /usr/share/GeoIP
+    volumes:
+      - geoip-data:/usr/share/GeoIP
+    networks:
+      - pulse-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
 
   # ── 4. NestJS Backend API ─────────────────────────────────────────────
   pulse-backend:
@@ -134,6 +166,11 @@ services:
       MQTT_HOST:     pulse-broker
       MQTT_PORT:     1883
       NODE_ENV:      production
+      ML_V3_MODELS_DIR: /app/ml_v3/models
+    volumes:
+      - ./detection-engine/ml_v3/models:/app/ml_v3/models:ro
+    ports:
+      - "3001:3001"
     networks:
       - pulse-net
     depends_on:
@@ -158,13 +195,14 @@ services:
     build:
       context: ./dashboard-admin/app-src
       dockerfile: ../../dashboard-admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://localhost
     image: ghcr.io/khnediem/pulse-admin:latest
     container_name: pulse-admin
     restart: unless-stopped
     environment:
       NODE_ENV:              production
       PORT:                  3000
-      NEXT_PUBLIC_API_URL:   ${NEXT_PUBLIC_API_URL}
     networks:
       - pulse-net
     depends_on:
@@ -181,13 +219,14 @@ services:
     build:
       context: ./dashboard-superadmin
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://localhost
     image: ghcr.io/khnediem/pulse-superadmin:latest
     container_name: pulse-superadmin
     restart: unless-stopped
     environment:
       NODE_ENV:            production
       PORT:                3002
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     networks:
       - pulse-net
     depends_on:

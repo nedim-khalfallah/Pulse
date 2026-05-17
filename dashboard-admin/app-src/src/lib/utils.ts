@@ -79,6 +79,9 @@ export function getSensorStatusClass(status: SensorStatus): string {
         online: 'status-dot-online',
         degraded: 'status-dot-warning',
         offline: 'status-dot-offline',
+        warning: 'status-dot-warning',
+        active: 'status-dot-online',
+        inactive: 'status-dot-offline',
     };
     return classes[status];
 }

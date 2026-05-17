@@ -22,6 +22,8 @@ import { SensorMetadata } from '../sensors/entities/sensor-metadata.entity';
 import { Alert, AlertStateTransition } from '../alerts/entities/alert.entity';
 import { TelemetryEvent } from '../telemetry/entities/telemetry.entity';
 import { Client } from '../clients/entities/client.entity';
+import { PricingPlan } from './finance/entities/pricing-plan.entity';
+import { Addon } from './finance/entities/addon.entity';
 
 @Module({
     imports: [
@@ -39,6 +41,8 @@ import { Client } from '../clients/entities/client.entity';
             AlertStateTransition,
             TelemetryEvent,
             Client,
+            PricingPlan,
+            Addon,
         ]),
     ],
 

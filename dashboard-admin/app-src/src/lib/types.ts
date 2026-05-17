@@ -34,14 +34,23 @@ export interface Alert {
     acknowledgedAt?: string;
     dismissedBy?: string;
     dismissedAt?: string;
+    // Geo-IP enrichment (populated for network events)
+    sourceCountry?: string;
+    sourceCountryCode?: string;
+    sourceAsn?: number;
+    sourceAsnOrg?: string;
+    // Threat intel enrichment
+    isKnownIoc?: boolean;
+    iocType?: string;
+    iocSource?: string;
 }
 
 // ============================================
 // SENSOR TYPES
 // ============================================
 
-export type SensorType = 'host' | 'network';
-export type SensorStatus = 'online' | 'degraded' | 'offline';
+export type SensorType = 'host' | 'network' | 'host_sensor' | 'network_sensor' | 'cloud_sensor' | 'unified_sensor' | 'pulse-agent';
+export type SensorStatus = 'online' | 'degraded' | 'offline' | 'warning' | 'active' | 'inactive';
 
 export interface SensorStatusEvent {
     timestamp: string;
@@ -61,6 +70,9 @@ export interface Sensor {
     eventsToday: number;
     avgBatchSize: number;
     statusHistory: SensorStatusEvent[];
+    // T4.1 — Pulse agent version fields
+    agentVersion?: string | null;       // set on first heartbeat, null until then
+    updateAvailable?: boolean;          // true when backend knows a newer version exists
 }
 
 // ============================================

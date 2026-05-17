@@ -223,6 +223,8 @@ export const sensorsService = {
             online: data.active || 0,
             offline: data.inactive || 0,
             degraded: data.maintenance || 0,
+            total: data.total || 0,
+            maxSensors: data.maxSensors || 10,
         };
     },
 
@@ -254,6 +256,17 @@ export const sensorsService = {
      */
     async deleteSensor(id: string | number): Promise<void> {
         await apiClient.delete(`/sensors/${id}`);
+    },
+
+    /**
+     * T4.3 — Tell the Pulse agent on this sensor to update on its next poll.
+     * Calls POST /sensors/:id/trigger-update (implemented in Phase 0).
+     */
+    async triggerUpdate(id: string | number): Promise<{ status: string; message: string }> {
+        const response = await apiClient.post<{ status: string; message: string }>(
+            `/sensors/${id}/trigger-update`,
+        );
+        return response.data;
     },
 };
 
@@ -556,3 +569,18 @@ export const usersService = {
         await apiClient.delete(`/users/${id}`);
     },
 };
+
+// ============================================
+// Subscription / Client Service
+// ============================================
+
+export const subscriptionService = {
+    /**
+     * Get dynamic subscription and plan details for the logged-in user's client organization
+     */
+    async getClientSubscription(clientId: string | number): Promise<any> {
+        const response = await apiClient.get(`/clients/${clientId}`);
+        return response.data;
+    },
+};
+

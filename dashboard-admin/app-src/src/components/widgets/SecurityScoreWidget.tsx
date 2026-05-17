@@ -65,7 +65,7 @@ export default function SecurityScoreWidget() {
                 Security Score
             </h3>
             {mlPct > 0 && (
-                <div style={{ position: 'absolute', top: '1rem', right: '1rem', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.65rem', color: '#EC4899' }}>
+                <div style={{ position: 'absolute', top: '1rem', right: '1rem', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.65rem', color: '#67C090' }}>
                     <BrainCircuit size={11} /> {mlPct}% ML
                 </div>
             )}
@@ -82,8 +82,8 @@ export default function SecurityScoreWidget() {
                         </ResponsiveContainer>
                         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                             <Shield size={26} style={{ color, marginBottom: '0.3rem' }} />
-                            <span style={{ fontSize: '2.2rem', fontWeight: 'bold', color: 'var(--text-primary)', lineHeight: 1 }}>{score}</span>
-                            <span style={{ fontSize: '0.7rem', color, textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>{text}</span>
+                            <span style={{ fontFamily: 'var(--font-display)', fontSize: '2.8rem', fontWeight: 400, color: 'var(--text-primary)', lineHeight: 1 }}>{score}</span>
+                            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.65rem', color, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>{text}</span>
                         </div>
                     </>
                 )}

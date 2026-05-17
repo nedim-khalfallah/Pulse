@@ -10,6 +10,7 @@ evaluate_network(calibrator, thresholds, X_test_meta, y_test, class_names, out_d
 
 plot_confusion_matrix(y_true, y_pred, class_names, out_dir)
 plot_shap_beeswarm(rf_model, xgb_model, X_test, feature_names, out_dir)
+plot_reliability_diagram(calibrator, X_val_meta, y_val, class_names, out_dir)
 save_metadata(feature_names, class_names, thresholds, macro_f1, weighted_f1,
               pipeline_version, out_dir)
 """
@@ -126,6 +127,37 @@ def print_summary(report_dict: dict, macro_f1: float, weighted_f1: float) -> Non
     print(f"\n  Macro-F1   : {macro_f1:.4f}")
     print(f"  Weighted-F1: {weighted_f1:.4f}")
     print("=" * 65 + "\n")
+
+
+# ── Reliability / calibration diagram ────────────────────────────────────────
+
+def plot_reliability_diagram(
+    calibrator,
+    X_val_meta: np.ndarray,
+    y_val: np.ndarray,
+    class_names: list[str],
+    out_dir: pathlib.Path = _OUTPUTS_DIR,
+    n_bins: int = 10,
+) -> None:
+    """
+    Plot per-class calibration reliability curves and save to out_dir.
+
+    Delegates to calibration.reliability_diagram() so callers need only
+    import from evaluation.  Output file: <out_dir>/reliability_diagram.png.
+
+    A well-calibrated model produces a diagonal curve.  Deviation above
+    the diagonal = under-confidence; below = over-confidence.
+    """
+    from network.src.calibration import reliability_diagram as _reliability_diagram
+    out_path = pathlib.Path(out_dir) / "reliability_diagram.png"
+    _reliability_diagram(
+        calibrator=calibrator,
+        X_val_meta=X_val_meta,
+        y_val=y_val,
+        class_names=class_names,
+        out_path=out_path,
+        n_bins=n_bins,
+    )
 
 
 # ── Confusion matrix ──────────────────────────────────────────────────────────

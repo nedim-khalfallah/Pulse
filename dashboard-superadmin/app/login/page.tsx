@@ -99,14 +99,7 @@ export default function LoginPage() {
                     </div>
 
                     {error && (
-                        <div style={{
-                            padding: '0.75rem',
-                            background: 'rgba(239, 68, 68, 0.1)',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            borderRadius: '6px',
-                            color: '#ef4444',
-                            fontSize: '0.875rem',
-                        }}>
+                        <div className={styles.errorBox}>
                             {error}
                         </div>
                     )}

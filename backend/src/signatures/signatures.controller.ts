@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Put, Delete, Param, Body, Query, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import type { CreateSignatureDto, UpdateSignatureDto } from './dto/signature.dto';
+import type { CreateSignatureDto, UpdateSignatureDto, ReviewSignatureDto } from './dto/signature.dto';
 import { SignaturesService, SignatureFilters } from './signatures.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
@@ -21,17 +21,20 @@ export class SignaturesController {
     @ApiQuery({ name: 'severity', required: false })
     @ApiQuery({ name: 'isEnabled', required: false })
     @ApiQuery({ name: 'search', required: false })
+    @ApiQuery({ name: 'reviewStatus', required: false, enum: ['pending', 'approved', 'rejected'] })
     async findAll(
         @Query('category') category?: string,
         @Query('severity') severity?: string,
         @Query('isEnabled') isEnabled?: string,
         @Query('search') search?: string,
+        @Query('reviewStatus') reviewStatus?: 'pending' | 'approved' | 'rejected',
     ) {
         const filters: SignatureFilters = {
             category,
             severity,
             isEnabled: isEnabled === 'true' ? true : isEnabled === 'false' ? false : undefined,
             search,
+            reviewStatus,
         };
         return this.signaturesService.findAll(filters);
     }
@@ -41,6 +44,13 @@ export class SignaturesController {
     @ApiOperation({ summary: 'Get signature statistics' })
     async getStats() {
         return this.signaturesService.getStats();
+    }
+
+    @Get('pending')
+    @RequirePermissions('signatures.read')
+    @ApiOperation({ summary: 'Get all pending Sigma rules awaiting review' })
+    async findPending() {
+        return this.signaturesService.findPending();
     }
 
     @Get(':id')
@@ -88,5 +98,29 @@ export class SignaturesController {
     @ApiOperation({ summary: 'Disable signature globally' })
     async disable(@Param('id') id: string, @Request() req: any) {
         return this.signaturesService.disable(+id, req.user?.id);
+    }
+
+    // ── Sigma review workflow endpoints ─────────────────────────────────
+
+    @Put(':id/approve')
+    @RequirePermissions('signatures.write')
+    @ApiOperation({ summary: 'Approve a pending Sigma rule — enables it in the rule engine' })
+    async approve(
+        @Param('id') id: string,
+        @Body() _dto: ReviewSignatureDto,
+        @Request() req: any,
+    ) {
+        return this.signaturesService.approve(+id, req.user?.id);
+    }
+
+    @Put(':id/reject')
+    @RequirePermissions('signatures.write')
+    @ApiOperation({ summary: 'Reject a pending Sigma rule — keeps it disabled' })
+    async reject(
+        @Param('id') id: string,
+        @Body() _dto: ReviewSignatureDto,
+        @Request() req: any,
+    ) {
+        return this.signaturesService.reject(+id, req.user?.id);
     }
 }

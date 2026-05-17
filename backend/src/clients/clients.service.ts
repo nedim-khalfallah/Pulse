@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, ILike } from 'typeorm';
+import { Repository, IsNull, ILike, DataSource } from 'typeorm';
 import { Client } from './entities/client.entity';
 import { CreateClientDto } from './dto/create-client.dto';
 import { EmailService } from '../email/email.service';
@@ -14,6 +14,7 @@ export class ClientsService {
         private clientsRepository: Repository<Client>,
         private emailService: EmailService,
         private configService: ConfigService,
+        private dataSource: DataSource,
     ) { }
 
     async findAll(): Promise<Client[]> {
@@ -40,7 +41,7 @@ export class ClientsService {
         return this.clientsRepository.find({
             order: { name: 'ASC' },
             where,
-            relations: ['users'],
+            relations: ['users', 'sensors', 'pricingPlan'],
         });
     }
 
@@ -61,12 +62,48 @@ export class ClientsService {
 
     async findOne(id: number): Promise<Client> {
         const client = await this.clientsRepository.findOne({
-            where: { id: id.toString(), deletedAt: IsNull() }
+            where: { id: id.toString(), deletedAt: IsNull() },
+            relations: ['users', 'sensors', 'pricingPlan'],
         });
         if (!client) {
             throw new NotFoundException(`Client with ID ${id} not found`);
         }
         return client;
+    }
+
+    async getResolvedFeatures(clientId: number) {
+        const client = await this.clientsRepository.findOne({
+            where: { id: clientId.toString(), deletedAt: IsNull() },
+            relations: ['pricingPlan'],
+        });
+        if (!client) {
+            throw new NotFoundException(`Client with ID ${clientId} not found`);
+        }
+
+        const defaults = {
+            mlEnabled: false,
+            ruleEnabled: true,
+            logVisibilityPeriodDays: 30,
+            coldStorageEnabled: false,
+            mlLatestAccess: false,
+            maxAgentVersion: 'latest',
+            maxSensors: 10,
+            maxUsers: 5,
+        };
+
+        const overrides = client.customPlanOverrides || {};
+        const plan = (client.pricingPlan || {}) as any;
+
+        return {
+            mlEnabled: overrides.mlEnabled ?? plan.ml ?? defaults.mlEnabled,
+            ruleEnabled: overrides.ruleEnabled ?? plan.rules ?? defaults.ruleEnabled,
+            logVisibilityPeriodDays: overrides.logVisibilityPeriodDays ?? plan.logVisibilityPeriodDays ?? defaults.logVisibilityPeriodDays,
+            coldStorageEnabled: overrides.coldStorageEnabled ?? plan.coldStorageEnabled ?? defaults.coldStorageEnabled,
+            mlLatestAccess: overrides.mlLatestAccess ?? plan.mlLatestAccess ?? defaults.mlLatestAccess,
+            maxAgentVersion: overrides.maxAgentVersion ?? plan.maxAgentVersion ?? defaults.maxAgentVersion,
+            maxSensors: overrides.maxSensors ?? client.maxSensors ?? plan.sensors ?? defaults.maxSensors,
+            maxUsers: overrides.maxUsers ?? client.maxUsers ?? plan.users ?? defaults.maxUsers,
+        };
     }
 
     async findBySlug(slug: string): Promise<Client | null> {
@@ -104,12 +141,52 @@ export class ClientsService {
     }
 
     async create(createClientDto: CreateClientDto): Promise<Client> {
-        const client = this.clientsRepository.create(createClientDto);
-        return this.clientsRepository.save(client);
+        const payload: any = {
+            ...createClientDto,
+            pricingPlanId: createClientDto.pricingPlanId ? String(createClientDto.pricingPlanId) : undefined,
+        };
+
+        if (payload.pricingPlanId) {
+            try {
+                const plans = await this.dataSource.query(
+                    `SELECT users, sensors FROM pricing_plans WHERE id = $1`,
+                    [parseInt(payload.pricingPlanId)]
+                );
+                if (plans && plans.length > 0) {
+                    payload.maxUsers = plans[0].users;
+                    payload.maxSensors = plans[0].sensors;
+                }
+            } catch (err) {
+                console.error('Failed to query pricing plan for base limits:', err);
+            }
+        }
+
+        const client = this.clientsRepository.create(payload as any);
+        return this.clientsRepository.save(client as unknown as Client);
     }
 
-    async update(id: number, updateData: Partial<Client>): Promise<Client> {
-        await this.clientsRepository.update(id, updateData);
+    async update(id: number, updateData: any): Promise<Client> {
+        const payload: any = {
+            ...updateData,
+            pricingPlanId: updateData.pricingPlanId ? String(updateData.pricingPlanId) : undefined,
+        };
+
+        if (payload.pricingPlanId) {
+            try {
+                const plans = await this.dataSource.query(
+                    `SELECT users, sensors FROM pricing_plans WHERE id = $1`,
+                    [parseInt(payload.pricingPlanId)]
+                );
+                if (plans && plans.length > 0) {
+                    payload.maxUsers = plans[0].users;
+                    payload.maxSensors = plans[0].sensors;
+                }
+            } catch (err) {
+                console.error('Failed to query pricing plan for base limits:', err);
+            }
+        }
+
+        await this.clientsRepository.update(id, payload as any);
         const updated = await this.findOne(id);
         if (!updated) {
             throw new NotFoundException(`Client with ID ${id} not found`);
@@ -172,14 +249,16 @@ export class ClientsService {
             );
         }
 
-        const backendUrl = this.configService.get<string>('BACKEND_URL', 'http://localhost:3001');
+        // Legacy sendCredentials — builds a placeholder download URL.
+        // Replace with DownloadService.generateSetupDownloadUrl() once
+        // the full Pulse provisioning flow is wired into ClientsService.
+        const backendUrl = this.configService.get<string>('API_BASE_URL', 'http://localhost:3001');
+        const placeholderUrl = `${backendUrl}/download/pulse-setup?token=<generate-provision-token>`;
 
         return this.emailService.sendInstallerPackage(
             recipientEmail,
             client.name,
-            client.slug,
-            client.apiKey,
-            backendUrl,
+            placeholderUrl,
         );
     }
 

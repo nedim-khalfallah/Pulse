@@ -20,6 +20,8 @@ import { HealthModule } from './health/health.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { MlModule } from './ml/ml.module';
+import { AgentsModule } from './agents/agents.module';
+import { DownloadModule } from './download/download.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TenantContextMiddleware } from './common/middleware/tenant-context.middleware';
@@ -87,6 +89,8 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
     MetricsModule,
     IntegrationsModule,
     MlModule,
+    AgentsModule,
+    DownloadModule,
   ],
   controllers: [AppController],
   providers: [

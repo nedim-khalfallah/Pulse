@@ -19,4 +19,10 @@ export class UpdateSignatureDto {
     description?: string;
     mitreAttackIds?: string[];
     isEnabled?: boolean;
+    reviewStatus?: 'pending' | 'approved' | 'rejected';
+}
+
+export class ReviewSignatureDto {
+    /** Optional review note stored as a log entry. */
+    note?: string;
 }

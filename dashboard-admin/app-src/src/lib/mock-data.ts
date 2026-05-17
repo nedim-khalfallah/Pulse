@@ -596,3 +596,62 @@ export function getLogs(filters?: {
         total: filtered.length,
     };
 }
+
+// ============================================
+// MOCK AUDIT LOGS
+// ============================================
+
+export const mockAuditLogs = [
+    {
+        id: 'AUDIT-001',
+        timestamp: minutesAgo(5),
+        action: 'user.login',
+        userId: 1,
+        userEmail: 'admin@vetraguard.local',
+        ipAddress: '192.168.1.55',
+        details: 'Successful authentication via SSO',
+    },
+    {
+        id: 'AUDIT-002',
+        timestamp: minutesAgo(45),
+        action: 'alert.acknowledge',
+        userId: 1,
+        userEmail: 'admin@vetraguard.local',
+        ipAddress: '192.168.1.55',
+        details: 'Acknowledged alert ALERT-2024-001231',
+    },
+    {
+        id: 'AUDIT-003',
+        timestamp: hoursAgo(2),
+        action: 'sensor.disable',
+        userId: 2,
+        userEmail: 'analyst@vetraguard.local',
+        ipAddress: '10.0.0.15',
+        details: 'Disabled sensor host-sensor-04 for maintenance',
+    },
+    {
+        id: 'AUDIT-004',
+        timestamp: hoursAgo(5),
+        action: 'report.export',
+        userId: 1,
+        userEmail: 'admin@vetraguard.local',
+        ipAddress: '192.168.1.55',
+        details: 'Exported alerts CSV report',
+    },
+    {
+        id: 'AUDIT-005',
+        timestamp: hoursAgo(24),
+        action: 'user.logout',
+        userId: 2,
+        userEmail: 'analyst@vetraguard.local',
+        ipAddress: '10.0.0.15',
+        details: 'User initiated logout',
+    }
+];
+
+export function getAuditLogs(): { items: any[]; total: number } {
+    return {
+        items: mockAuditLogs,
+        total: mockAuditLogs.length,
+    };
+}

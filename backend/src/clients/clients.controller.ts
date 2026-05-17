@@ -86,6 +86,12 @@ export class ClientsController {
     ) {
         return this.clientsService.sendCredentials(id, recipientEmail);
     }
+
+    @Get(':id/resolved-features')
+    @ApiOperation({ summary: 'Get client features resolved by overrides and plans' })
+    getResolvedFeatures(@Param('id', ParseIntPipe) id: number) {
+        return this.clientsService.getResolvedFeatures(id);
+    }
 }
 
 
@@ -110,5 +116,11 @@ export class PublicClientsController {
     @ApiOperation({ summary: 'Get client by ID' })
     findOne(@Param('id', ParseIntPipe) id: number) {
         return this.clientsService.findOne(id);
+    }
+
+    @Get(':id/resolved-features')
+    @ApiOperation({ summary: 'Get client features resolved by overrides and plans' })
+    getResolvedFeatures(@Param('id', ParseIntPipe) id: number) {
+        return this.clientsService.getResolvedFeatures(id);
     }
 }

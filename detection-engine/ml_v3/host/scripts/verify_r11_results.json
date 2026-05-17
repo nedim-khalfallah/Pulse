@@ -1,0 +1,17 @@
+{
+  "total_r11_rows": 279949,
+  "already_execution": 108207,
+  "reclassified_total": 171742,
+  "from_ProcessInjection": 54493,
+  "from_ProcessInjection_pct": 19.5,
+  "from_other_labels": 117249,
+  "original_label_distribution": {
+    "Execution": 108207,
+    "Persistence": 59152,
+    "ProcessInjection": 54493,
+    "CredentialDumping": 33774,
+    "DefenseEvasion": 12423,
+    "LateralMovement": 11900
+  },
+  "assessment": "R11 reclassifies EID 10 non-LSASS events to Execution. Without EID 8 (CreateRemoteThread) or EID 7 (DLL load), a process-handle-open to a non-LSASS target is insufficient evidence of injection at the individual event level. The Execution label is therefore semantically justified. 54493 events previously carrying the scenario-level ProcessInjection label are reclassified; this reduces the ProcessInjection training set, explaining the -0.014 F1 regression."
+}

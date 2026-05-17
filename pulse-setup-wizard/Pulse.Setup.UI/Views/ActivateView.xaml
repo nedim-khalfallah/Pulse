@@ -1,0 +1,64 @@
+<UserControl x:Class="Pulse.Setup.UI.Views.ActivateView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <Style x:Key="CenterText" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                MinWidth="380">
+
+        <!-- Progress/Status Icon -->
+        <Grid HorizontalAlignment="Center" Margin="0,20,0,32">
+            <Ellipse Style="{StaticResource Spinner}"
+                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+
+            <Border Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}, ConverterParameter=Inverse}"
+                    Width="60" Height="60" CornerRadius="30" Background="{StaticResource BrandMintBrush}">
+                 <TextBlock Text="⚡" FontSize="28"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Foreground="{StaticResource BrandNavyBrush}"/>
+            </Border>
+        </Grid>
+
+        <!-- Status & Busy Info -->
+        <StackPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="Activating Your Agent"
+                       Style="{StaticResource H2}"
+                       HorizontalAlignment="Center"
+                       Margin="0,0,0,8"/>
+            <TextBlock Text="{Binding StatusText}"
+                       Style="{StaticResource CenterText}"
+                       Opacity="0.7"/>
+        </StackPanel>
+
+        <!-- Error Panel -->
+        <StackPanel Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
+                    HorizontalAlignment="Center">
+
+            <Border Background="#10EF4444" BorderBrush="#30EF4444" 
+                    BorderThickness="1" CornerRadius="12" Padding="24"
+                    MaxWidth="420" Margin="0,0,0,24">
+                <StackPanel>
+                    <TextBlock Text="⚠️  Activation Failed" 
+                               Style="{StaticResource H2}" 
+                               Foreground="{StaticResource ErrorBrush}"
+                               HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Style="{StaticResource CenterText}"
+                               FontSize="13"/>
+                </StackPanel>
+            </Border>
+
+            <Button Content="Try Again"
+                    Command="{Binding RetryCommand}"
+                    Style="{StaticResource PrimaryButton}"
+                    HorizontalAlignment="Center"/>
+        </StackPanel>
+
+    </StackPanel>
+</UserControl>

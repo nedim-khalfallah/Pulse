@@ -6,10 +6,13 @@ import {
     UpdateDateColumn,
     DeleteDateColumn,
     OneToMany,
+    ManyToOne,
+    JoinColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Sensor } from '../../sensors/entities/sensor.entity';
 import { Alert } from '../../alerts/entities/alert.entity';
+import { PricingPlan } from '../../superadmin/finance/entities/pricing-plan.entity';
 
 @Entity('clients')
 export class Client {
@@ -49,6 +52,25 @@ export class Client {
 
     @Column({ name: 'subscription_status', type: 'varchar', default: 'active' })
     subscriptionStatus: string;
+
+    @Column({ name: 'pricing_plan_id', type: 'bigint', nullable: true })
+    pricingPlanId: string | null;
+
+    @ManyToOne(() => PricingPlan, { nullable: true, onDelete: 'SET NULL' })
+    @JoinColumn({ name: 'pricing_plan_id' })
+    pricingPlan: PricingPlan | null;
+
+    @Column({ name: 'subscription_interval', type: 'varchar', default: 'mo' })
+    subscriptionInterval: string;
+
+    @Column({ name: 'custom_plan_overrides', type: 'jsonb', nullable: true })
+    customPlanOverrides: Record<string, any> | null;
+
+    @Column({ name: 'discount_amount', type: 'double precision', default: 0 })
+    discountAmount: number;
+
+    @Column({ name: 'discount_type', type: 'varchar', default: 'fixed' })
+    discountType: string;
 
     @Column({ name: 'max_users', type: 'int', default: 5 })
     maxUsers: number;

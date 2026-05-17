@@ -4,10 +4,46 @@ import { Repository, MoreThanOrEqual, In } from 'typeorm';
 import { Sensor } from '../../sensors/entities/sensor.entity';
 import { TelemetryEvent } from '../../telemetry/entities/telemetry.entity';
 import { Alert } from '../../alerts/entities/alert.entity';
+import { MlService } from '../../ml/ml.service';
+import * as net from 'net';
 
 export interface HealthMetrics {
     status: 'healthy' | 'degraded' | 'critical';
     timestamp: Date;
+    uptime?: {
+        seconds: number;
+        formatted: string;
+    };
+    services?: {
+        api: {
+            status: string;
+            version: string;
+        };
+        database: {
+            status: string;
+            latency: string;
+            type: string;
+        };
+        mqtt: {
+            status: string;
+            connected: boolean;
+        };
+        detection: {
+            status: string;
+            signatures: number;
+        };
+    };
+    metrics?: {
+        sensors: {
+            total: number;
+            active: number;
+            offline: number;
+        };
+        alerts: {
+            total: number;
+            critical: number;
+        };
+    };
     database: {
         status: 'connected' | 'disconnected';
         responseTime: number;
@@ -30,6 +66,12 @@ export interface HealthMetrics {
     };
     system: {
         uptime: number;
+        platform?: string;
+        nodeVersion?: string;
+        memory?: {
+            used: string;
+            total: string;
+        };
         memoryUsage: {
             used: number;
             total: number;
@@ -50,7 +92,49 @@ export class HealthService {
         private telemetryRepository: Repository<TelemetryEvent>,
         @InjectRepository(Alert)
         private alertsRepository: Repository<Alert>,
+        private mlService: MlService,
     ) { }
+
+    private formatUptime(seconds: number): string {
+        const d = Math.floor(seconds / (3600 * 24));
+        const h = Math.floor((seconds % (3600 * 24)) / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = Math.floor(seconds % 60);
+
+        const parts: string[] = [];
+        if (d > 0) parts.push(`${d}d`);
+        if (h > 0) parts.push(`${h}h`);
+        if (m > 0) parts.push(`${m}m`);
+        parts.push(`${s}s`);
+        return parts.join(' ');
+    }
+
+    private checkMqttHealth(): Promise<{ status: 'connected' | 'disconnected'; connected: boolean }> {
+        return new Promise((resolve) => {
+            const host = process.env.MQTT_HOST || 'pulse-broker';
+            const port = parseInt(process.env.MQTT_PORT || '1883', 10);
+            
+            const socket = new net.Socket();
+            socket.setTimeout(2000);
+            
+            socket.on('connect', () => {
+                socket.destroy();
+                resolve({ status: 'connected', connected: true });
+            });
+            
+            socket.on('error', () => {
+                socket.destroy();
+                resolve({ status: 'disconnected', connected: false });
+            });
+            
+            socket.on('timeout', () => {
+                socket.destroy();
+                resolve({ status: 'disconnected', connected: false });
+            });
+            
+            socket.connect(port, host);
+        });
+    }
 
     async getHealthMetrics(): Promise<HealthMetrics> {
         const [
@@ -58,25 +142,90 @@ export class HealthService {
             sensorsHealth,
             alertsHealth,
             telemetryHealth,
-            systemHealth
+            systemHealth,
+            mqttHealth,
         ] = await Promise.all([
             this.checkDatabaseHealth(),
             this.checkSensorsHealth(),
             this.checkAlertsHealth(),
             this.checkTelemetryHealth(),
             this.checkSystemHealth(),
+            this.checkMqttHealth(),
         ]);
 
         const overallStatus = this.determineOverallStatus(databaseHealth, sensorsHealth, alertsHealth);
 
+        // Fetch signatures count
+        let signaturesCount = 0;
+        try {
+            const signaturesCountResult = await this.sensorsRepository.query('SELECT COUNT(*) as count FROM detection_signatures');
+            signaturesCount = parseInt(signaturesCountResult[0]?.count ?? '0', 10);
+        } catch (error) {
+            this.logger.warn(`Failed to fetch signature count: ${error.message}`);
+        }
+
+        // Verify ML status from MlService
+        let detectionStatus = 'offline';
+        try {
+            const models = this.mlService.getModelStatus();
+            const anyLoaded = models.some(m => m.loaded);
+            detectionStatus = anyLoaded ? 'healthy' : 'degraded';
+        } catch (error) {
+            this.logger.warn(`Failed to check ML status: ${error.message}`);
+        }
+
+        const uptimeSeconds = Math.floor(process.uptime());
+
         return {
             status: overallStatus,
             timestamp: new Date(),
+            uptime: {
+                seconds: uptimeSeconds,
+                formatted: this.formatUptime(uptimeSeconds),
+            },
+            services: {
+                api: {
+                    status: 'running',
+                    version: process.env.npm_package_version || '1.0.0',
+                },
+                database: {
+                    status: databaseHealth.status === 'connected' ? 'connected' : 'disconnected',
+                    latency: `${databaseHealth.responseTime}ms`,
+                    type: 'PostgreSQL',
+                },
+                mqtt: {
+                    status: mqttHealth.status,
+                    connected: mqttHealth.connected,
+                },
+                detection: {
+                    status: detectionStatus,
+                    signatures: signaturesCount,
+                },
+            },
+            metrics: {
+                sensors: {
+                    total: sensorsHealth.total,
+                    active: sensorsHealth.active,
+                    offline: sensorsHealth.inactive,
+                },
+                alerts: {
+                    total: alertsHealth.last24h,
+                    critical: alertsHealth.criticalOpen,
+                },
+            },
             database: databaseHealth,
             sensors: sensorsHealth,
             alerts: alertsHealth,
             telemetry: telemetryHealth,
-            system: systemHealth,
+            system: {
+                ...systemHealth,
+                platform: process.platform,
+                nodeVersion: process.version,
+                memory: {
+                    used: `${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`,
+                    total: `${Math.round(process.memoryUsage().heapTotal / 1024 / 1024)}MB`,
+                },
+            },
         };
     }
 

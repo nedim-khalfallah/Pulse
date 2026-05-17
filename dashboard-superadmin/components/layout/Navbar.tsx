@@ -1,40 +1,24 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { User, LogOut, ChevronDown, Bell, Search, Settings, Moon, Sun } from 'lucide-react';
+import { User, LogOut, ChevronDown, Search, Settings } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 
 export default function Navbar() {
     const [showUserMenu, setShowUserMenu] = useState(false);
-    const [theme, setTheme] = useState<'dark' | 'light'>('dark');
     const menuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
-
         const handleClickOutside = (event: MouseEvent) => {
             if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
                 setShowUserMenu(false);
             }
         };
-
-        const savedTheme = localStorage.getItem('theme') as 'dark' | 'light' || 'dark';
-        setTheme(savedTheme);
-        document.documentElement.setAttribute('data-theme', savedTheme);
-
         document.addEventListener('mousedown', handleClickOutside);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-        };
+        return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
-
-    const toggleTheme = () => {
-        const newTheme = theme === 'dark' ? 'light' : 'dark';
-        setTheme(newTheme);
-        localStorage.setItem('theme', newTheme);
-        document.documentElement.setAttribute('data-theme', newTheme);
-    };
 
     const handleLogout = () => {
         if (typeof window !== 'undefined') {
@@ -45,30 +29,25 @@ export default function Navbar() {
     };
 
     return (
-        <header className="fixed top-0 left-0 right-0 h-[var(--navbar-height)] bg-bg-secondary border-b border-border-subtle flex items-center px-[var(--page-padding)] gap-8 z-50">
-            {/* Logo Area (Left) */}
+        <header
+            className="fixed top-0 left-0 right-0 h-[var(--navbar-height)] flex items-center px-[var(--page-padding)] gap-8 z-50"
+            style={{ background: 'var(--navbar-bg)', borderBottom: '1px solid var(--border-primary)', boxShadow: 'var(--shadow-sm)' }}
+        >
+            {/* Logo — single full logo only */}
             <div className="flex items-center gap-3">
-                <Image
-                    src="/pulse-logo-icon.png"
-                    alt="Pulse"
-                    width={32}
-                    height={32}
-                    className="object-contain"
-                    style={{ filter: 'var(--logo-filter, none)' }}
-                />
                 <Image
                     src="/pulse-logo-full.png"
                     alt="Pulse"
-                    width={90}
-                    height={28}
-                    className="object-contain hidden sm:block"
-                    style={{ filter: 'var(--logo-filter, none)' }}
+                    width={100}
+                    height={32}
+                    loading="eager"
+                    style={{ objectFit: 'contain', width: 'auto', height: '30px' }}
                 />
             </div>
 
             {/* Navigation Links (Center/Left) */}
             <div className="flex items-center gap-1 flex-1">
-                <span className="text-xs font-semibold px-2 py-1 rounded bg-bg-elevated text-text-primary border border-border-strong">
+                <span style={{ fontSize: '11px', fontWeight: 700, padding: '3px 10px', borderRadius: '4px', background: '#124170', color: '#FFFFFF', fontFamily: 'var(--font-sans)', letterSpacing: '0.06em' }}>
                     SUPER ADMIN
                 </span>
             </div>
@@ -76,38 +55,16 @@ export default function Navbar() {
             {/* Right Controls */}
             <div className="flex items-center gap-4 ml-auto">
                 {/* Search */}
-                <div className="relative hidden md:block w-64">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary w-4 h-4" />
-                    <input
-                        type="text"
-                        placeholder="Search..."
-                        className="w-full pl-9 pr-4 py-1.5 bg-bg-tertiary border border-border-medium rounded-[var(--radius-md)] text-sm text-text-primary focus:border-text-primary transition-colors"
-                    />
+                <div className="relative hidden md:block w-64 search-input">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: '#67C090' }} />
+                    <input type="text" placeholder="Search..." className="w-full pr-4 py-1.5 text-sm" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-md)', fontFamily: 'var(--font-data)', outline: 'none', color: 'var(--text-primary)' }} onFocus={e => { e.currentTarget.style.borderColor = '#215B63'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(33,91,99,0.12)'; }} onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-medium)'; e.currentTarget.style.boxShadow = 'none'; }} />
                 </div>
 
-                <div className="w-px h-6 bg-border-subtle mx-2"></div>
-
-                <button className="w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-all relative">
-                    <Bell className="w-5 h-5" />
-                    <span className="absolute top-2 right-2 w-1.5 h-1.5 bg-text-primary rounded-full border border-bg-secondary animate-none"></span>
-                </button>
-
-                <button
-                    onClick={toggleTheme}
-                    className="w-9 h-9 flex items-center justify-center rounded-[var(--radius-md)] text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-all"
-                >
-                    {theme === 'dark' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-                </button>
 
                 <div className="relative" ref={menuRef}>
-                    <button
-                        onClick={() => setShowUserMenu(!showUserMenu)}
-                        className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full bg-bg-tertiary border border-border-medium hover:bg-bg-elevated hover:border-border-strong transition-all"
-                    >
-                        <div className="w-7 h-7 rounded-full bg-text-primary text-bg-primary flex items-center justify-center font-bold text-xs">
-                            SA
-                        </div>
-                        <span className="text-sm font-medium text-text-primary hidden md:block">Super Admin</span>
+                    <button onClick={() => setShowUserMenu(!showUserMenu)} className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full transition-all" style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border-medium)' }}>
+                        <div className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs" style={{ background: '#124170', color: '#AAFFC7' }}>SA</div>
+                        <span className="text-sm font-semibold hidden md:block" style={{ color: '#124170', fontFamily: 'var(--font-sans)' }}>Super Admin</span>
                         <ChevronDown className={`w-4 h-4 text-text-secondary transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`} />
                     </button>
 

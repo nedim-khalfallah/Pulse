@@ -21,6 +21,9 @@ from alert_generator import AlertGenerator
 from database import Database
 from correlation_engine import CorrelationEngine
 from ml_detector import MLDetector
+from geoip import GeoIPEnricher
+from threat_intel import ThreatIntelEnricher
+from sigma_sync import SigmaSyncService
 
 
 # Configure logging
@@ -54,6 +57,9 @@ class DetectionEngine:
         self.mqtt_subscriber = None
         self.correlation_engine = None
         self.ml_detector = None
+        self.geoip_enricher = None
+        self.threat_intel_enricher = None
+        self.sigma_sync = None
 
     def _load_config(self, config_path: str) -> dict:
         """Load configuration from YAML file, with env var overrides for secrets."""
@@ -92,9 +98,9 @@ class DetectionEngine:
             logger.warning(f"Database initialization failed: {e}")
             logger.warning("Continuing without database storage")
 
-        # Initialize rule engine
+        # Initialize rule engine — loads YAML file rules + approved DB (Sigma) rules
         rules_dir = self.config.get("rules", {}).get("directory", "config/rules")
-        self.rule_engine = RuleEngine(rules_dir)
+        self.rule_engine = RuleEngine(rules_dir, database=self.database)
 
         # Initialize correlation engine (for multi-step attack detection)
         correlation_config = self.config.get("correlation", {})
@@ -116,6 +122,32 @@ class DetectionEngine:
         # Initialize MQTT subscriber
         mqtt_config = self.config.get("mqtt", {})
         self.mqtt_subscriber = MQTTSubscriber(mqtt_config, self._handle_message)
+
+        # Initialize Geo-IP enricher
+        geoip_config = self.config.get("geoip", {})
+        if geoip_config.get("enabled", False):
+            self.geoip_enricher = GeoIPEnricher(
+                country_db=geoip_config.get("country_db", "/app/geoip/GeoLite2-Country.mmdb"),
+                asn_db=geoip_config.get("asn_db", "/app/geoip/GeoLite2-ASN.mmdb"),
+            )
+        else:
+            logger.info("Geo-IP enrichment disabled in config")
+
+        # Initialize Threat Intelligence enricher (OTX)
+        ti_config = self.config.get("threat_intel", {})
+        if ti_config.get("enabled", False):
+            self.threat_intel_enricher = ThreatIntelEnricher(ti_config)
+            self.threat_intel_enricher.start_background_fetch()
+        else:
+            logger.info("Threat intelligence enrichment disabled in config")
+
+        # Initialize Sigma rule sync (starts background thread + initial sync)
+        sigma_config = self.config.get("sigma_sync", {})
+        if sigma_config.get("enabled", False):
+            self.sigma_sync = SigmaSyncService(sigma_config, self.database)
+            self.sigma_sync.start()
+        else:
+            logger.info("Sigma rule sync disabled in config")
 
         # Log loaded model inventory as structured JSON
         self._log_model_inventory()
@@ -213,10 +245,34 @@ class DetectionEngine:
             payload: Message payload
         """
         try:
+            # Handle status/heartbeat messages separately from telemetry
+            if "/agents/" in topic:
+                parts = topic.split("/")
+                if len(parts) >= 3:
+                    sensor_id = parts[2]
+                    if topic.endswith("/heartbeat"):
+                        logger.info(f"💓 HEARTBEAT from {sensor_id}")
+                        if self.database:
+                            self.database.update_sensor_heartbeat(sensor_id)
+                        return
+                    elif topic.endswith("/status"):
+                        is_online = payload.get("online", True)
+                        logger.info(f"📡 STATUS from {sensor_id}: {'ONLINE' if is_online else 'OFFLINE'}")
+                        if self.database:
+                            if is_online:
+                                self.database.update_sensor_heartbeat(sensor_id)
+                            else:
+                                self.database.mark_sensor_offline(sensor_id)
+                        return
+
             # Log telemetry reception
             sensor_id = payload.get("sensor_id", "unknown")
             batch_id = payload.get("batch_id", 0)
             logger.info(f"📡 TELEMETRY RECEIVED from {sensor_id} (batch {batch_id}) on topic: {topic}")
+
+            # Update sensor status in DB (mark as online)
+            if self.database:
+                self.database.update_sensor_heartbeat(sensor_id)
 
             # Parse telemetry batch
             events = self.telemetry_parser.parse_batch(topic, payload)
@@ -228,6 +284,14 @@ class DetectionEngine:
             # Evaluate each event against rules + ML
             for event in events:
                 event["sensor_id"] = sensor_id  # Ensure sensor_id is in event for correlation
+
+                # ── Enrichment layer (runs before rule engine and ML) ────────
+                if self.geoip_enricher:
+                    event = self.geoip_enricher.enrich(event)
+
+                if self.threat_intel_enricher:
+                    event = self.threat_intel_enricher.enrich(event)
+
                 matches = self.rule_engine.evaluate(event)
 
                 # ML prediction (runs regardless of rule result)
@@ -429,6 +493,11 @@ class DetectionEngine:
 
         if self.mqtt_subscriber:
             self.mqtt_subscriber.disconnect()
+
+        if self.geoip_enricher:
+            self.geoip_enricher.close()
+
+        # Threat intel background thread is a daemon — terminates automatically
 
         if self.database:
             self.database.close()

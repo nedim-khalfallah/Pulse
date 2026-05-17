@@ -1,202 +1,57 @@
-# Antigravity — Project Overview
-
-## 1. Introduction
-
-**Antigravity** is a human‑centric Intrusion Detection and Prevention System (IDPS) designed primarily for **SMEs, startups, and enterprise IT teams**. The project focuses on providing **clear, calm, and actionable cybersecurity insights** without overwhelming users with low‑level technical noise.
-
-Antigravity emphasizes:
-
-* Clarity over cleverness
-* Trust in AI‑assisted detection
-* Visibility without intimidation
-* Scalability for real‑world environments
-
-The system combines **host‑based telemetry**, **network‑level observations**, and **machine‑learning‑driven detection** into a unified platform accessible through a modern security dashboard.
-
----
-
-## 2. Problem Statement
-
-Small and medium‑sized organizations face increasing cyber threats but lack:
-
-* Dedicated security teams
-* Time to analyze raw logs
-* Expertise to interpret complex IDS alerts
-
-Traditional IDS/IPS solutions are often:
-
-* Too noisy (high false positives)
-* Too technical
-* Difficult to deploy and maintain
-
-Antigravity addresses this gap by delivering **context‑aware detection** and **human‑readable explanations**, enabling faster and more confident security decisions.
-
----
-
-## 3. Project Objectives
-
-The main objectives of Antigravity are:
-
-1. Detect suspicious or malicious activity across hosts and networks
-2. Use machine learning to identify anomalies beyond rule‑based detection
-3. Provide transparent explanations for alerts
-4. Centralize security visibility in a single dashboard
-5. Support incremental adoption (from basic monitoring to advanced analysis)
-
----
-
-## 4. System Scope
-
-### In Scope
-
-* Host telemetry collection (processes, files, network connections)
-* Network activity monitoring (metadata‑level)
-* Central detection engine
-* Alert generation and classification
-* Security dashboard (web‑based)
-* PostgreSQL‑based persistence layer
-
-### Out of Scope (Initial Versions)
-
-* Full automated response (hard blocking)
-* Deep packet inspection at scale
-* Consumer / individual usage
-
----
-
-## 5. High‑Level Architecture
-
-Antigravity follows a **distributed, modular architecture**:
-
-1. **Sensors (Agents)**
-
-   * Installed on hosts or network points
-   * Collect telemetry and batch events
-   * Send data securely to the backend
-
-2. **Central Detection Engine**
-
-   * Ingests telemetry
-   * Applies detection logic:
-
-     * Rule‑based checks
-     * ML anomaly detection
-   * Produces alerts with confidence and explanations
-
-3. **Backend Services**
-
-   * Alert management
-   * Sensor management
-   * User and role handling
-   * API layer for the dashboard
-
-4. **Dashboard**
-
-   * Human‑centric visualization
-   * Alert triage and explanation
-   * System health monitoring
-
-5. **Database (PostgreSQL)**
-
-   * Persistent storage for events, alerts, sensors, users, and audit logs
-
----
-
-## 6. Dashboard Structure Overview
-
-The Antigravity dashboard is **dark‑mode first**, minimal, and structured around user intent.
-
-### 6.1 Main Pages
-
-* **Dashboard (Overview)**
-
-  * Security status summary
-  * Active alerts
-  * Sensors health
-  * Daily security digest
-
-* **Alerts**
-
-  * Alerts timeline
-  * Alert details with explanations
-  * Severity filtering and acknowledgment
-
-* **Sensors**
-
-  * Registered sensors list
-  * Online/offline status
-  * Configuration version tracking
-
-* **System Logs**
-
-  * Backend and sensor logs
-  * Errors and warnings
-
-* **Settings / Admin**
-
-  * User management
-  * Alert thresholds
-  * Model and system configuration
-
----
-
-## 7. Detection Philosophy
-
-Antigravity does not aim to replace security experts, but to **augment human decision‑making**.
-
-Key principles:
-
-* Prefer fewer, higher‑quality alerts
-* Always explain *why* something was flagged
-* Separate advanced details from default views
-* Allow feedback to improve detection quality
-
----
-
-## 8. Target Users
-
-### Primary Users
-
-* SMEs
-* Startups
-* Enterprises
-
-### Secondary Users
-
-* IT Managers
-* CTOs
-* IT / Security Teams
-
-### Not Targeted
-
-* Individual consumers
-* Non‑technical end users
-
----
-
-## 9. Technology Stack (Indicative)
-
-* **Sensors**: C++ / Python
-* **Backend**: REST / Message‑based services
-* **Detection**: Rule engine + ML models (e.g., anomaly detection)
-* **Database**: PostgreSQL
-* **Dashboard**: Web UI (dark mode, minimal)
-
----
-
-## 10. Iterative Development Approach
-
-The project is developed iteratively:
-
-* Iteration 1: Core detection & basic dashboard
-* Iteration 2: ML transparency & feedback loop
-* Iteration 4: Scalability & performance
-* Iteration 5: Hardening, evaluation, and deployment readiness
-
-Each iteration validates both **functional requirements** and **quality attributes** such as usability, reliability, and security.
-
----
-
-## 11. Conclusion
-
-Antigravity aims to deliver **powerful cybersecurity capabilities** in a form that feels **calm, understandable, and trustworthy**. By combining distributed sensing, intelligent detection, and human‑centric design, the system enables organizations to regain control over their security posture without unnecessary complexity.
+# Pulse (Code Name: VetraGuard / Antigravity) - Project Overview
+
+> **Notice to AI Agents:** Read this overview to understand the system context, architecture, and file structure before attempting to debug, modify, or add features to the project.
+
+## 1. Project Context
+**Pulse** is a human-centric, hybrid, distributed Intrusion Detection System (IDS) specifically designed for Small and Medium Enterprises (SMEs). Developed by MediteraSec under the Tunisian pre-label Startup Act, it aims to make cybersecurity accessible, actionable, and free from overwhelming noise.
+
+## 2. High-Level Architecture
+Pulse utilizes a distributed and modular architecture combining rule-based heuristics and machine learning (XGBoost anomaly detection):
+
+1. **Sensors (C++)**:
+   - **Host Sensor**: Monitors OS-level telemetry (processes, files, connections) on Windows environments.
+   - **Network Sensor**: Performs deep packet inspection and network traffic analysis.
+2. **Central Detection Engine (Python)**:
+   - Ingests telemetry via **MQTT (Mosquitto)**.
+   - Applies domain-specific pipelines (Host and Network) with rule-based checks and machine-learning models.
+   - Features Geo-IP enrichment, AlienVault OTX Threat Intelligence, and Sigma Rule synchronization.
+3. **Backend API (Python/Node.js)**:
+   - Serves as the central API for the dashboard, handling authentication, alert retrieval, and sensor management.
+4. **Dashboards (React & TailwindCSS)**:
+   - **Admin Dashboard**: For clients/security analysts to view alerts, system health, and sensors.
+   - **Super Admin Dashboard**: For multi-tenant management, user provisioning, and approving/syncing Sigma rules.
+5. **Database**:
+   - **PostgreSQL** with TimescaleDB extension for persistent storage of telemetry, events, and audit logs.
+
+## 3. Directory Structure Guide
+Understanding the root directory is crucial for navigating the codebase:
+
+```text
+VetraGuard/
+├── admin-dashboard/       # (React) Security Analyst UI for SME clients.
+├── backend/               # (Python/Node.js) REST API handling dashboard requests.
+├── database/              # PostgreSQL schema definitions and migration scripts.
+├── detection-engine/      # (Python) Core logic for threat analysis, ML models, and event correlation.
+├── host-sensor/           # (C++) Windows host monitoring agent.
+├── network-sensor/        # (C++) Network traffic analyzer using Npcap.
+├── mosquitto/             # MQTT Broker configuration.
+├── nginx/                 # Reverse proxy and TLS routing configuration.
+├── scripts/               # Utility scripts for starting services and building.
+├── sensor-setup-wizard/   # (C# WPF) Easy installation wizard for sensors.
+├── super-admin/           # (React) Multi-tenant management UI.
+├── Report/                # Capstone report PDFs and academic documentation.
+├── docs/                  # Additional technical documentation.
+├── .agent/                # AI agent specific configuration and workflows.
+└── docker-compose.yml     # Container topology for deployment (Pulse-net).
+```
+
+## 4. Key Design Philosophies
+- **Human-Centered Security**: Prioritize clarity over cleverness. Use specific brand colors (Mint, Sage, Teal, Navy) and typography (DM Serif Display, Neue Haas Grotesk) to present a calm, non-intimidating interface.
+- **Explainability**: Every generated alert must be understandable, providing context (e.g., Geo-IP, OTX context) so non-experts can make informed decisions.
+- **CI/CD & Deployment**: The project is heavily dockerized for rapid deployment using Docker Compose, automated via GitHub Actions, and uses Nginx for inbound routing.
+
+## 5. Recent System Enhancements
+When working on detection logic or workflows, be aware of recent integrations:
+- **Geo-IP Contextual Enrichment**: Adds location data to network alerts.
+- **AlienVault OTX**: Threat intelligence feeds are integrated for IOC matching.
+- **Sigma Rule Sync**: A workflow in the Super Admin dashboard to review, approve, and sync Sigma rules dynamically.

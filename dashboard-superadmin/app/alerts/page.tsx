@@ -5,7 +5,6 @@ import { AlertTriangle, Filter, Search, ChevronDown, ChevronRight, Activity, Shi
 import { alertsService, clientsService } from '@/lib/api-services';
 import { AlertDetailsModal } from '@/components/AlertDetailsModal';
 
-
 interface Alert {
     id: number;
     title: string;
@@ -89,22 +88,16 @@ export default function AlertsPage() {
 
     const handleUpdateAlert = async (alertId: number, updates: any) => {
         await alertsService.update(alertId, updates);
-        // Refresh data
         fetchData();
     };
 
-    const handleDeleteAlert = async (alertId: number, e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (!confirm('Delete this alert? This cannot be undone.')) return;
-        try {
-            await alertsService.delete(alertId);
-            fetchData();
-        } catch (error) {
-            console.error('Failed to delete alert:', error);
-        }
+    const handleDeleteAlert = async (alertId: number) => {
+        await alertsService.delete(alertId);
+        fetchData();
     };
 
-    const toggleGroup = (clientId: string) => {
+    const toggleGroup = (clientId: string, e?: React.MouseEvent) => {
+        if (e) e.stopPropagation();
         const newExpanded = new Set(expandedClients);
         if (newExpanded.has(clientId)) {
             newExpanded.delete(clientId);
@@ -126,11 +119,26 @@ export default function AlertsPage() {
     };
 
     const toggleSelectAll = () => {
-        if (selectedAlerts.size === filteredAlerts.length) {
+        if (selectedAlerts.size === filteredAlerts.length && filteredAlerts.length > 0) {
             setSelectedAlerts(new Set());
         } else {
             setSelectedAlerts(new Set(filteredAlerts.map(a => a.id)));
         }
+    };
+
+    const toggleGroupSelectAll = (groupId: string, alertsInGroup: Alert[], e: React.MouseEvent) => {
+        e.stopPropagation();
+        const newSelected = new Set(selectedAlerts);
+        const allSelected = alertsInGroup.every(a => newSelected.has(a.id));
+        
+        alertsInGroup.forEach(a => {
+            if (allSelected) {
+                newSelected.delete(a.id);
+            } else {
+                newSelected.add(a.id);
+            }
+        });
+        setSelectedAlerts(newSelected);
     };
 
     const handleBulkStatusUpdate = async () => {
@@ -173,178 +181,196 @@ export default function AlertsPage() {
     }, {} as Record<string, { name: string, alerts: Alert[] }>);
 
     const getSeverityBadge = (severity: string) => {
-        const s = severity.toLowerCase();
-        if (s === 'critical') return 'bg-bg-elevated text-text-primary border-border-strong font-bold';
-        if (s === 'high') return 'bg-bg-tertiary text-text-primary border-border-medium';
-        return 'bg-bg-secondary text-text-secondary border-border-subtle';
+        const s = severity?.toLowerCase();
+        if (s === 'critical') return 'bg-status-critical/10 text-status-critical border-status-critical/20';
+        if (s === 'high') return 'bg-status-warning/10 text-status-warning border-status-warning/20';
+        if (s === 'medium') return 'bg-status-warning/10 text-status-warning border-status-warning/20';
+        if (s === 'low') return 'bg-status-success/10 text-status-success border-status-success/20';
+        return 'bg-bg-tertiary text-text-secondary border-border-medium';
     };
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-full">
-                <div className="text-lg text-text-secondary animate-pulse">Loading alerts...</div>
-            </div>
-        );
-    }
-
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
+        <div className="space-y-6 animate-fade-in relative">
+            <AlertDetailsModal
+                alert={selectedAlert}
+                isOpen={showModal}
+                onClose={() => {
+                    setShowModal(false);
+                    setSelectedAlert(null);
+                }}
+                onUpdate={handleUpdateAlert}
+                onDelete={handleDeleteAlert}
+            />
+
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-text-primary">System Alerts</h1>
-                    <p className="text-text-secondary mt-1">Cross-client threat monitoring</p>
+                    <h1 className="text-2xl font-bold text-text-primary flex items-center gap-3">
+                        System Alerts
+                        {!loading && stats?.bySeverity && (
+                            <div className="flex items-center gap-2">
+                                {stats.bySeverity.map((stat: any) => {
+                                    const s = stat.alert_severity.toLowerCase();
+                                    const badgeClass = 
+                                        s === 'critical' ? 'text-status-critical bg-status-critical/10 border-status-critical/20' :
+                                        s === 'high' ? 'text-status-warning bg-status-warning/10 border-status-warning/20' :
+                                        'text-text-secondary bg-bg-tertiary border-border-medium';
+                                    
+                                    return stat.count > 0 ? (
+                                        <span key={stat.alert_severity} className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 uppercase tracking-wider ${badgeClass}`}>
+                                            <AlertTriangle className="w-3 h-3" /> {stat.count} {stat.alert_severity}
+                                        </span>
+                                    ) : null;
+                                })}
+                            </div>
+                        )}
+                    </h1>
+                    <p className="text-text-tertiary text-sm mt-1">Cross-client threat monitoring and incident response.</p>
                 </div>
                 <div className="flex space-x-2">
                     <button
                         onClick={exportCSV}
-                        className="btn btn-secondary flex items-center gap-2"
+                        className="btn btn-secondary flex items-center gap-2 text-sm h-9"
                         title="Export to CSV"
                     >
-                        <Download className="w-4 h-4" /> Export CSV
+                        <Download className="w-3.5 h-3.5" /> Export CSV
                     </button>
-                    <button
-                        onClick={() => setViewMode('list')}
-                        className={`btn ${viewMode === 'list' ? 'btn-primary' : 'btn-secondary'}`}
-                    >
-                        List View
-                    </button>
-                    <button
-                        onClick={() => setViewMode('grouped')}
-                        className={`btn ${viewMode === 'grouped' ? 'btn-primary' : 'btn-secondary'}`}
-                    >
-                        Group by Client
-                    </button>
+                    <div className="flex bg-bg-secondary border border-border-medium rounded-[var(--radius-md)] overflow-hidden">
+                        <button
+                            onClick={() => setViewMode('list')}
+                            className={`px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${viewMode === 'list' ? 'bg-bg-tertiary text-text-primary' : 'text-text-tertiary hover:text-text-secondary'}`}
+                        >
+                            List View
+                        </button>
+                        <button
+                            onClick={() => setViewMode('grouped')}
+                            className={`px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${viewMode === 'grouped' ? 'bg-bg-tertiary text-text-primary' : 'text-text-tertiary hover:text-text-secondary'}`}
+                        >
+                            Grouped
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                {stats?.bySeverity?.map((stat: any) => (
-                    <div key={stat.alert_severity} className="card p-4 flex items-center justify-between">
-                        <div>
-                            <p className="text-text-secondary text-sm uppercase font-semibold">{stat.alert_severity}</p>
-                            <p className="text-2xl font-bold text-text-primary mt-1">{stat.count}</p>
-                        </div>
-                        <AlertTriangle className="w-8 h-8 text-text-secondary" />
-                    </div>
-                ))}
-            </div>
-
             {/* Filters */}
-            <div className="card p-4">
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div className="relative">
+            <div className="card p-3 shadow-sm border border-border-subtle">
+                <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
+                    <div className="relative md:col-span-4 search-input">
                         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-text-tertiary w-4 h-4" />
                         <input
                             type="text"
-                            placeholder="Search alerts..."
+                            placeholder="Search alerts by title or description..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-10"
+                            className="w-full pl-10 h-10 bg-bg-primary border-border-subtle hover:border-border-medium focus:border-brand-teal transition-colors"
                         />
                     </div>
-                    <div className="relative">
-                        <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 text-text-tertiary w-4 h-4" />
-                        <select
-                            value={filterClient}
-                            onChange={(e) => setFilterClient(e.target.value)}
-                            className="w-full pl-10 appearance-none"
-                        >
-                            <option value="">All Organizations</option>
-                            {clients.map(client => (
-                                <option key={client.id} value={client.id}>{client.name}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="relative">
-                        <select
-                            value={filterSeverity}
-                            onChange={(e) => setFilterSeverity(e.target.value)}
-                            className="w-full"
-                        >
-                            <option value="">All Severities</option>
-                            <option value="critical">Critical</option>
-                            <option value="high">High</option>
-                            <option value="medium">Medium</option>
-                            <option value="low">Low</option>
-                        </select>
-                    </div>
+                    <select
+                        value={filterClient}
+                        onChange={(e) => setFilterClient(e.target.value)}
+                        className="w-full md:col-span-1 h-10 bg-bg-primary border-border-subtle hover:border-border-medium focus:border-brand-teal transition-colors text-sm"
+                    >
+                        <option value="">All Organizations</option>
+                        {clients.map(client => (
+                            <option key={client.id} value={client.id}>{client.name}</option>
+                        ))}
+                    </select>
+                    <select
+                        value={filterSeverity}
+                        onChange={(e) => setFilterSeverity(e.target.value)}
+                        className="w-full md:col-span-1 h-10 bg-bg-primary border-border-subtle hover:border-border-medium focus:border-brand-teal transition-colors text-sm"
+                    >
+                        <option value="">All Severities</option>
+                        <option value="critical">Critical</option>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                    </select>
                 </div>
             </div>
 
             {/* Bulk Actions Bar */}
             {selectedAlerts.size > 0 && (
-                <div className="card p-4 border-border-strong">
-                    <div className="flex items-center justify-between">
-                        <p className="text-white font-medium">{selectedAlerts.size} alert(s) selected</p>
-                        <div className="flex items-center gap-3">
-                            <select
-                                value={bulkStatus}
-                                onChange={(e) => setBulkStatus(e.target.value)}
-                                className="input"
-                                disabled={bulkUpdating}
-                            >
-                                <option value="">Bulk Action...</option>
-                                <option value="investigating">Mark as Investigating</option>
-                                <option value="resolved">Mark as Resolved</option>
-                                <option value="false_positive">Mark as False Positive</option>
-                            </select>
-                            <button
-                                onClick={handleBulkStatusUpdate}
-                                disabled={!bulkStatus || bulkUpdating}
-                                className="btn btn-primary"
-                            >
-                                {bulkUpdating ? 'Updating...' : 'Apply'}
-                            </button>
-                            <button
-                                onClick={() => setSelectedAlerts(new Set())}
-                                className="btn btn-secondary"
-                            >
-                                Clear Selection
-                            </button>
-                        </div>
+                <div className="card p-3 border-status-success/30 bg-status-success/5 flex items-center justify-between animate-fade-in shadow-sm">
+                    <p className="text-status-success font-bold text-sm flex items-center gap-2">
+                        <CheckCircle className="w-4 h-4" />
+                        {selectedAlerts.size} alert(s) selected
+                    </p>
+                    <div className="flex items-center gap-3">
+                        <select
+                            value={bulkStatus}
+                            onChange={(e) => setBulkStatus(e.target.value)}
+                            className="h-9 min-w-[180px] bg-bg-primary text-sm font-medium"
+                            disabled={bulkUpdating}
+                        >
+                            <option value="">Select Bulk Action...</option>
+                            <option value="investigating">Mark as Investigating</option>
+                            <option value="resolved">Mark as Resolved</option>
+                            <option value="false_positive">Mark as False Positive</option>
+                        </select>
+                        <button
+                            onClick={handleBulkStatusUpdate}
+                            disabled={!bulkStatus || bulkUpdating}
+                            className="btn btn-primary h-9"
+                        >
+                            {bulkUpdating ? 'Updating...' : 'Apply'}
+                        </button>
+                        <button
+                            onClick={() => setSelectedAlerts(new Set())}
+                            className="btn btn-secondary h-9"
+                        >
+                            Clear
+                        </button>
                     </div>
                 </div>
             )}
 
             {/* Alerts Content */}
-            <div className="space-y-4">
-                {viewMode === 'list' ? (
-                    <div className="card overflow-hidden">
-                        <table>
+            <div className="card overflow-hidden shadow-sm">
+                {loading ? (
+                    <div className="flex items-center justify-center py-24 text-text-tertiary text-sm">
+                        Loading alerts...
+                    </div>
+                ) : filteredAlerts.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-24 text-text-tertiary">
+                        <ShieldAlert className="w-12 h-12 mb-4 opacity-20" />
+                        <p className="text-base font-medium text-text-secondary">No alerts found</p>
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr>
-                                    <th className="w-12">
+                                    <th className="w-12 pl-4">
                                         <input
                                             type="checkbox"
                                             checked={selectedAlerts.size === filteredAlerts.length && filteredAlerts.length > 0}
                                             onChange={toggleSelectAll}
-                                            className="rounded bg-gray-800 border-gray-700"
+                                            className="w-4 h-4 rounded border-border-strong text-brand-teal focus:ring-brand-teal/30 bg-bg-primary cursor-pointer transition-colors"
                                         />
                                     </th>
                                     <th>Severity</th>
                                     <th>Alert Details</th>
-                                    <th>Organization</th>
+                                    {viewMode === 'list' && <th>Organization</th>}
                                     <th>Sensor</th>
                                     <th>Status</th>
                                     <th>Time</th>
                                     <th></th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                {filteredAlerts.length > 0 ? (
-                                    filteredAlerts.map((alert) => (
+                            {viewMode === 'list' ? (
+                                <tbody>
+                                    {filteredAlerts.map((alert) => (
                                         <tr
                                             key={alert.id}
                                             onClick={() => handleRowClick(alert)}
-                                            className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors"
+                                            className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors group"
                                         >
-                                            <td onClick={(e) => e.stopPropagation()}>
+                                            <td className="pl-4" onClick={(e) => e.stopPropagation()}>
                                                 <input
                                                     type="checkbox"
                                                     checked={selectedAlerts.has(alert.id)}
                                                     onChange={(e) => toggleAlertSelection(alert.id, e as any)}
-                                                    className="rounded bg-gray-800 border-gray-700"
+                                                    className="w-4 h-4 rounded border-border-strong text-brand-teal focus:ring-brand-teal/30 bg-bg-primary cursor-pointer transition-colors"
                                                 />
                                             </td>
                                             <td>
@@ -354,118 +380,119 @@ export default function AlertsPage() {
                                             </td>
                                             <td>
                                                 <div>
-                                                    <div className="text-sm font-medium text-text-primary">{alert.title}</div>
-                                                    <div className="text-xs text-text-tertiary truncate max-w-xs">{alert.description}</div>
+                                                    <div className="text-sm font-medium text-text-primary group-hover:text-brand-teal transition-colors">{alert.title}</div>
+                                                    <div className="text-xs text-text-tertiary truncate max-w-[200px] xl:max-w-md">{alert.description}</div>
                                                 </div>
                                             </td>
                                             <td className="text-sm text-text-secondary">{alert.client?.name}</td>
-                                            <td className="text-sm text-text-secondary font-mono text-xs">{alert.sensor?.hostname}</td>
+                                            <td className="text-sm text-text-secondary font-mono text-[11px]">{alert.sensor?.hostname}</td>
                                             <td>
-                                                <span className="text-xs font-medium text-text-secondary bg-bg-tertiary px-2 py-1 rounded">
-                                                    {alert.currentState}
+                                                <span className="text-[11px] font-medium text-text-secondary bg-bg-tertiary border border-border-medium px-2 py-1 rounded capitalize tracking-wide">
+                                                    {alert.currentState.replace('_', ' ')}
                                                 </span>
                                             </td>
-                                            <td className="text-xs text-text-secondary">
+                                            <td className="text-xs text-text-secondary font-mono">
                                                 {new Date(alert.detectedAt).toLocaleString()}
                                             </td>
-                                            <td onClick={(e) => e.stopPropagation()}>
-                                                <button
-                                                    onClick={(e) => handleDeleteAlert(alert.id, e)}
-                                                    className="p-1.5 text-text-tertiary hover:text-text-primary hover:bg-bg-tertiary rounded-[var(--radius-sm)] transition-colors cursor-pointer"
-                                                    title="Delete alert"
+                                            <td>
+                                                <button 
+                                                    className="p-1.5 text-text-tertiary hover:text-text-primary rounded-[var(--radius-sm)] transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                                    title="View Details"
                                                 >
-                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                    <ChevronRight className="w-4 h-4" />
                                                 </button>
                                             </td>
                                         </tr>
-                                    ))
-                                ) : (
-                                    <tr>
-                                        <td colSpan={7} className="text-center py-8 text-text-secondary">
-                                            No alerts found matching your criteria.
-                                        </td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    Object.entries(groupedAlerts).map(([clientId, group]) => (
-                        <div key={clientId} className="card overflow-hidden">
-                            <button
-                                onClick={() => toggleGroup(clientId)}
-                                className="w-full px-6 py-4 flex items-center justify-between hover:bg-bg-tertiary/50 transition-colors"
-                            >
-                                <div className="flex items-center space-x-4">
-                                    <div className="p-2 rounded-[var(--radius-sm)] bg-bg-tertiary text-text-secondary">
-                                        <ShieldAlert className="w-5 h-5" />
-                                    </div>
-                                    <div className="text-left">
-                                        <h3 className="text-lg font-bold text-text-primary">{group.name}</h3>
-                                        <p className="text-sm text-text-secondary">{group.alerts.length} Active Alerts</p>
-                                    </div>
-                                </div>
-                                {expandedClients.has(clientId) ? (
-                                    <ChevronDown className="w-5 h-5 text-text-secondary" />
-                                ) : (
-                                    <ChevronRight className="w-5 h-5 text-text-secondary" />
-                                )}
-                            </button>
-
-                            {expandedClients.has(clientId) && (
-                                <div className="border-t border-border-medium">
-                                    <table>
-                                        <thead>
-                                            <tr>
-                                                <th>Severity</th>
-                                                <th>Alert Details</th>
-                                                <th>Sensor</th>
-                                                <th>Time</th>
+                                    ))}
+                                </tbody>
+                            ) : (
+                                Object.entries(groupedAlerts).map(([clientId, group]) => {
+                                    const isExpanded = expandedClients.has(clientId);
+                                    const allGroupSelected = group.alerts.length > 0 && group.alerts.every(a => selectedAlerts.has(a.id));
+                                    
+                                    return (
+                                        <tbody key={clientId} className="border-b last:border-0 border-border-subtle">
+                                            <tr 
+                                                onClick={(e) => toggleGroup(clientId, e)} 
+                                                className="cursor-pointer border-b border-border-subtle hover:bg-bg-tertiary/30 transition-colors"
+                                            >
+                                                <td className="pl-4" onClick={(e) => e.stopPropagation()}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={allGroupSelected}
+                                                        onChange={(e) => toggleGroupSelectAll(clientId, group.alerts, e as any)}
+                                                        className="w-4 h-4 rounded border-border-strong text-brand-teal focus:ring-brand-teal/30 bg-bg-primary cursor-pointer transition-colors"
+                                                    />
+                                                </td>
+                                                <td colSpan={6} className="py-3">
+                                                    <div className="flex items-center justify-between pr-4">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="p-1.5 rounded-[var(--radius-sm)] bg-bg-tertiary text-text-secondary border border-border-medium">
+                                                                <ShieldAlert className="w-4 h-4" />
+                                                            </div>
+                                                            <div className="text-left">
+                                                                <h3 className="text-sm font-bold text-text-primary">{group.name}</h3>
+                                                                <p className="text-xs text-text-tertiary mt-0.5">{group.alerts.length} Active Alerts</p>
+                                                            </div>
+                                                        </div>
+                                                        <button className="text-text-tertiary hover:text-text-primary p-1 rounded transition-colors">
+                                                            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                                        </button>
+                                                    </div>
+                                                </td>
                                             </tr>
-                                        </thead>
-                                        <tbody>
-                                            {group.alerts.map((alert) => (
+                                            {isExpanded && group.alerts.map((alert) => (
                                                 <tr
                                                     key={alert.id}
                                                     onClick={() => handleRowClick(alert)}
-                                                    className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors"
+                                                    className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors group bg-bg-secondary/30"
                                                 >
-                                                    <td className="w-24">
+                                                    <td className="pl-4" onClick={(e) => e.stopPropagation()}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedAlerts.has(alert.id)}
+                                                            onChange={(e) => toggleAlertSelection(alert.id, e as any)}
+                                                            className="w-4 h-4 rounded border-border-strong text-brand-teal focus:ring-brand-teal/30 bg-bg-primary cursor-pointer transition-colors"
+                                                        />
+                                                    </td>
+                                                    <td>
                                                         <span className={`px-2 py-0.5 inline-flex text-xs font-semibold rounded-full border ${getSeverityBadge(alert.severity)}`}>
                                                             {alert.severity}
                                                         </span>
                                                     </td>
                                                     <td>
                                                         <div>
-                                                            <div className="text-sm font-medium text-text-primary">{alert.title}</div>
-                                                            <div className="text-xs text-text-tertiary">{alert.description}</div>
+                                                            <div className="text-sm font-medium text-text-primary group-hover:text-brand-teal transition-colors">{alert.title}</div>
+                                                            <div className="text-xs text-text-tertiary truncate max-w-[200px] xl:max-w-md">{alert.description}</div>
                                                         </div>
                                                     </td>
-                                                    <td className="text-sm text-text-secondary font-mono text-xs">{alert.sensor?.hostname}</td>
-                                                    <td className="text-xs text-text-secondary">
+                                                    <td className="text-sm text-text-secondary font-mono text-[11px]">{alert.sensor?.hostname}</td>
+                                                    <td>
+                                                        <span className="text-[11px] font-medium text-text-secondary bg-bg-tertiary border border-border-medium px-2 py-1 rounded capitalize tracking-wide">
+                                                            {alert.currentState.replace('_', ' ')}
+                                                        </span>
+                                                    </td>
+                                                    <td className="text-xs text-text-secondary font-mono">
                                                         {new Date(alert.detectedAt).toLocaleString()}
+                                                    </td>
+                                                    <td>
+                                                        <button 
+                                                            className="p-1.5 text-text-tertiary hover:text-text-primary rounded-[var(--radius-sm)] transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                                            title="View Details"
+                                                        >
+                                                            <ChevronRight className="w-4 h-4" />
+                                                        </button>
                                                     </td>
                                                 </tr>
                                             ))}
                                         </tbody>
-                                    </table>
-                                </div>
+                                    );
+                                })
                             )}
-                        </div>
-                    ))
+                        </table>
+                    </div>
                 )}
             </div>
-
-            {/* Alert Details Modal */}
-            <AlertDetailsModal
-                alert={selectedAlert}
-                isOpen={showModal}
-                onClose={() => {
-                    setShowModal(false);
-                    setSelectedAlert(null);
-                }}
-                onUpdate={handleUpdateAlert}
-            />
         </div>
     );
 }

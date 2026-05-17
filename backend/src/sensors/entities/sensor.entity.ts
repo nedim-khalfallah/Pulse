@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToOne } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToOne, DeleteDateColumn } from 'typeorm';
 import { Client } from '../../clients/entities/client.entity';
 import { SensorMetadata } from './sensor-metadata.entity';
 
@@ -25,6 +25,10 @@ export class Sensor {
     @Column({ name: 'software_version', type: 'varchar', nullable: true })
     softwareVersion: string | null;
 
+    /** Version of the running Pulse unified agent binary (set via MQTT heartbeat). */
+    @Column({ name: 'agent_version', type: 'varchar', length: 20, nullable: true })
+    agentVersion: string | null;
+
     @Column({ name: 'ip_address', type: 'inet', nullable: true })
     ipAddress: string | null;
 
@@ -37,7 +41,7 @@ export class Sensor {
     @Column({ name: 'last_heartbeat_at', nullable: true })
     lastHeartbeatAt: Date;
 
-    @Column({ name: 'deleted_at', nullable: true })
+    @DeleteDateColumn({ name: 'deleted_at', nullable: true })
     deletedAt: Date;
 
     @CreateDateColumn({ name: 'created_at' })

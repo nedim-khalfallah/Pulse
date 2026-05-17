@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, CheckCircle } from 'lucide-react';
 import Image from 'next/image';
 import styles from './login.module.css';
+import { useAuth } from '@/lib/auth-context';
 
 // ─── Forgot Password Panel ────────────────────────────────────────────────────
 
@@ -95,6 +96,7 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
                         <input
                             id="reset-email"
                             type="email"
+                            name="email"
                             value={email}
                             onChange={e => setEmail(e.target.value)}
                             className={styles.input}
@@ -117,6 +119,7 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
 
 export default function LoginPage() {
     const router = useRouter();
+    const { login } = useAuth();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -125,11 +128,7 @@ export default function LoginPage() {
     const [shake, setShake] = useState(false);
     const [showForgot, setShowForgot] = useState(false);
 
-    // Pre-fill stored email if browser provides it
-    useEffect(() => {
-        const stored = localStorage.getItem('vg_last_email');
-        if (stored) setEmail(stored);
-    }, []);
+
 
     const triggerShake = () => {
         setShake(true);
@@ -142,16 +141,8 @@ export default function LoginPage() {
         setError('');
 
         try {
-            const { authService } = await import('@/lib/api-services');
-            const { setToken, setUser } = await import('@/lib/api-client');
+            await login(email, password);
 
-            const response = await authService.login(email, password);
-
-            // Remember the email for next login
-            localStorage.setItem('vg_last_email', email);
-
-            setToken(response.access_token);
-            setUser(response.user);
             router.push('/');
         } catch (err: any) {
             const msg = err.response?.data?.message || 'Invalid email or password. Please try again.';
@@ -196,7 +187,7 @@ export default function LoginPage() {
                                     className={styles.input}
                                     placeholder="admin@company.com"
                                     required
-                                    autoComplete="email"
+                                    autoComplete="username"
                                 />
                             </div>
                         </div>

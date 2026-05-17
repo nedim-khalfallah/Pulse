@@ -738,6 +738,25 @@ COMMENT ON TABLE dashboard_layouts IS 'Saved dashboard configurations per user';
 COMMENT ON TABLE dashboard_widgets IS 'Individual widgets within dashboard layouts';
 COMMENT ON TABLE configuration_settings IS 'System-wide key-value configuration settings';
 
+-- Global System Configuration table for Super Admin
+CREATE TABLE global_config (
+    id                  BIGSERIAL PRIMARY KEY,
+    key                 VARCHAR(255) NOT NULL UNIQUE,
+    value               JSONB NOT NULL,
+    description         TEXT NULL,
+    updated_by          BIGINT NULL REFERENCES users(id) ON DELETE SET NULL,
+    created_at          TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at          TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+-- Trigger to update updated_at for global_config
+CREATE TRIGGER update_global_config_updated_at
+    BEFORE UPDATE ON global_config
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+COMMENT ON TABLE global_config IS 'Global system policies, limits, and core engine configurations';
+
 -- ===================================================================
 -- END OF SCHEMA
 -- ===================================================================

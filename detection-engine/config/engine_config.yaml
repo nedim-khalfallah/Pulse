@@ -5,6 +5,8 @@ mqtt:
   topics:
     - vetraguard/telemetry/host
     - vetraguard/telemetry/network
+    - vetraguard/agents/+/heartbeat
+    - vetraguard/agents/+/status
   qos: 1
   keepalive: 90
 
@@ -56,3 +58,30 @@ ml:
   models_dir: ml_v3/models
   # Minimum attack confidence to log low-confidence ML events (below threshold, above this)
   min_log_confidence: 0.5
+
+geoip:
+  enabled: true
+  # LOCAL DEV: download GeoLite2 .mmdb files and point to them here
+  # DOCKER:    files are provided by the pulse-geoipupdate sidecar via geoip-data volume
+  country_db: /tmp/geoip/GeoLite2-Country.mmdb
+  asn_db: /tmp/geoip/GeoLite2-ASN.mmdb
+
+threat_intel:
+  enabled: true
+  provider: otx
+  # API key injected via OTX_API_KEY environment variable (see .env)
+  fetch_interval_hours: 6
+  cache_file: /tmp/otx_ioc_cache.json
+
+sigma_sync:
+  enabled: true
+  github_repo: SigmaHQ/sigma
+  # GitHub token optional — increases rate limit from 60 to 5000 req/hr
+  # Set GITHUB_TOKEN env var (not here)
+  sync_interval_hours: 24
+  max_rules_per_sync: 50
+  rule_paths:
+    - rules/windows/process_creation
+    - rules/linux/process_creation
+    - rules/network
+    - rules/web

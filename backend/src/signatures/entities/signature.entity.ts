@@ -43,4 +43,25 @@ export class DetectionSignature {
 
     @Column({ name: 'updated_by', type: 'bigint', nullable: true })
     updatedBy: number;
+
+    // ── Sigma review workflow ──────────────────────────────────────────────
+    @Column({
+        name: 'review_status',
+        type: 'enum',
+        enum: ['pending', 'approved', 'rejected'],
+        default: 'approved',
+    })
+    reviewStatus: 'pending' | 'approved' | 'rejected';
+
+    @Column({ name: 'sigma_id', type: 'varchar', length: 255, nullable: true, unique: true })
+    sigmaId: string;
+
+    @Column({ name: 'sigma_source', type: 'text', nullable: true })
+    sigmaSource: string;
+
+    @Column({ name: 'reviewed_by', type: 'bigint', nullable: true })
+    reviewedBy: number;
+
+    @Column({ name: 'reviewed_at', type: 'timestamp', nullable: true })
+    reviewedAt: Date;
 }
