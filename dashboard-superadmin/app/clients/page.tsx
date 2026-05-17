@@ -193,11 +193,17 @@ function ClientModal({ client, onClose, onRefresh }: { client: Client | null, on
             pricingPlanId: form.pricingPlanId ? parseInt(form.pricingPlanId) : null,
             customPlanOverrides: useCustomOverrides ? (form.customPlanOverrides || {}) : null,
         };
+
+        // Clean empty string values to prevent backend validation errors (like IsEmail on empty string)
+        const cleanedSubmission = Object.fromEntries(
+            Object.entries(submission).map(([k, v]) => [k, v === '' ? undefined : v])
+        );
+
         try {
             if (client.id === 'new') {
-                await clientsService.create(submission);
+                await clientsService.create(cleanedSubmission as any);
             } else {
-                await clientsService.update(client.id, submission);
+                await clientsService.update(client.id, cleanedSubmission as any);
             }
             await onRefresh();
             onClose();
