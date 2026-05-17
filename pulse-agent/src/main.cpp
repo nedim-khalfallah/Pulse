@@ -154,8 +154,8 @@ static void HeartbeatLoop() {
             std::vector<uint8_t> payload(s.begin(), s.end());
             g_mqtt->Publish(topic, payload, 1);
         }
-        // Sleep 60 s, but check g_running every second
-        for (int i = 0; i < 60 && g_running; ++i)
+        // Sleep 15 s, but check g_running every second
+        for (int i = 0; i < 15 && g_running; ++i)
             std::this_thread::sleep_for(std::chrono::seconds(1));
     }
 }

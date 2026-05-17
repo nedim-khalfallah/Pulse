@@ -11,6 +11,7 @@ import {
     HttpCode,
     HttpStatus,
     Ip,
+    Headers,
 } from '@nestjs/common';
 import {
     ApiTags,
@@ -66,8 +67,8 @@ export class AgentsController {
         },
     })
     @ApiResponse({ status: 401, description: 'Invalid, expired, or already-used token' })
-    async provision(@Body() dto: any, @Ip() ip: string) {
-        this.logger.log(`Provision request from IP: ${ip} for hostname: ${dto.hostname} (Existing ID: ${dto.existing_agent_id})`);
+    async provision(@Body() dto: any, @Ip() ip: string, @Headers('host') host?: string) {
+        this.logger.log(`Provision request from host: ${host}, IP: ${ip} for hostname: ${dto.hostname} (Existing ID: ${dto.existing_agent_id})`);
         
         // Mock implementation for local dev
         if (dto.token?.startsWith('TOKEN-')) {
@@ -126,8 +127,8 @@ export class AgentsController {
                 });
             }
 
-            const isLocal = ip === '127.0.0.1' || ip === '::1' || ip.includes('localhost') || ip.includes('::ffff:127.0.0.1');
-            const mqttHost = isLocal ? 'localhost' : 'pulse.mediterasec.com';
+            const isLocal = ip === '127.0.0.1' || ip === '::1' || ip.includes('localhost') || ip.includes('::ffff:127.0.0.1') || host?.includes('localhost') || host?.includes('127.0.0.1') || host?.includes('3001');
+            const mqttHost = isLocal ? '127.0.0.1' : 'pulse.mediterasec.com';
 
             return {
                 agent_id: agentId,

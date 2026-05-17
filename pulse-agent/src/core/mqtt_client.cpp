@@ -148,7 +148,7 @@ private:
     void SubscribeCommands() {
         // Subscribe to all registered topics after (re)connect
         for (auto& [topic, _] : subscriptions_) {
-            try { client_->subscribe(topic, 1)->wait(); }
+            try { client_->subscribe(topic, 1); }
             catch (...) {}
         }
     }

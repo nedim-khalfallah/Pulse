@@ -13,8 +13,8 @@ public sealed class InstallService
     private const string AgentExeName   = "PulseAgent.exe";
     private const string InstallDir     = ProvisionService.ConfigDir;
     private const string BaseUrl        = "https://api.mediterasec.com";
-    private const int    HeartbeatPollMs = 3_000;
-    private const int    HeartbeatTimeoutS = 30;
+    private const int    HeartbeatPollMs = 2_000;
+    private const int    HeartbeatTimeoutS = 120;
 
     private readonly HttpClient _http;
     private string?             _customBaseUrl;
@@ -35,12 +35,12 @@ public sealed class InstallService
         string agentExeSource = FindAgentBinary();
         string agentExeDest   = Path.Combine(InstallDir, AgentExeName);
 
-        // 1. Copy binary
+        // 1. Stop existing service if already running to release the file lock
+        await StopExistingServiceAsync(ct);
+
+        // 2. Copy binary
         Directory.CreateDirectory(InstallDir);
         File.Copy(agentExeSource, agentExeDest, overwrite: true);
-
-        // 2. Stop existing service if already running
-        await StopExistingServiceAsync(ct);
 
         // 3. Register via PulseAgent.exe --install
         await RunAgentCommandAsync(agentExeDest, "--install", ct);
@@ -129,14 +129,25 @@ public sealed class InstallService
         try
         {
             using var sc = new ServiceController(ServiceName);
-            if (sc.Status == ServiceControllerStatus.Running)
+            if (sc.Status != ServiceControllerStatus.Stopped)
             {
-                sc.Stop();
+                try { sc.Stop(); } catch {}
                 await Task.Run(() => sc.WaitForStatus(
-                    ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10)), ct);
+                    ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5)), ct);
             }
         }
         catch { /* not installed yet — ignore */ }
+
+        // Forcefully kill any lingering processes to release the file lock
+        try
+        {
+            foreach (var proc in System.Diagnostics.Process.GetProcessesByName("PulseAgent"))
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            await Task.Delay(1000, ct); // Give OS time to release file handles
+        }
+        catch { /* ignore permission or not running errors */ }
     }
 
     private static async Task RunAgentCommandAsync(

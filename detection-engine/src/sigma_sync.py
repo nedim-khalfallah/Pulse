@@ -115,9 +115,6 @@ class SigmaSyncService:
         if not self._enabled:
             return
 
-        logger.info("[sigma-sync] Starting initial Sigma rule sync...")
-        self.sync()
-
         self._thread = threading.Thread(
             target=self._background_loop, daemon=True, name="sigma-sync"
         )
@@ -130,6 +127,13 @@ class SigmaSyncService:
     # ── Background loop ────────────────────────────────────────────────────────
 
     def _background_loop(self):
+        # Run initial sync in background to unblock main engine startup thread
+        try:
+            logger.info("[sigma-sync] Starting initial Sigma rule sync in background...")
+            self.sync()
+        except Exception as exc:
+            logger.warning(f"[sigma-sync] Initial background sync error: {exc}")
+
         while True:
             time.sleep(self._interval_s)
             try:
