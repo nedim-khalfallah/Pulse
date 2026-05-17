@@ -196,7 +196,7 @@ services:
       context: ./dashboard-admin/app-src
       dockerfile: ../../dashboard-admin/Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: https://localhost
+        NEXT_PUBLIC_API_URL: https://pulse.mediterasec.com
     image: ghcr.io/khnediem/pulse-admin:latest
     container_name: pulse-admin
     restart: unless-stopped
@@ -220,7 +220,7 @@ services:
       context: ./dashboard-superadmin
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: https://localhost
+        NEXT_PUBLIC_API_URL: https://pulse.mediterasec.com
     image: ghcr.io/khnediem/pulse-superadmin:latest
     container_name: pulse-superadmin
     restart: unless-stopped
