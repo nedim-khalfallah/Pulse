@@ -327,7 +327,7 @@ CREATE TABLE detection_signatures (
     -- Metadata
     description         TEXT NULL,
     mitre_attack_ids    TEXT[] NULL, -- MITRE ATT&CK technique IDs
-    references          TEXT[] NULL, -- CVE IDs, URLs, etc.
+    "references"        TEXT[] NULL, -- CVE IDs, URLs, etc.
     
     -- Status
     is_enabled          BOOLEAN NOT NULL DEFAULT true,
