@@ -19,6 +19,24 @@ CREATE TABLE IF NOT EXISTS clients (
     address             TEXT NULL,
     settings            JSONB NULL,  -- Client-specific settings
     logo_url            VARCHAR(500) NULL,
+    
+    -- SaaS and Licensing columns (added to match backend Client entity)
+    add_ons             JSONB NULL,
+    subscription_plan   VARCHAR(255) NOT NULL DEFAULT 'basic',
+    subscription_status VARCHAR(255) NOT NULL DEFAULT 'active',
+    pricing_plan_id     BIGINT NULL, -- foreign key set in 13_saas_features.sql
+    subscription_interval VARCHAR(50) NOT NULL DEFAULT 'mo',
+    custom_plan_overrides JSONB NULL,
+    discount_amount     DOUBLE PRECISION NOT NULL DEFAULT 0,
+    discount_type       VARCHAR(50) NOT NULL DEFAULT 'fixed',
+    max_users           INTEGER NOT NULL DEFAULT 5,
+    max_sensors         INTEGER NOT NULL DEFAULT 10,
+    activated_at        TIMESTAMP NOT NULL DEFAULT NOW(),
+    expires_at          TIMESTAMP NULL,
+    store_telemetry_events BOOLEAN NOT NULL DEFAULT false,
+    telemetry_retention_days INTEGER NOT NULL DEFAULT 30,
+    api_key             VARCHAR(255) NULL UNIQUE,
+
     deleted_at          TIMESTAMP NULL,
     created_at          TIMESTAMP NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMP NOT NULL DEFAULT NOW(),
