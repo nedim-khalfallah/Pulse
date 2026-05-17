@@ -74,7 +74,7 @@ apiClient.interceptors.response.use(
         // ── 401 Unauthorized: clear auth and redirect ─────────────────────
         if (error.response?.status === 401) {
             clearAuth();
-            if (typeof window !== 'undefined') {
+            if (typeof window !== 'undefined' && !error.config?.url?.endsWith('/auth/login')) {
                 window.location.href = '/login';
             }
         }
