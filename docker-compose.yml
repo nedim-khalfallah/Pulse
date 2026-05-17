@@ -97,7 +97,7 @@ services:
     build:
       context: ./detection-engine
       dockerfile: Dockerfile
-    image: ghcr.io/khnediem/pulse-engine:latest
+    image: ghcr.io/khnediem/pulse-engine:${PULSE_IMAGE_TAG:-latest}
     container_name: pulse-engine
     restart: unless-stopped
     environment:
@@ -156,7 +156,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: ghcr.io/khnediem/pulse-backend:latest
+    image: ghcr.io/khnediem/pulse-backend:${PULSE_IMAGE_TAG:-latest}
     container_name: pulse-backend
     restart: unless-stopped
     env_file: .env
@@ -197,7 +197,7 @@ services:
       dockerfile: ../../dashboard-admin/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: https://pulse.mediterasec.com
-    image: ghcr.io/khnediem/pulse-admin:latest
+    image: ghcr.io/khnediem/pulse-admin:${PULSE_IMAGE_TAG:-latest}
     container_name: pulse-admin
     restart: unless-stopped
     environment:
@@ -221,7 +221,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: https://pulse.mediterasec.com
-    image: ghcr.io/khnediem/pulse-superadmin:latest
+    image: ghcr.io/khnediem/pulse-superadmin:${PULSE_IMAGE_TAG:-latest}
     container_name: pulse-superadmin
     restart: unless-stopped
     environment:
