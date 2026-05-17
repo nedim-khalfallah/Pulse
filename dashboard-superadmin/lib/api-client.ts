@@ -73,7 +73,8 @@ apiClient.interceptors.response.use(
         if (error.response?.status === 401) {
             clearAuth();
             if (typeof window !== 'undefined') {
-                window.location.href = '/login';
+                const isDocker = window.location.pathname.startsWith('/superadmin');
+                window.location.href = isDocker ? '/superadmin/login' : '/login';
             }
         }
 
@@ -81,7 +82,8 @@ apiClient.interceptors.response.use(
         if (error.response?.status === 403) {
             console.error('Access denied: Super admin privileges required');
             if (typeof window !== 'undefined') {
-                window.location.href = '/access-denied';
+                const isDocker = window.location.pathname.startsWith('/superadmin');
+                window.location.href = isDocker ? '/superadmin/access-denied' : '/access-denied';
             }
         }
 

@@ -165,7 +165,7 @@ services:
       DATABASE_HOST: pulse-db
       MQTT_HOST:     pulse-broker
       MQTT_PORT:     1883
-      NODE_ENV:      production
+      NODE_ENV:      development
       ML_V3_MODELS_DIR: /app/ml_v3/models
     volumes:
       - ./detection-engine/ml_v3/models:/app/ml_v3/models:ro
@@ -196,10 +196,12 @@ services:
       context: ./dashboard-admin/app-src
       dockerfile: ../../dashboard-admin/Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: https://pulse.mediterasec.com
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost}
     image: ghcr.io/khnediem/pulse-admin:${PULSE_IMAGE_TAG:-latest}
     container_name: pulse-admin
     restart: unless-stopped
+    ports:
+      - "3000:3000"
     environment:
       NODE_ENV:              production
       PORT:                  3000
@@ -220,10 +222,12 @@ services:
       context: ./dashboard-superadmin
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: https://pulse.mediterasec.com
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost}
     image: ghcr.io/khnediem/pulse-superadmin:${PULSE_IMAGE_TAG:-latest}
     container_name: pulse-superadmin
     restart: unless-stopped
+    ports:
+      - "3002:3002"
     environment:
       NODE_ENV:            production
       PORT:                3002
