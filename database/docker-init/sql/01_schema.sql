@@ -277,9 +277,8 @@ CREATE TABLE telemetry_batches (
     received_at         TIMESTAMP NOT NULL DEFAULT NOW(),
     created_at          TIMESTAMP NOT NULL DEFAULT NOW(),
     
-    -- Composite unique constraint
     CONSTRAINT telemetry_batches_sensor_sequence_unique UNIQUE (sensor_id, batch_sequence)
-) PARTITION BY RANGE (received_at);
+);
 
 -- Telemetry events (individual parsed events)
 -- RECOMMENDATION: Partition this table by received_at (monthly)
@@ -298,9 +297,8 @@ CREATE TABLE telemetry_events (
     event_timestamp     TIMESTAMP NOT NULL,  -- When event occurred on sensor
     received_at         TIMESTAMP NOT NULL DEFAULT NOW(), -- When received by system
     
-    -- Indexing
     created_at          TIMESTAMP NOT NULL DEFAULT NOW()
-) PARTITION BY RANGE (received_at);
+);
 
 -- Note: Partition creation example (create monthly partitions as needed)
 -- CREATE TABLE telemetry_batches_2026_01 PARTITION OF telemetry_batches
@@ -429,7 +427,7 @@ CREATE TABLE audit_logs (
     
     -- Timestamp
     created_at          TIMESTAMP NOT NULL DEFAULT NOW()
-) PARTITION BY RANGE (created_at);
+);
 
 -- System logs (application logs, errors, diagnostics)
 -- RECOMMENDATION: Partition by created_at (weekly), retain 30 days
@@ -450,9 +448,8 @@ CREATE TABLE system_logs (
     stack_trace         TEXT NULL,
     error_code          VARCHAR(50) NULL,
     
-    -- Timestamp
     created_at          TIMESTAMP NOT NULL DEFAULT NOW()
-) PARTITION BY RANGE (created_at);
+);
 
 -- ===================================================================
 -- DOMAIN 8: DASHBOARD WIDGETS & LAYOUTS
