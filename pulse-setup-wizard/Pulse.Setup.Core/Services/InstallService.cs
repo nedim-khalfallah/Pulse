@@ -1,0 +1,187 @@
+using System.Net.Http.Json;
+using System.ServiceProcess;
+
+namespace Pulse.Setup.Core.Services;
+
+/// <summary>
+/// T2.4 — Installs and starts the PulseAgent Windows Service, then polls
+/// GET /api/agents/{agent_id}/status until the backend sees the heartbeat.
+/// </summary>
+public sealed class InstallService
+{
+    private const string ServiceName    = "PulseAgent";
+    private const string AgentExeName   = "PulseAgent.exe";
+    private const string InstallDir     = ProvisionService.ConfigDir;
+    private const string BaseUrl        = "https://api.mediterasec.com";
+    private const int    HeartbeatPollMs = 3_000;
+    private const int    HeartbeatTimeoutS = 30;
+
+    private readonly HttpClient _http;
+    private string?             _customBaseUrl;
+
+    public InstallService(HttpClient http) => _http = http;
+
+    public void SetBaseUrl(string? url) => _customBaseUrl = url;
+
+    /// <summary>
+    /// Copies the bundled PulseAgent.exe to ProgramData, registers it as a
+    /// Windows Service (AUTO_START), and starts it.
+    ///
+    /// The PulseAgent.exe binary is expected to be co-located with the wizard
+    /// (placed there by the Inno Setup installer before launching this wizard).
+    /// </summary>
+    public async Task InstallAgentAsync(CancellationToken ct = default)
+    {
+        string agentExeSource = FindAgentBinary();
+        string agentExeDest   = Path.Combine(InstallDir, AgentExeName);
+
+        // 1. Copy binary
+        Directory.CreateDirectory(InstallDir);
+        File.Copy(agentExeSource, agentExeDest, overwrite: true);
+
+        // 2. Stop existing service if already running
+        await StopExistingServiceAsync(ct);
+
+        // 3. Register via PulseAgent.exe --install
+        await RunAgentCommandAsync(agentExeDest, "--install", ct);
+
+        // 4. Start service
+        await StartServiceAsync(ct);
+    }
+
+    /// <summary>
+    /// Polls GET /api/agents/{agent_id}/status every 3 seconds.
+    /// Returns when status == "online" or throws after 30 s.
+    /// </summary>
+    public async Task WaitForHeartbeatAsync(string agentId, CancellationToken ct = default)
+    {
+        using var timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(HeartbeatTimeoutS));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+
+        string baseUrl = _customBaseUrl ?? BaseUrl;
+
+        // Bypass SSL for localhost dev
+        if (baseUrl.Contains("localhost"))
+        {
+            System.Net.ServicePointManager.ServerCertificateValidationCallback = (s, cert, chain, ssl) => true;
+        }
+
+        while (!linked.Token.IsCancellationRequested)
+        {
+            try
+            {
+                string url = $"{baseUrl}/api/v1/sensors/{agentId}/status";
+                var resp = await _http.GetFromJsonAsync<AgentStatusResponse>(
+                    url, linked.Token);
+
+                if (resp?.Status == "online" || resp?.Status == "active") return;
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                throw new InstallException(
+                    "Pulse was installed but hasn't checked in yet. " +
+                    "Please ensure this device has internet access and try again.");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Network glitch — keep polling
+            }
+
+            await Task.Delay(HeartbeatPollMs, linked.Token);
+        }
+    }
+
+    // ── Private helpers ────────────────────────────────────────────────────────
+
+    private static string FindAgentBinary()
+    {
+        // Inno Setup places PulseAgent.exe next to PulseWizard.exe
+        string? exeDir = Path.GetDirectoryName(
+            System.Reflection.Assembly.GetEntryAssembly()?.Location
+            ?? AppContext.BaseDirectory);
+
+        string[] candidates = exeDir is not null
+            ? new[] { Path.Combine(exeDir, AgentExeName), Path.Combine(InstallDir, AgentExeName) }
+            : new[] { Path.Combine(InstallDir, AgentExeName) };
+
+        foreach (var c in candidates)
+            if (File.Exists(c)) return c;
+
+        throw new InstallException(
+            "The Pulse agent binary could not be found. " +
+            "Please re-download the installer from your Pulse portal.");
+    }
+
+    private static async Task StopExistingServiceAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var sc = new ServiceController(ServiceName);
+            if (sc.Status == ServiceControllerStatus.Running)
+            {
+                sc.Stop();
+                await Task.Run(() => sc.WaitForStatus(
+                    ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10)), ct);
+            }
+        }
+        catch { /* not installed yet — ignore */ }
+    }
+
+    private static async Task RunAgentCommandAsync(
+        string exePath, string args, CancellationToken ct)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName               = exePath,
+            Arguments              = args,
+            UseShellExecute        = false,
+            CreateNoWindow         = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError  = true,
+        };
+
+        using var proc = System.Diagnostics.Process.Start(psi)
+            ?? throw new InstallException("Failed to launch the Pulse agent installer.");
+
+        await proc.WaitForExitAsync(ct);
+
+        if (proc.ExitCode != 0)
+            throw new InstallException(
+                "Pulse could not be installed on this device. " +
+                "Please ensure you are running the installer as an administrator.");
+    }
+
+    private static async Task StartServiceAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var sc = new ServiceController(ServiceName);
+            if (sc.Status != ServiceControllerStatus.Running)
+            {
+                sc.Start();
+                await Task.Run(() => sc.WaitForStatus(
+                    ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)), ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new InstallException(
+                "Pulse was installed but could not be started automatically. " +
+                "Please restart this device to complete setup.");
+        }
+    }
+
+    private sealed record AgentStatusResponse(string Status);
+}
+
+/// <summary>User-facing install failure — message is safe to display directly.</summary>
+public sealed class InstallException : Exception
+{
+    public InstallException(string userMessage, Exception? inner = null)
+        : base(userMessage, inner) { }
+}

@@ -47,6 +47,12 @@
     color: var(--bg-primary);
 }
 
+.headerActions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
 .exportBtn {
     display: flex;
     align-items: center;
@@ -55,16 +61,19 @@
     border-radius: var(--radius-md);
     font-size: 0.8125rem;
     font-weight: var(--font-medium);
-    background: var(--accent-primary);
-    color: white;
-    border: none;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-medium);
     transition: all var(--transition-fast);
-    margin-right: 0.75rem;
+    cursor: pointer;
 }
 
 .exportBtn:hover:not(:disabled) {
-    background: var(--accent-secondary);
+    background: var(--bg-elevated);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
     transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
 }
 
 .exportBtn:disabled {
@@ -79,6 +88,11 @@
     align-items: center;
     margin-bottom: 1.5rem;
     flex-wrap: wrap;
+    background: var(--bg-secondary);
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.02);
 }
 
 .searchWrapper {
@@ -136,13 +150,14 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     padding: 1.25rem;
-    transition: all var(--transition-fast);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: pointer;
 }
 
 .alertCard:hover {
     border-color: var(--border-medium);
-    transform: translateY(-2px);
+    transform: translateY(-4px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
 }
 
 .alertHeader {
@@ -297,10 +312,16 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-medium);
+    background: rgba(16, 185, 129, 0.05);
+    border: 1px solid rgba(16, 185, 129, 0.3);
     border-radius: var(--radius-md);
     margin-bottom: 1rem;
+    animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .bulkCount {
@@ -353,7 +374,7 @@
     width: 15px;
     height: 15px;
     cursor: pointer;
-    accent-color: var(--text-primary);
+    accent-color: var(--accent-primary);
     flex-shrink: 0;
 }
 

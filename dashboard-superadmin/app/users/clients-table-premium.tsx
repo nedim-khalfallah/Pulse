@@ -2,8 +2,6 @@
 
 import { Building, Search, Filter, ChevronDown, Eye, Edit, MoreVertical, Power, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useState, useMemo } from 'react';
-import ApiKeyCell from './api-key-cell';
-import CredentialsEmailCell from './credentials-email-cell';
 
 interface ClientsTablePremiumProps {
     clients: any[];
@@ -17,7 +15,6 @@ interface ClientsTablePremiumProps {
 export default function ClientsTablePremium({ clients, loading, onEdit, onView, onToggleStatus, onRefresh }: ClientsTablePremiumProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-    const [keyFilter, setKeyFilter] = useState<'all' | 'has-key' | 'no-key'>('all');
     const [sortBy, setSortBy] = useState<'name' | 'users' | 'createdAt'>('name');
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
     const [currentPage, setCurrentPage] = useState(1);
@@ -37,12 +34,7 @@ export default function ClientsTablePremium({ clients, loading, onEdit, onView, 
                 (statusFilter === 'active' && client.isActive) ||
                 (statusFilter === 'inactive' && !client.isActive);
 
-            const matchesKey =
-                keyFilter === 'all' ||
-                (keyFilter === 'has-key' && client.apiKey) ||
-                (keyFilter === 'no-key' && !client.apiKey);
-
-            return matchesSearch && matchesStatus && matchesKey;
+            return matchesSearch && matchesStatus;
         });
 
         // Sort
@@ -72,7 +64,7 @@ export default function ClientsTablePremium({ clients, loading, onEdit, onView, 
         });
 
         return filtered;
-    }, [clients, searchQuery, statusFilter, keyFilter, sortBy, sortDirection]);
+    }, [clients, searchQuery, statusFilter, sortBy, sortDirection]);
 
     // Pagination
     const totalPages = Math.ceil(filteredAndSortedClients.length / itemsPerPage);
@@ -93,9 +85,6 @@ export default function ClientsTablePremium({ clients, loading, onEdit, onView, 
     if (loading) {
         return <div className="p-8 text-center text-text-tertiary animate-pulse">Loading organizations...</div>;
     }
-
-    const hasKeyCount = clients.filter(c => c.apiKey).length;
-    const noKeyCount = clients.filter(c => !c.apiKey).length;
 
     return (
         <div className="space-y-4 h-full flex flex-col">
@@ -141,37 +130,6 @@ export default function ClientsTablePremium({ clients, loading, onEdit, onView, 
                             }`}
                     >
                         Inactive ({clients.filter(c => !c.isActive).length})
-                    </button>
-                </div>
-
-                {/* API Key Filter */}
-                <div className="flex gap-2 bg-bg-secondary border border-border-subtle rounded-lg p-1">
-                    <button
-                        onClick={() => setKeyFilter('all')}
-                        className={`px-3 py-1.5 rounded text-xs font-semibold transition-all ${keyFilter === 'all'
-                                ? 'bg-primary text-white shadow-lg shadow-primary/30'
-                                : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
-                            }`}
-                    >
-                        All Keys
-                    </button>
-                    <button
-                        onClick={() => setKeyFilter('has-key')}
-                        className={`px-3 py-1.5 rounded text-xs font-semibold transition-all ${keyFilter === 'has-key'
-                                ? 'bg-status-success text-white shadow-lg shadow-status-success/30'
-                                : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
-                            }`}
-                    >
-                        Has Key ({hasKeyCount})
-                    </button>
-                    <button
-                        onClick={() => setKeyFilter('no-key')}
-                        className={`px-3 py-1.5 rounded text-xs font-semibold transition-all ${keyFilter === 'no-key'
-                                ? 'bg-status-warning text-white shadow-lg shadow-status-warning/30'
-                                : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
-                            }`}
-                    >
-                        No Key ({noKeyCount})
                     </button>
                 </div>
             </div>
@@ -223,12 +181,6 @@ export default function ClientsTablePremium({ clients, loading, onEdit, onView, 
                                     </div>
                                 </th>
                                 <th className="text-left px-6 py-4 text-xs font-bold text-text-tertiary uppercase tracking-wider">
-                                    API Key
-                                </th>
-                                <th className="text-left px-6 py-4 text-xs font-bold text-text-tertiary uppercase tracking-wider">
-                                    Credentials
-                                </th>
-                                <th className="text-left px-6 py-4 text-xs font-bold text-text-tertiary uppercase tracking-wider">
                                     Status
                                 </th>
                                 <th className="text-right px-6 py-4 text-xs font-bold text-text-tertiary uppercase tracking-wider">
@@ -239,7 +191,7 @@ export default function ClientsTablePremium({ clients, loading, onEdit, onView, 
                         <tbody className="divide-y divide-border-subtle/50">
                             {paginatedClients.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-16 text-center">
+                                    <td colSpan={5} className="px-6 py-16 text-center">
                                         <div className="flex flex-col items-center gap-3">
                                             <div className="w-16 h-16 rounded-full bg-bg-elevated border border-border-medium flex items-center justify-center">
                                                 <Building className="w-8 h-8 text-text-tertiary opacity-50" />
@@ -291,12 +243,6 @@ export default function ClientsTablePremium({ clients, loading, onEdit, onView, 
                                                     / {client.maxUsers}
                                                 </div>
                                             </div>
-                                        </td>
-                                        <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                                            <ApiKeyCell client={client} onKeyGenerated={onRefresh} />
-                                        </td>
-                                        <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                                            <CredentialsEmailCell client={client} onEmailSent={onRefresh} />
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-2">

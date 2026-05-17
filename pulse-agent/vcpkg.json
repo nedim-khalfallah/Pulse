@@ -1,0 +1,10 @@
+{
+  "name": "pulse-agent",
+  "version-string": "1.0.0",
+  "dependencies": [
+    "zlib",
+    "nlohmann-json",
+    "paho-mqtt",
+    "paho-mqttpp3"
+  ]
+}

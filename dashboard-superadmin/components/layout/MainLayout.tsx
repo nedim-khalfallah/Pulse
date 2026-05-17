@@ -58,9 +58,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     return (
         <>
             <Navbar />
-            <div className="flex pt-[var(--navbar-height)] min-h-screen">
+            <div className="flex pt-navbar min-h-screen">
                 <Sidebar />
-                <main className="flex-1 ml-[var(--sidebar-width)] p-[var(--page-padding)] bg-bg-primary overflow-x-hidden">
+                <main className="flex-1 ml-sidebar p-[var(--page-padding)] bg-bg-primary overflow-x-hidden">
                     <div className="max-w-[var(--page-max-width)] mx-auto animate-fade-in">
                         {children}
                     </div>

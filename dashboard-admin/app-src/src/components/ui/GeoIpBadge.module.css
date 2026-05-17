@@ -1,0 +1,51 @@
+.wrapper {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.flagBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(99, 102, 241, 0.12);
+    border: 1px solid rgba(99, 102, 241, 0.25);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text-primary, #e2e8f0);
+    white-space: nowrap;
+}
+
+.flag {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.code {
+    letter-spacing: 0.04em;
+    color: var(--accent, #818cf8);
+    font-weight: 600;
+}
+
+.asnBadge {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(16, 185, 129, 0.10);
+    border: 1px solid rgba(16, 185, 129, 0.22);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #34d399;
+    white-space: nowrap;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+.asnOrg {
+    color: var(--text-secondary, #94a3b8);
+    font-weight: 400;
+    font-size: 0.73rem;
+}

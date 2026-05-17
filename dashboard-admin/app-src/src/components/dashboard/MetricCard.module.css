@@ -1,69 +1,87 @@
+/* ═══ MetricCard — Brand Design System §4 & §5 ══════════════════════════ */
+
 .card {
-    background-color: var(--bg-secondary);
+    background: var(--card-bg, var(--bg-secondary));
     border: 1px solid var(--border-primary);
-    border-radius: var(--radius-lg);
-    padding: var(--space-lg);
-    transition: border-color var(--transition-fast), transform var(--transition-fast);
+    border-radius: var(--radius-md);
+    padding: var(--space-6);
+    box-shadow: var(--shadow-sm);
+    transition: border-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+    position: relative;
+    overflow: hidden;
 }
 
 .card:hover {
-    border-color: var(--border-secondary);
+    border-color: rgba(103, 192, 144, 0.45);
     transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
 }
 
 .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: var(--space-sm);
+    margin-bottom: var(--space-3);
 }
 
+/* LABEL — Lato 700, 11px, uppercase, 0.5px letter-spacing */
 .label {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--text-tertiary);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.5px;
 }
 
 .icon {
-    color: var(--text-muted);
+    color: var(--color-sage);
+    display: flex;
+    align-items: center;
 }
 
+/* VALUE — DM Serif Display, 48px */
 .value {
-    font-size: var(--text-3xl);
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-size: 48px;
+    font-weight: 400;
+    line-height: 1.1;
     color: var(--text-primary);
-    line-height: 1.2;
+    letter-spacing: -0.01em;
 }
 
+/* Dark mode: slightly open tracking on large numbers */
+[data-theme='dark'] .value {
+    letter-spacing: 0.01em;
+}
+
+/* CHANGE / TREND — Sage color */
 .change {
-    font-size: var(--text-xs);
-    color: var(--text-tertiary);
-    margin-top: var(--space-xs);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--color-sage);
+    margin-top: var(--space-2);
 }
 
-/* Variants */
+/* ── Severity Variants ─────────────────────────────────────────────────── */
+.critical {
+    border-left: 3px solid var(--status-critical);
+}
 .critical .value {
     color: var(--status-critical);
 }
 
-.warning .value {
-    color: var(--status-warning);
-}
-
-.success .value {
-    color: var(--status-healthy);
-}
-
-.critical {
-    border-left: 3px solid var(--status-critical);
-}
-
 .warning {
-    border-left: 3px solid var(--status-warning);
+    border-left: 3px solid var(--status-high);
+}
+.warning .value {
+    color: var(--status-high);
 }
 
 .success {
-    border-left: 3px solid var(--status-healthy);
+    border-left: 3px solid var(--color-sage);
+}
+.success .value {
+    color: var(--color-sage);
 }

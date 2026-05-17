@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Shield, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import Image from 'next/image';
 import { authService } from '@/lib/api-services';
 import { setToken, setUser } from '@/lib/api-client';
 import styles from './login.module.css';
@@ -39,9 +40,15 @@ export default function LoginPage() {
                 {/* Logo Section */}
                 <div className={styles.logoSection}>
                     <div className={styles.logo}>
-                        <Shield size={40} strokeWidth={2.5} />
+                        <Image
+                            src="/pulse-logo-icon.png"
+                            alt="Pulse"
+                            width={64}
+                            height={64}
+                            className="object-contain"
+                        />
                     </div>
-                    <h1 className={styles.title}>VetraGuard</h1>
+                    <h1 className={styles.title}>Pulse</h1>
                     <p className={styles.subtitle}>Super Admin Console</p>
                 </div>
 
@@ -59,7 +66,7 @@ export default function LoginPage() {
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 className={styles.input}
-                                placeholder="admin@vetraguard.local"
+                                placeholder="admin@pulse.local"
                                 required
                             />
                         </div>
@@ -92,14 +99,7 @@ export default function LoginPage() {
                     </div>
 
                     {error && (
-                        <div style={{
-                            padding: '0.75rem',
-                            background: 'rgba(239, 68, 68, 0.1)',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            borderRadius: '6px',
-                            color: '#ef4444',
-                            fontSize: '0.875rem',
-                        }}>
+                        <div className={styles.errorBox}>
                             {error}
                         </div>
                     )}

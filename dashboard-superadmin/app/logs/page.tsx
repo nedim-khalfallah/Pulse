@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { FileText, Filter, Search, ChevronDown, ChevronRight, Activity, Terminal } from 'lucide-react';
 import { logsService, clientsService } from '@/lib/api-services';
+import { LogDetailsModal } from '@/components/LogDetailsModal';
 
 interface Log {
     id: number;
@@ -14,7 +15,7 @@ interface Log {
 }
 
 // Classify log event types
-const AUDIT_EVENT_TYPES = ['login', 'logout', 'user_created', 'user_updated', 'user_deleted', 'config_changed', 'api_key_generated', 'client_created', 'client_updated', 'password_changed'];
+const AUDIT_EVENT_TYPES = ['login', 'logout', 'user_created', 'user_updated', 'user_deleted', 'config_changed', 'client_created', 'client_updated', 'password_changed'];
 
 function isAuditEvent(eventType: string): boolean {
     return AUDIT_EVENT_TYPES.some(t => eventType.toLowerCase().includes(t));
@@ -28,7 +29,9 @@ export default function LogsPage() {
     const [viewMode, setViewMode] = useState<'list' | 'grouped'>('list');
     const [activeTab, setActiveTab] = useState<'all' | 'system' | 'audit'>('all');
 
-
+    // Modal State
+    const [selectedLog, setSelectedLog] = useState<Log | null>(null);
+    const [showModal, setShowModal] = useState(false);
 
     // Filters
     const [searchTerm, setSearchTerm] = useState('');
@@ -48,7 +51,7 @@ export default function LogsPage() {
         setLoading(true);
         try {
             const [logsData, statsData, clientsData] = await Promise.all([
-                logsService.getAll({ limit: 100, startDate: startDate || undefined, endDate: endDate || undefined }), // Get last 100 logs
+                logsService.getAll({ limit: 100, startDate: startDate || undefined, endDate: endDate || undefined }),
                 logsService.getStats(),
                 clientsService.getAll(),
             ]);
@@ -62,7 +65,8 @@ export default function LogsPage() {
         }
     };
 
-    const toggleGroup = (clientId: string) => {
+    const toggleGroup = (clientId: string, e?: React.MouseEvent) => {
+        if (e) e.stopPropagation();
         const newExpanded = new Set(expandedClients);
         if (newExpanded.has(clientId)) {
             newExpanded.delete(clientId);
@@ -70,6 +74,11 @@ export default function LogsPage() {
             newExpanded.add(clientId);
         }
         setExpandedClients(newExpanded);
+    };
+
+    const handleRowClick = (log: Log) => {
+        setSelectedLog(log);
+        setShowModal(true);
     };
 
     const filteredLogs = logs.filter(log => {
@@ -97,46 +106,60 @@ export default function LogsPage() {
     // Dynamic event types for filter
     const eventTypes = Array.from(new Set(logs.map(l => l.eventType)));
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-full">
-                <div className="text-lg text-text-secondary animate-pulse">Loading system logs...</div>
-            </div>
-        );
-    }
-
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
+        <div className="space-y-6 animate-fade-in relative">
+            <LogDetailsModal
+                log={selectedLog}
+                isOpen={showModal}
+                onClose={() => {
+                    setShowModal(false);
+                    setSelectedLog(null);
+                }}
+            />
+
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-text-primary">System Telemetry</h1>
-                    <p className="text-text-secondary mt-1">Raw telemetry and event logs</p>
+                    <h1 className="text-2xl font-bold text-text-primary flex flex-wrap items-center gap-3">
+                        System Telemetry
+                        {!loading && stats?.byType && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                {stats.byType.slice(0, 3).map((stat: any) => (
+                                    <span key={stat.eventType} className="text-xs font-semibold text-brand-navy bg-brand-navy/10 border border-brand-navy/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                                        <Activity className="w-3.5 h-3.5" /> {stat.count} {stat.eventType}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </h1>
+                    <p className="text-text-tertiary text-sm mt-2">Raw telemetry and event logs across all components.</p>
                 </div>
                 <div className="flex space-x-2">
-                    <button
-                        onClick={() => setViewMode('list')}
-                        className={`btn ${viewMode === 'list' ? 'btn-primary' : 'btn-secondary'}`}
-                    >
-                        List View
-                    </button>
-                    <button
-                        onClick={() => setViewMode('grouped')}
-                        className={`btn ${viewMode === 'grouped' ? 'btn-primary' : 'btn-secondary'}`}
-                    >
-                        Group by Client
-                    </button>
+                    <div className="flex bg-bg-secondary border border-border-medium rounded-md overflow-hidden">
+                        <button
+                            onClick={() => setViewMode('list')}
+                            className={`px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${viewMode === 'list' ? 'bg-bg-tertiary text-text-primary' : 'text-text-tertiary hover:text-text-secondary'}`}
+                        >
+                            List View
+                        </button>
+                        <button
+                            onClick={() => setViewMode('grouped')}
+                            className={`px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer ${viewMode === 'grouped' ? 'bg-bg-tertiary text-text-primary' : 'text-text-tertiary hover:text-text-secondary'}`}
+                        >
+                            Grouped
+                        </button>
+                    </div>
                 </div>
             </div>
 
             {/* Log Type Tabs */}
-            <div className="flex gap-0 border-b border-border-medium">
+            <div className="flex gap-6 border-b border-border-subtle">
                 {(['all', 'system', 'audit'] as const).map(tab => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
-                        className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${activeTab === tab
+                        className={`flex items-center gap-2 pb-3 px-1 text-sm font-medium border-b-2 transition-colors cursor-pointer ${activeTab === tab
                                 ? 'border-text-primary text-text-primary'
-                                : 'border-transparent text-text-secondary hover:text-text-primary'
+                                : 'border-transparent text-text-tertiary hover:text-text-secondary'
                             }`}
                     >
                         {tab === 'all' ? 'All Logs' : tab === 'system' ? 'System Logs' : 'Audit Logs'}
@@ -144,23 +167,10 @@ export default function LogsPage() {
                 ))}
             </div>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                {stats?.byType?.slice(0, 4).map((stat: any) => (
-                    <div key={stat.eventType} className="card p-4 flex items-center justify-between">
-                        <div>
-                            <p className="text-text-secondary text-sm uppercase font-semibold truncate max-w-[120px]" title={stat.eventType}>{stat.eventType}</p>
-                            <p className="text-2xl font-bold text-text-primary mt-1">{stat.count}</p>
-                        </div>
-                        <Activity className="w-8 h-8 text-secondary" />
-                    </div>
-                ))}
-            </div>
-
             {/* Filters */}
             <div className="card p-4">
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div className="relative">
+                <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
+                    <div className="relative search-input md:col-span-2">
                         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-text-tertiary w-4 h-4" />
                         <input
                             type="text"
@@ -196,34 +206,33 @@ export default function LogsPage() {
                         </select>
                     </div>
                     <div>
-                        <label className="block text-xs text-text-tertiary mb-1">From</label>
                         <input
                             type="date"
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
                             className="w-full"
+                            title="From Date"
                         />
                     </div>
-                    <div>
-                        <label className="block text-xs text-text-tertiary mb-1">To</label>
+                    <div className="flex items-center gap-2">
                         <input
                             type="date"
                             value={endDate}
                             onChange={(e) => setEndDate(e.target.value)}
                             className="w-full"
+                            title="To Date"
                         />
-                    </div>
-                    <div className="flex items-end gap-2">
                         <button
                             onClick={fetchData}
-                            className="btn btn-primary w-full"
+                            className="btn btn-primary px-3 h-10 shrink-0"
+                            title="Apply Filters"
                         >
-                            Apply
+                            <Filter className="w-4 h-4" />
                         </button>
                         {(startDate || endDate) && (
                             <button
-                                onClick={() => { setStartDate(''); setEndDate(''); }}
-                                className="btn btn-secondary whitespace-nowrap"
+                                onClick={() => { setStartDate(''); setEndDate(''); fetchData(); }}
+                                className="btn btn-secondary px-3 h-10 shrink-0"
                                 title="Clear dates"
                             >
                                 ✕
@@ -234,109 +243,126 @@ export default function LogsPage() {
             </div>
 
             {/* Logs Content */}
-            <div className="space-y-4">
-                {viewMode === 'list' ? (
-                    <div className="card overflow-hidden">
-                        <table>
+            <div className="card overflow-hidden">
+                {loading ? (
+                    <div className="flex items-center justify-center py-24 text-text-tertiary text-sm">
+                        Loading system logs...
+                    </div>
+                ) : filteredLogs.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-24 text-text-tertiary">
+                        <FileText className="w-12 h-12 mb-4 opacity-20" />
+                        <p className="text-base font-medium text-text-secondary">No logs found matching criteria</p>
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr>
                                     <th>Event Type</th>
                                     <th>Payload Preview</th>
-                                    <th>Organization</th>
+                                    {viewMode === 'list' && <th>Organization</th>}
                                     <th>Sensor</th>
                                     <th>Time</th>
+                                    <th></th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                {filteredLogs.length > 0 ? (
-                                    filteredLogs.map((log) => (
-                                        <tr key={log.id}>
+                            {viewMode === 'list' ? (
+                                <tbody>
+                                    {filteredLogs.map((log) => (
+                                        <tr 
+                                            key={log.id}
+                                            onClick={() => handleRowClick(log)}
+                                            className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors group"
+                                        >
                                             <td>
-                                                <span className="text-xs font-mono text-text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium">
+                                                <span className="text-[11px] font-mono font-semibold text-text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium tracking-wide">
                                                     {log.eventType}
                                                 </span>
                                             </td>
                                             <td>
-                                                <div className="text-xs font-mono text-text-tertiary truncate max-w-sm">
+                                                <div className="text-[11px] font-mono text-text-tertiary truncate max-w-xs xl:max-w-md bg-bg-primary border border-border-subtle px-2 py-1 rounded">
                                                     {JSON.stringify(log.payload)}
                                                 </div>
                                             </td>
-                                            <td className="text-sm text-text-secondary">{log.client?.name}</td>
-                                            <td className="text-sm text-text-secondary font-mono text-xs">{log.sensor?.hostname}</td>
-                                            <td className="text-xs text-text-secondary">
+                                            <td className="text-sm text-text-secondary">{log.client?.name || 'System'}</td>
+                                            <td className="text-sm text-text-secondary font-mono text-[11px]">{log.sensor?.hostname || 'N/A'}</td>
+                                            <td className="text-xs text-text-secondary font-mono">
                                                 {new Date(log.timestamp).toLocaleString()}
                                             </td>
+                                            <td>
+                                                <button 
+                                                    className="p-1.5 text-text-tertiary hover:text-text-primary rounded-[var(--radius-sm)] transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                                    title="View Details"
+                                                >
+                                                    <ChevronRight className="w-4 h-4" />
+                                                </button>
+                                            </td>
                                         </tr>
-                                    ))
-                                ) : (
-                                    <tr>
-                                        <td colSpan={5} className="text-center py-8 text-text-secondary">
-                                            No logs found matching your criteria.
-                                        </td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    Object.entries(groupedLogs).map(([clientId, group]) => (
-                        <div key={clientId} className="card overflow-hidden">
-                            <button
-                                onClick={() => toggleGroup(clientId)}
-                                className="w-full px-6 py-4 flex items-center justify-between hover:bg-bg-tertiary/50 transition-colors"
-                            >
-                                <div className="flex items-center space-x-4">
-                                    <div className="p-2 rounded-lg bg-bg-tertiary text-text-secondary">
-                                        <Terminal className="w-5 h-5" />
-                                    </div>
-                                    <div className="text-left">
-                                        <h3 className="text-lg font-bold text-text-primary">{group.name}</h3>
-                                        <p className="text-sm text-text-secondary">{group.logs.length} Log Entries</p>
-                                    </div>
-                                </div>
-                                {expandedClients.has(clientId) ? (
-                                    <ChevronDown className="w-5 h-5 text-text-secondary" />
-                                ) : (
-                                    <ChevronRight className="w-5 h-5 text-text-secondary" />
-                                )}
-                            </button>
-
-                            {expandedClients.has(clientId) && (
-                                <div className="border-t border-border-medium">
-                                    <table>
-                                        <thead>
-                                            <tr>
-                                                <th>Event Type</th>
-                                                <th>Payload Preview</th>
-                                                <th>Sensor</th>
-                                                <th>Time</th>
+                                    ))}
+                                </tbody>
+                            ) : (
+                                Object.entries(groupedLogs).map(([clientId, group]) => {
+                                    const isExpanded = expandedClients.has(clientId);
+                                    
+                                    return (
+                                        <tbody key={clientId} className="border-b last:border-0 border-border-subtle">
+                                            <tr 
+                                                onClick={(e) => toggleGroup(clientId, e)} 
+                                                className="cursor-pointer border-b border-border-subtle hover:bg-bg-tertiary/30 transition-colors"
+                                            >
+                                                <td colSpan={6} className="py-3">
+                                                    <div className="flex items-center justify-between pr-4">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="p-1.5 rounded-[var(--radius-sm)] bg-bg-tertiary text-text-secondary border border-border-medium">
+                                                                <Terminal className="w-4 h-4" />
+                                                            </div>
+                                                            <div className="text-left">
+                                                                <h3 className="text-sm font-bold text-text-primary">{group.name}</h3>
+                                                                <p className="text-xs text-text-tertiary mt-0.5">{group.logs.length} Log Entries</p>
+                                                            </div>
+                                                        </div>
+                                                        <button className="text-text-tertiary hover:text-text-primary p-1 rounded transition-colors">
+                                                            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                                        </button>
+                                                    </div>
+                                                </td>
                                             </tr>
-                                        </thead>
-                                        <tbody>
-                                            {group.logs.map((log) => (
-                                                <tr key={log.id}>
-                                                    <td className="w-32">
-                                                        <span className="text-xs font-mono text-text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium">
+                                            {isExpanded && group.logs.map((log) => (
+                                                <tr
+                                                    key={log.id}
+                                                    onClick={() => handleRowClick(log)}
+                                                    className="hover:bg-bg-tertiary/50 cursor-pointer transition-colors group bg-bg-secondary/30"
+                                                >
+                                                    <td className="pl-6">
+                                                        <span className="text-[11px] font-mono font-semibold text-text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium tracking-wide">
                                                             {log.eventType}
                                                         </span>
                                                     </td>
                                                     <td>
-                                                        <div className="text-xs font-mono text-text-tertiary truncate max-w-md">
+                                                        <div className="text-[11px] font-mono text-text-tertiary truncate max-w-xs xl:max-w-md bg-bg-primary border border-border-subtle px-2 py-1 rounded">
                                                             {JSON.stringify(log.payload)}
                                                         </div>
                                                     </td>
-                                                    <td className="text-sm text-text-secondary font-mono text-xs">{log.sensor?.hostname}</td>
-                                                    <td className="text-xs text-text-secondary">
+                                                    <td className="text-sm text-text-secondary font-mono text-[11px]">{log.sensor?.hostname || 'N/A'}</td>
+                                                    <td className="text-xs text-text-secondary font-mono">
                                                         {new Date(log.timestamp).toLocaleString()}
+                                                    </td>
+                                                    <td>
+                                                        <button 
+                                                            className="p-1.5 text-text-tertiary hover:text-text-primary rounded-[var(--radius-sm)] transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                                                            title="View Details"
+                                                        >
+                                                            <ChevronRight className="w-4 h-4" />
+                                                        </button>
                                                     </td>
                                                 </tr>
                                             ))}
                                         </tbody>
-                                    </table>
-                                </div>
+                                    );
+                                })
                             )}
-                        </div>
-                    ))
+                        </table>
+                    </div>
                 )}
             </div>
         </div>

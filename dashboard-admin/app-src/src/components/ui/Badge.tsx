@@ -3,7 +3,7 @@
 import React from 'react';
 import styles from './Badge.module.css';
 
-export type BadgeVariant = 'critical' | 'high' | 'medium' | 'low' | 'online' | 'offline' | 'degraded' | 'default' | 'new' | 'acknowledged' | 'dismissed';
+export type BadgeVariant = 'critical' | 'high' | 'medium' | 'low' | 'online' | 'offline' | 'degraded' | 'default' | 'new' | 'acknowledged' | 'dismissed' | 'warning' | 'active' | 'inactive';
 
 interface BadgeProps {
     children: React.ReactNode;

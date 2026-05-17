@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -19,8 +19,12 @@ import { ReportsModule } from './reports/reports.module';
 import { HealthModule } from './health/health.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { IntegrationsModule } from './integrations/integrations.module';
+import { MlModule } from './ml/ml.module';
+import { AgentsModule } from './agents/agents.module';
+import { DownloadModule } from './download/download.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { TenantContextMiddleware } from './common/middleware/tenant-context.middleware';
 
 @Module({
   imports: [
@@ -36,17 +40,17 @@ import { AppService } from './app.service';
         {
           name: 'short',
           ttl: 1000,    // 1 second window
-          limit: 10,    // 10 requests per second
+          limit: 60,    // 60 requests per second (dashboard fires many parallel calls on load)
         },
         {
           name: 'medium',
           ttl: 60000,   // 1 minute window
-          limit: 100,   // 100 requests per minute
+          limit: 500,   // 500 requests per minute
         },
         {
           name: 'long',
           ttl: 3600000, // 1 hour window
-          limit: 1000,  // 1000 requests per hour
+          limit: 2000,  // 2000 requests per hour
         },
       ],
     }),
@@ -84,6 +88,9 @@ import { AppService } from './app.service';
     HealthModule,
     MetricsModule,
     IntegrationsModule,
+    MlModule,
+    AgentsModule,
+    DownloadModule,
   ],
   controllers: [AppController],
   providers: [
@@ -100,4 +107,15 @@ import { AppService } from './app.service';
     },
   ],
 })
-export class AppModule { }
+export class AppModule implements NestModule {
+    /**
+     * Register the tenant-context middleware globally.
+     * Sets app.current_client_id on the PostgreSQL session for every
+     * authenticated request, enabling Row-Level Security enforcement.
+     */
+    configure(consumer: MiddlewareConsumer) {
+        consumer
+            .apply(TenantContextMiddleware)
+            .forRoutes('*');
+    }
+}

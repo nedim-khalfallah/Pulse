@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { LayoutGrid, Table as TableIcon, Clock, Eye, Check, X as XIcon, Download, Search, CheckSquare, Trash2 } from 'lucide-react';
+import { LayoutGrid, Table as TableIcon, Clock, Eye, Check, X as XIcon, Download, Search, CheckSquare, Trash2, ShieldAlert } from 'lucide-react';
 import { alertsService, reportsService } from '@/lib/api-services';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
@@ -142,13 +142,21 @@ export default function AlertsPage() {
         }
     };
 
-    const handleExportCSV = async () => {
+    const handleExportCSV = () => {
         try {
             setIsExporting(true);
-            const blob = await reportsService.exportAlerts({
-                severity: severityFilter !== 'all' ? severityFilter : undefined,
-                status: statusFilter !== 'all' ? statusFilter : undefined,
-            });
+            const header = ['ID', 'Rule Name', 'Severity', 'Status', 'Sensor ID', 'Timestamp', 'Description'];
+            const rows = filteredAlerts.map(a => [
+                a.id,
+                `"${a.ruleName?.replace(/"/g, '""') ?? ''}"`,
+                a.severity,
+                a.status,
+                a.sensorId ?? '',
+                new Date(a.timestamp).toISOString(),
+                `"${a.ruleDescription?.replace(/"/g, '""') ?? ''}"`,
+            ]);
+            const csv = [header, ...rows].map(r => r.join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
 
             const url = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
@@ -261,7 +269,7 @@ export default function AlertsPage() {
                     <h1 className={styles.title}>{t('alerts.title')}</h1>
                     <p className={styles.subtitle}>{t('alerts.subtitle')}</p>
                 </div>
-                <div className={styles.viewToggle}>
+                <div className={styles.headerActions}>
                     <button
                         className={styles.exportBtn}
                         onClick={handleExportCSV}
@@ -271,20 +279,22 @@ export default function AlertsPage() {
                         <Download size={16} />
                         {isExporting ? 'Exporting...' : 'Export CSV'}
                     </button>
-                    <button
-                        className={`${styles.toggleBtn} ${viewMode === 'card' ? styles.active : ''}`}
-                        onClick={() => setViewMode('card')}
-                    >
-                        <LayoutGrid size={16} />
-                        {t('alerts.viewCards')}
-                    </button>
-                    <button
-                        className={`${styles.toggleBtn} ${viewMode === 'table' ? styles.active : ''}`}
-                        onClick={() => setViewMode('table')}
-                    >
-                        <TableIcon size={16} />
-                        {t('alerts.viewTable')}
-                    </button>
+                    <div className={styles.viewToggle}>
+                        <button
+                            className={`${styles.toggleBtn} ${viewMode === 'card' ? styles.active : ''}`}
+                            onClick={() => setViewMode('card')}
+                        >
+                            <LayoutGrid size={16} />
+                            {t('alerts.viewCards')}
+                        </button>
+                        <button
+                            className={`${styles.toggleBtn} ${viewMode === 'table' ? styles.active : ''}`}
+                            onClick={() => setViewMode('table')}
+                        >
+                            <TableIcon size={16} />
+                            {t('alerts.viewTable')}
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -355,7 +365,10 @@ export default function AlertsPage() {
             {isLoading ? (
                 <div className={styles.loadingState}>Loading alerts...</div>
             ) : filteredAlerts.length === 0 ? (
-                <div className={styles.emptyState}>No alerts match your filters.</div>
+                <div className={styles.emptyState}>
+                    <ShieldAlert size={48} style={{ margin: '0 auto 1rem', opacity: 0.2 }} />
+                    <p>No alerts match your filters.</p>
+                </div>
             ) : viewMode === 'card' ? (
                 <div className={styles.alertsGrid}>
                     {/* Select all row */}

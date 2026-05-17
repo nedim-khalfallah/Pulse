@@ -86,8 +86,8 @@ export default function HomePage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-text-primary">Organization Overview</h1>
-        <p className="text-text-secondary mt-2">Global health monitoring across all clients</p>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '40px', fontWeight: 400, color: '#AAFFC7', marginBottom: '4px', lineHeight: 1.15 }}>Organization Overview</h1>
+        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--text-tertiary)', marginTop: '4px' }}>Global health monitoring across all clients</p>
       </div>
 
       {/* Global Stats Grid - now 5 columns or wrap nicely */}
@@ -95,47 +95,47 @@ export default function HomePage() {
         {/* Total Clients */}
         <div className="card p-6 flex items-center justify-between">
           <div>
-            <p className="text-text-secondary text-sm font-medium">Organizations</p>
-            <p className="text-3xl font-bold text-text-primary mt-1">{stats?.clients?.length || 0}</p>
+            <p style={{ fontFamily: 'var(--font-data)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Organizations</p>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: '40px', fontWeight: 400, color: 'var(--text-primary)', lineHeight: 1, marginTop: '4px' }}>{stats?.clients?.length || 0}</p>
           </div>
-          <div className="p-3 bg-bg-elevated rounded-lg border border-border-medium">
-            <Users className="w-6 h-6 text-text-primary" />
+          <div className="p-3 rounded-lg" style={{ background: 'rgba(103,192,144,0.1)', border: '1px solid var(--border-primary)' }}>
+            <Users className="w-6 h-6" style={{ color: '#67C090' }} />
           </div>
         </div>
 
         {/* Global Sensors */}
         <div className="card p-6 flex items-center justify-between">
           <div>
-            <p className="text-text-secondary text-sm font-medium">Total Sensors</p>
-            <p className="text-3xl font-bold text-text-primary mt-1">{stats?.sensors.total || 0}</p>
-            <p className="text-xs text-status-success mt-1">{stats?.sensors.online} Online</p>
+            <p style={{ fontFamily: 'var(--font-data)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Total Sensors</p>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: '40px', fontWeight: 400, color: 'var(--text-primary)', lineHeight: 1, marginTop: '4px' }}>{stats?.sensors.total || 0}</p>
+            <p className="text-xs mt-1" style={{ color: '#10b981' }}>{stats?.sensors.online} Online</p>
           </div>
-          <div className="p-3 bg-bg-elevated rounded-lg border border-border-medium">
-            <Radio className="w-6 h-6 text-text-primary" />
+          <div className="p-3 rounded-lg" style={{ background: 'rgba(103,192,144,0.1)', border: '1px solid var(--border-primary)' }}>
+            <Radio className="w-6 h-6" style={{ color: '#67C090' }} />
           </div>
         </div>
 
         {/* Global Alerts */}
         <div className="card p-6 flex items-center justify-between">
           <div>
-            <p className="text-text-secondary text-sm font-medium">Active Alerts</p>
-            <p className="text-3xl font-bold text-text-primary mt-1">{stats?.alerts.total || 0}</p>
-            <p className="text-xs text-status-critical mt-1">{stats?.alerts.critical} Critical</p>
+            <p style={{ fontFamily: 'var(--font-data)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Active Alerts</p>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: '40px', fontWeight: 400, color: 'var(--text-primary)', lineHeight: 1, marginTop: '4px' }}>{stats?.alerts.total || 0}</p>
+            <p className="text-xs mt-1" style={{ color: '#ef4444' }}>{stats?.alerts.critical} Critical</p>
           </div>
-          <div className="p-3 bg-bg-elevated rounded-lg border border-border-medium">
-            <AlertTriangle className="w-6 h-6 text-text-primary" />
+          <div className="p-3 rounded-lg" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
+            <AlertTriangle className="w-6 h-6" style={{ color: '#ef4444' }} />
           </div>
         </div>
 
         {/* Financial Health */}
         <div className="card p-6 flex items-center justify-between">
           <div>
-            <p className="text-text-secondary text-sm font-medium">Total ARR</p>
-            <p className="text-3xl font-bold text-text-primary mt-1">{stats?.finance?.totalRevenue.toLocaleString()}</p>
+            <p style={{ fontFamily: 'var(--font-data)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)' }}>Total ARR</p>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: '40px', fontWeight: 400, color: '#67C090', lineHeight: 1, marginTop: '4px' }}>{stats?.finance?.totalRevenue.toLocaleString()}</p>
             <p className="text-xs text-text-tertiary mt-1">{stats?.finance?.currency}</p>
           </div>
-          <div className="p-3 bg-bg-elevated rounded-lg border border-border-medium">
-            <DollarSign className="w-6 h-6 text-status-success" />
+          <div className="p-3 rounded-lg" style={{ background: 'rgba(103,192,144,0.1)', border: '1px solid var(--border-primary)' }}>
+            <DollarSign className="w-6 h-6" style={{ color: '#67C090' }} />
           </div>
         </div>
 
@@ -154,8 +154,8 @@ export default function HomePage() {
       {/* Client Health Grid */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-text-primary">Client Health Overview</h2>
-          <Link href="/sensors" className="text-sm text-text-secondary hover:text-text-primary flex items-center">
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '28px', fontWeight: 400, color: '#AAFFC7' }}>Client Health Overview</h2>
+          <Link href="/sensors" className="text-sm flex items-center" style={{ color: 'var(--color-sage)', fontFamily: 'var(--font-sans)' }}>
             View All Sensors <ArrowRight className="w-4 h-4 ml-1" />
           </Link>
         </div>
@@ -183,7 +183,8 @@ export default function HomePage() {
                       <span className="font-medium text-text-primary">{client.online}/{client.total} Online</span>
                     </div>
                     <div className="w-full h-2 bg-bg-tertiary rounded-full overflow-hidden flex">
-                      <div style={{ width: `${(client.online / client.total) * 100}%` }} className="bg-status-success h-full" />
+                      {/* Sensor bar: Online=Sage, Offline=red, Degraded=amber */}
+                      <div style={{ width: `${(client.online / client.total) * 100}%` }} className="h-full" style={{ background: '#67C090' }} />
                       <div style={{ width: `${(client.offline / client.total) * 100}%` }} className="bg-status-critical h-full" />
                       <div style={{ width: `${(client.degraded / client.total) * 100}%` }} className="bg-status-warning h-full" />
                     </div>
@@ -197,7 +198,7 @@ export default function HomePage() {
                     </span>
                   </div>
 
-                  <Link href={`/sensors?clientId=${client.clientId}`} className="btn btn-secondary w-full justify-center mt-2 group-hover:border-text-primary">
+                  <Link href={`/sensors?clientId=${client.clientId}`} className="btn btn-secondary w-full justify-center mt-2">
                     Manage Client
                   </Link>
                 </div>

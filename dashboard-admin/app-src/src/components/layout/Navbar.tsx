@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, AlertTriangle, Radio, FileText, User, LogOut, ChevronDown, BookOpen, HelpCircle, Bell } from 'lucide-react';
+import { LayoutDashboard, AlertTriangle, Radio, FileText, User, LogOut, ChevronDown, BookOpen, HelpCircle, Bell, CreditCard } from 'lucide-react';
+import Image from 'next/image';
 import NotificationsMenu from '../common/NotificationsMenu';
 import LanguageSwitcher from '../common/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -104,13 +105,20 @@ export default function Navbar() {
         { href: '/sensors', label: t('nav.sensors'), icon: <Radio size={16} /> },
         { href: '/logs', label: t('nav.logs'), icon: <FileText size={16} /> },
         { href: '/reports', label: t('nav.reports'), icon: <BookOpen size={16} /> },
+        { href: '/subscription', label: t('nav.subscription') || 'Subscription', icon: <CreditCard size={16} /> },
         { href: '/help', label: t('nav.help'), icon: <HelpCircle size={16} /> },
     ];
 
     return (
         <nav className={`${styles.navbar} ${!isVisible ? styles.hidden : ''}`}>
             <div className={styles.logo}>
-                <div className={styles.logoIcon}>V</div>
+                <Image
+                    src="/pulse-logo-icon.png"
+                    alt="Pulse"
+                    width={32}
+                    height={32}
+                    className="object-contain"
+                />
             </div>
 
             <div className={styles.navLinks}>

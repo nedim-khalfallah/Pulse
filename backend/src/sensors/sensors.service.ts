@@ -24,9 +24,10 @@ export class SensorsService {
      * Auto-register a sensor using client API key (no JWT required)
      */
     async autoRegister(apiKey: string, dto: AutoRegisterSensorDto, ipAddress: string) {
-        // 1. Find client by API key
+        // 1. Find client by API key, including pricingPlan relation
         const client = await this.clientsRepository.findOne({
-            where: { apiKey, deletedAt: IsNull() }
+            where: { apiKey, deletedAt: IsNull() },
+            relations: ['pricingPlan']
         });
 
         if (!client) {
@@ -43,10 +44,14 @@ export class SensorsService {
         // 2. Check quota (soft limit - alert only, never block)
         const sensorCount = await this.sensorsRepository.count({ where: { clientId: client.id, deletedAt: IsNull() } });
 
-        if (sensorCount >= client.maxSensors) {
+        const overrides = client.customPlanOverrides || {};
+        const plan = (client.pricingPlan || {}) as any;
+        const maxSensors = overrides.maxSensors ?? client.maxSensors ?? plan.sensors ?? 10;
+
+        if (sensorCount >= maxSensors) {
             // Log quota exceeded but allow registration
             this.logger.warn(
-                `Sensor quota exceeded for client ${client.slug}: ${sensorCount}/${client.maxSensors}. ` +
+                `Sensor quota exceeded for client ${client.slug}: ${sensorCount}/${maxSensors}. ` +
                 `Allowing registration of ${dto.serialNumber} (soft limit).`
             );
             // TODO: Create system alert for super admin dashboard
@@ -70,7 +75,7 @@ export class SensorsService {
             sensorId: sensor.id,
             clientId: client.id,
             clientSlug: client.slug,
-            quotaStatus: sensorCount >= client.maxSensors ? 'exceeded' : 'ok',
+            quotaStatus: sensorCount >= maxSensors ? 'exceeded' : 'ok',
             message: 'Sensor registered successfully'
         };
     }
@@ -85,6 +90,7 @@ export class SensorsService {
         }
         return this.sensorsRepository.find({
             where,
+            relations: ['metadata'],
             order: { lastSeenAt: 'DESC' },
         });
     }
@@ -114,14 +120,26 @@ export class SensorsService {
      * Get status counts for a specific client's sensors
      */
     async getStatusCounts(clientId: string) {
-        const sensors = await this.sensorsRepository.find({
-            where: { clientId, deletedAt: IsNull() }
-        });
+        const [sensors, client] = await Promise.all([
+            this.sensorsRepository.find({
+                where: { clientId, deletedAt: IsNull() }
+            }),
+            this.clientsRepository.findOne({
+                where: { id: clientId as any, deletedAt: IsNull() },
+                relations: ['pricingPlan']
+            })
+        ]);
+
+        const overrides = client?.customPlanOverrides || {};
+        const plan = (client?.pricingPlan || {}) as any;
+        const maxSensors = overrides.maxSensors ?? client?.maxSensors ?? plan.sensors ?? 10;
+
         const counts = {
             active: sensors.filter(s => s.status === 'active').length,
             inactive: sensors.filter(s => s.status === 'inactive').length,
             maintenance: sensors.filter(s => s.status === 'maintenance').length,
             total: sensors.length,
+            maxSensors: maxSensors,
         };
         return counts;
     }

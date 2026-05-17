@@ -1,0 +1,75 @@
+<UserControl x:Class="Pulse.Setup.UI.Views.InstallingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
+
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                MinWidth="400">
+
+        <!-- Installation Icon/Spinner -->
+        <Grid HorizontalAlignment="Center" Margin="0,20,0,32">
+            <Ellipse Style="{StaticResource Spinner}"
+                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+
+            <Border Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}, ConverterParameter=Inverse}"
+                    Width="60" Height="60" CornerRadius="30" Background="{StaticResource BrandMintBrush}">
+                 <TextBlock Text="📦" FontSize="28"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+        </Grid>
+
+        <!-- Progress Info -->
+        <StackPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" 
+                    HorizontalAlignment="Center">
+            <TextBlock Text="Deploying Security Agent" 
+                       Style="{StaticResource H2}" 
+                       HorizontalAlignment="Center" 
+                       Margin="0,0,0,8"/>
+            <TextBlock Text="{Binding StatusText}" 
+                       Style="{StaticResource BodySecondary}" 
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       Opacity="0.7"/>
+            
+            <!-- Progress Bar (Simulated) -->
+            <Border Height="8" Width="300" Background="#15124170" 
+                    CornerRadius="4" Margin="0,24,0,0">
+                <Border HorizontalAlignment="Left" Width="180" 
+                        Background="{StaticResource BrandSageBrush}" 
+                        CornerRadius="4">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="10" Color="#67C090" Opacity="0.4" ShadowDepth="0"/>
+                    </Border.Effect>
+                </Border>
+            </Border>
+        </StackPanel>
+
+        <!-- Error Panel -->
+        <StackPanel Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
+                    HorizontalAlignment="Center">
+
+            <Border Background="#10EF4444" BorderBrush="#30EF4444" 
+                    BorderThickness="1" CornerRadius="12" Padding="24"
+                    MaxWidth="420" Margin="0,0,0,24">
+                <StackPanel>
+                    <TextBlock Text="⚠️  Deployment Failed" 
+                               Style="{StaticResource H2}" 
+                               Foreground="{StaticResource ErrorBrush}"
+                               HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                    <TextBlock Text="{Binding ErrorMessage}"
+                               Style="{StaticResource Body}"
+                               TextAlignment="Center"
+                               FontSize="13"/>
+                </StackPanel>
+            </Border>
+
+            <Button Content="Try Again"
+                    Command="{Binding RetryCommand}"
+                    Style="{StaticResource PrimaryButton}"
+                    HorizontalAlignment="Center"/>
+        </StackPanel>
+
+    </StackPanel>
+</UserControl>

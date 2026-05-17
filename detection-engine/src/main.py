@@ -4,12 +4,14 @@ VetraGuard Detection Engine - Main Application
 Entry point for the detection engine.
 """
 
+import json
 import logging
 import os
 import signal
 import sys
 import time
 import yaml
+from datetime import datetime, timezone
 from pathlib import Path
 
 from mqtt_subscriber import MQTTSubscriber
@@ -18,6 +20,10 @@ from rule_engine import RuleEngine
 from alert_generator import AlertGenerator
 from database import Database
 from correlation_engine import CorrelationEngine
+from ml_detector import MLDetector
+from geoip import GeoIPEnricher
+from threat_intel import ThreatIntelEnricher
+from sigma_sync import SigmaSyncService
 
 
 # Configure logging
@@ -50,14 +56,32 @@ class DetectionEngine:
         self.telemetry_parser = None
         self.mqtt_subscriber = None
         self.correlation_engine = None
+        self.ml_detector = None
+        self.geoip_enricher = None
+        self.threat_intel_enricher = None
+        self.sigma_sync = None
 
     def _load_config(self, config_path: str) -> dict:
-        """Load configuration from YAML file."""
+        """Load configuration from YAML file, with env var overrides for secrets."""
         try:
             with open(config_path, "r") as f:
                 config = yaml.safe_load(f)
                 logger.info(f"Loaded configuration from {config_path}")
-                return config
+
+            # Allow environment variables to override YAML secrets.
+            # This lets Docker Compose inject passwords from the root .env
+            # without storing real credentials in the committed config file.
+            import os
+            if "database" in config:
+                pg_pass = os.getenv("POSTGRES_PASSWORD")
+                if pg_pass:
+                    config["database"]["password"] = pg_pass
+            if "mqtt" in config:
+                mqtt_pass = os.getenv("MQTT_PASSWORD")
+                if mqtt_pass:
+                    config["mqtt"]["password"] = mqtt_pass
+
+            return config
         except Exception as e:
             logger.error(f"Failed to load configuration: {e}")
             sys.exit(1)
@@ -74,9 +98,9 @@ class DetectionEngine:
             logger.warning(f"Database initialization failed: {e}")
             logger.warning("Continuing without database storage")
 
-        # Initialize rule engine
+        # Initialize rule engine — loads YAML file rules + approved DB (Sigma) rules
         rules_dir = self.config.get("rules", {}).get("directory", "config/rules")
-        self.rule_engine = RuleEngine(rules_dir)
+        self.rule_engine = RuleEngine(rules_dir, database=self.database)
 
         # Initialize correlation engine (for multi-step attack detection)
         correlation_config = self.config.get("correlation", {})
@@ -89,11 +113,128 @@ class DetectionEngine:
         # Initialize telemetry parser
         self.telemetry_parser = TelemetryParser()
 
+        # Initialize ML detector (loads models from disk)
+        ml_config = self.config.get("ml", {})
+        ml_enabled = ml_config.get("enabled", True)
+        self.ml_detector = MLDetector(enabled=ml_enabled)
+        self.ml_detector.load()
+
         # Initialize MQTT subscriber
         mqtt_config = self.config.get("mqtt", {})
         self.mqtt_subscriber = MQTTSubscriber(mqtt_config, self._handle_message)
 
+        # Initialize Geo-IP enricher
+        geoip_config = self.config.get("geoip", {})
+        if geoip_config.get("enabled", False):
+            self.geoip_enricher = GeoIPEnricher(
+                country_db=geoip_config.get("country_db", "/app/geoip/GeoLite2-Country.mmdb"),
+                asn_db=geoip_config.get("asn_db", "/app/geoip/GeoLite2-ASN.mmdb"),
+            )
+        else:
+            logger.info("Geo-IP enrichment disabled in config")
+
+        # Initialize Threat Intelligence enricher (OTX)
+        ti_config = self.config.get("threat_intel", {})
+        if ti_config.get("enabled", False):
+            self.threat_intel_enricher = ThreatIntelEnricher(ti_config)
+            self.threat_intel_enricher.start_background_fetch()
+        else:
+            logger.info("Threat intelligence enrichment disabled in config")
+
+        # Initialize Sigma rule sync (starts background thread + initial sync)
+        sigma_config = self.config.get("sigma_sync", {})
+        if sigma_config.get("enabled", False):
+            self.sigma_sync = SigmaSyncService(sigma_config, self.database)
+            self.sigma_sync.start()
+        else:
+            logger.info("Sigma rule sync disabled in config")
+
+        # Log loaded model inventory as structured JSON
+        self._log_model_inventory()
+
         logger.info("Detection engine initialized successfully")
+
+    def _log_model_inventory(self):
+        """
+        Log the model inventory as structured JSON records at startup.
+
+        Each model file gets one JSON log line so that log-aggregation tools
+        (e.g. Loki, CloudWatch, Datadog) can index and alert on model changes.
+
+        Expected output:
+            {"event": "model_loaded", "file": "network_clf.pkl",
+             "size_bytes": 2097152, "size_human": "2.0 MB",
+             "modified_at": "2025-04-20T14:32:00Z"}
+        """
+        ml_config   = self.config.get("ml", {})
+        models_dir  = Path(ml_config.get("models_dir", "ml/models"))
+
+        # Docker override: if /app/models exists (bind-mounted), prefer it
+        docker_path = Path("/app/models")
+        if docker_path.exists():
+            models_dir = docker_path
+
+        if not models_dir.exists():
+            logger.warning(
+                json.dumps({
+                    "event":   "model_inventory_skipped",
+                    "reason":  "models directory not found",
+                    "path":    str(models_dir),
+                })
+            )
+            return
+
+        model_files = sorted(models_dir.glob("*"))
+        model_files = [f for f in model_files if f.is_file()]
+
+        if not model_files:
+            logger.warning(
+                json.dumps({
+                    "event":  "model_inventory_empty",
+                    "path":   str(models_dir),
+                    "reason": "no model files found — ML predictions will be disabled",
+                })
+            )
+            return
+
+        total_bytes = 0
+        for model_file in model_files:
+            stat        = model_file.stat()
+            size_bytes  = stat.st_size
+            total_bytes += size_bytes
+            size_human  = self._human_size(size_bytes)
+            modified_at = datetime.fromtimestamp(
+                stat.st_mtime, tz=timezone.utc
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+            logger.info(
+                json.dumps({
+                    "event":       "model_loaded",
+                    "file":        model_file.name,
+                    "size_bytes":  size_bytes,
+                    "size_human":  size_human,
+                    "modified_at": modified_at,
+                    "path":        str(model_file),
+                })
+            )
+
+        logger.info(
+            json.dumps({
+                "event":        "model_inventory_complete",
+                "model_count":  len(model_files),
+                "total_size":   self._human_size(total_bytes),
+                "models_dir":   str(models_dir),
+            })
+        )
+
+    @staticmethod
+    def _human_size(size_bytes: int) -> str:
+        """Convert bytes to a human-readable string."""
+        for unit in ("B", "KB", "MB", "GB"):
+            if size_bytes < 1024:
+                return f"{size_bytes:.1f} {unit}"
+            size_bytes /= 1024
+        return f"{size_bytes:.1f} TB"
 
     def _handle_message(self, topic: str, payload: dict):
         """
@@ -104,10 +245,34 @@ class DetectionEngine:
             payload: Message payload
         """
         try:
+            # Handle status/heartbeat messages separately from telemetry
+            if "/agents/" in topic:
+                parts = topic.split("/")
+                if len(parts) >= 3:
+                    sensor_id = parts[2]
+                    if topic.endswith("/heartbeat"):
+                        logger.info(f"💓 HEARTBEAT from {sensor_id}")
+                        if self.database:
+                            self.database.update_sensor_heartbeat(sensor_id)
+                        return
+                    elif topic.endswith("/status"):
+                        is_online = payload.get("online", True)
+                        logger.info(f"📡 STATUS from {sensor_id}: {'ONLINE' if is_online else 'OFFLINE'}")
+                        if self.database:
+                            if is_online:
+                                self.database.update_sensor_heartbeat(sensor_id)
+                            else:
+                                self.database.mark_sensor_offline(sensor_id)
+                        return
+
             # Log telemetry reception
             sensor_id = payload.get("sensor_id", "unknown")
             batch_id = payload.get("batch_id", 0)
             logger.info(f"📡 TELEMETRY RECEIVED from {sensor_id} (batch {batch_id}) on topic: {topic}")
+
+            # Update sensor status in DB (mark as online)
+            if self.database:
+                self.database.update_sensor_heartbeat(sensor_id)
 
             # Parse telemetry batch
             events = self.telemetry_parser.parse_batch(topic, payload)
@@ -116,35 +281,60 @@ class DetectionEngine:
             alert_count = 0
             correlation_count = 0
 
-            # Evaluate each event against rules
+            # Evaluate each event against rules + ML
             for event in events:
                 event["sensor_id"] = sensor_id  # Ensure sensor_id is in event for correlation
+
+                # ── Enrichment layer (runs before rule engine and ML) ────────
+                if self.geoip_enricher:
+                    event = self.geoip_enricher.enrich(event)
+
+                if self.threat_intel_enricher:
+                    event = self.threat_intel_enricher.enrich(event)
+
                 matches = self.rule_engine.evaluate(event)
 
+                # ML prediction (runs regardless of rule result)
+                ml_prediction = self.ml_detector.predict(event) if self.ml_detector else None
+
                 if matches:
-                    # Event triggered one or more rules - generate alerts
                     alert_count += len(matches)
                     for match in matches:
-                        alert = self.alert_generator.generate_alert(match)
+                        # Determine detection source — hybrid if ML also fired
+                        detection_source = "hybrid" if ml_prediction else "rule"
+                        alert = self.alert_generator.generate_alert(
+                            match, detection_source=detection_source, ml_prediction=ml_prediction
+                        )
                         if alert:
                             self._process_alert(alert, event)
-                            
-                            # Add to correlation engine with matched rule
+
                             correlation_matches = self.correlation_engine.add_event(
-                                event, 
+                                event,
                                 matched_rule=match.get("rule_id")
                             )
                             correlation_count += len(correlation_matches)
-                            
-                            # Process correlation matches (multi-step attacks)
                             for corr_match in correlation_matches:
                                 self._process_correlation_match(corr_match)
+
+                    # If ML also fired on this rule-matched event, no second alert needed
+                    # (already embedded as hybrid above)
+
+                elif ml_prediction:
+                    # ML-only detection — rule engine found nothing but ML is confident
+                    alert_count += 1
+                    alert = self.alert_generator.generate_ml_alert(ml_prediction, event)
+                    if alert:
+                        self._process_alert(alert, event)
+                        correlation_matches = self.correlation_engine.add_event(event)
+                        correlation_count += len(correlation_matches)
+                        for corr_match in correlation_matches:
+                            self._process_correlation_match(corr_match)
+
                 else:
-                    # Benign event - no rules matched
+                    # Benign event — neither rule nor ML fired
                     benign_count += 1
                     self._log_benign_event(event)
-                    
-                    # Still add to correlation engine for pattern tracking
+
                     correlation_matches = self.correlation_engine.add_event(event)
                     correlation_count += len(correlation_matches)
                     for corr_match in correlation_matches:
@@ -303,6 +493,11 @@ class DetectionEngine:
 
         if self.mqtt_subscriber:
             self.mqtt_subscriber.disconnect()
+
+        if self.geoip_enricher:
+            self.geoip_enricher.close()
+
+        # Threat intel background thread is a daemon — terminates automatically
 
         if self.database:
             self.database.close()

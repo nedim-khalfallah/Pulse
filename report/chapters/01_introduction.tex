@@ -1,236 +1,93 @@
 \chapter{Introduction}
+% Brief chapter intro paragraph goes here
 The introduction chapter will present a general overview of the conducted internship. We will
 start first by introducing the host organization, then present the project context, the problems
 we are facing, the purpose of the study, the research questions, and the approach and bound-
 aries of the study.
 
-\section{Host Organization}
-The internship took place at WeMake in Tunis, Tunisia. WeMake is a 3D printer manufacturing
-startup that focuses on innovation and making 3D printing accessible and easy to use \cite{1}.
+\section{Project Context}
+% Content goes here
+This internship was hosted at WeMake during my end-of-study in Tunis, Tunisia. WeMake is a 3D printer manufacturing company that focuses on innovation and ease of access and use for 3D printing experience.
+
 Founded in 2018 by a team of two engineers, WeMake is the first African FDM 3D printer
 manufacturer. Its goal is to provide a user-friendly printing experience through a complete
 ecosystem from software to hardware that allows users to manage a fleet of printers and mon-
-itor production without bearing the complexity of current solutions \cite{2}.
+itor production without bearing the complexity of current solutions.
 
-In 2023, the company received the startup label due to its creativity in developing a
-completely new national market. They offer a range of products aimed at businesses as well as
-consumers. Additionally, they offer maintenance, modeling, printing, and unique modification
-services based on requests. They were able to obtain the label because of their ease of scaling
-throughout the country. This is due to how they resolve a major issue, which is the lack of
-alternative solutions in various industries, such as an out-of-stock gadget or a less expensive
-solution to an expensive challenge by acquiring a printer that can do the work.
+WeMake closes the gap between the user and the machine by providing state of the art IoT solutions for remote control and monitoring to manage your work and files just as you do with an ordinary paper printer. They also care about big scale 3D printing production such as 3D printing farms or small series of parts that needs to be 3D printed to reduce costs and gain time by providing fully automatic 3D printing process with the simple editing of G-code lines and the use of innovative ejecting mechanism. \cite{wemake_about}
 
-The capstone internship began on 2nd January 2026 and was supervised by the CTO
-under the Technology Department as an individual project. WeMake provided the working
-environment, technical expertise, and guidance necessary for its execution. WeMake was
-chosen to be the pilot for the first project thanks to their openness to innovation, their need for
-improved security due to networked production systems, and their being a testbed for security
-research. They also provided the supervision needed for the project.
-
-\section{Project Context}
-An IDPS, also known as an Intrusion Detection and Prevention System, is a solution that monitors
-a network, logs, for threats and takes action to stop any malicious activity that is detected.
-The widespread use of computer systems across the world has made cybersecurity an inter-
-national priority, particularly with the adoption of Intrusion Detection and Prevention Systems
-(IDPS). Since it is not feasible to build a system entirely free of vulnerabilities, IDPS technologies
-have become a vital and essential area of research \cite{4}.
-
-WeMake is an essential target for such a security solution. Their use of IoT architectures
-and multiple interconnected devices, relying primarily on encryption for communication, is not
-sufficient to consider a system ''secure''. Since cybersecurity is still in its early stages in many
-Tunisian companies and often not prioritized during development, organizations face numer-
-ous challenges and attacks that threaten availability, confidentiality, and even data integrity.
-Several zero-click attacks have harmed local projects due to the lack of early detection and
-an overreliance on commercial antivirus software and firewalls.
-
-One of the key benefits of deploying an IDPS within organizations is the addition of a
-strong and proactive security layer. This project focuses particularly on combining Host-based
-IDPS (HIDPS), and Network-based IDPS (NIDPS), which operate at the network or server layer,
-HIDPS solutions are deployed directly on individual devices within the infrastructure. This ap-
-proach offers detailed visibility into system-level activities, making it suitable for environments
-like WeMake where multiple endpoints coexist and contribute to overall system behavior.
-
-Given the increasing complexity of modern infrastructures, IDPS research remains highly
-relevant across universities and industry, driven by the need to develop more effective, adap-
-tive, and intelligent defense mechanisms.
-
+Such use of IoT devices and machines encourages the focus on the security aspect which in turn emphasizes a need for finding a way to detect and prevent potential threats. This study consists of a tool that adds a layer of security by analyzing network traffic and host activity while detecting and blocking intrusions.
 \section{Problem Statement}
-Industry 4.0, the digital transformation driving the fourth industrial revolution, is advancing at an
-exponential rate. This shift includes the digitalization of most companies, whether they operate
-in IT or not, as they migrate toward interconnected and automated environments. With digi-
-tal transformation becoming a major trend across manufacturing and industrial sectors, more
-systems are exposed to networks, especially with the rise of IoT and connected operational
-technologies. While this connectivity brings efficiency and innovation, it also introduces signifi-
-cant cybersecurity challenges \cite{5}.
+Cybersecurity investment in Tunisian industries remains unusually low, largely due to high costs and the requirement for advanced expertise.
 
-Every connected machine, sensor, printer, workstation, and controller becomes a po-
-tential entry point. This increases the attack surface and raises the number of possible threats.
-Outdated systems, unpatched software, and misconfigured services create exploitable secu-
-rity gaps that can lead to severe breaches. Attacks such as ransomware, still one of the most
-destructive threats to businesses, continue to grow. Additionally, malware, zero-click exploits,
-zero-day vulnerabilities, credential attacks, insider threats, system tampering, and lateral move-
-ment across networks pose risks that cannot be reliably detected by traditional security tools
-such as simple firewalls or standard antivirus solutions.
+At the same time, there is a strong demand for cybersecurity solutions. Small and medium-sized enterprises (SMEs) often struggle to find tools that are both affordable and easy to use. Although such tools are essential, many are not designed with the end user in mind. Their technical complexity can be overwhelming for organizations trying to adopt cybersecurity practices, especially when it is not embedded in their design approach.
 
-Most companies rely on basic protection layers and conventional endpoint security.
-While these tools are necessary, they suffer from major limitations: signature-based detection,
-inability to identify unknown or emerging attacks, lack of process-level or behavioral visibility,
-no monitoring of system calls, and no capability to correlate anomalies across devices.
-
+As a result, the core issue lies in both complexity and cost. Addressing this challenge involves developing a solution that is user-centered, cost-effective, and simplifies system security management.
 \section{Purpose of the Study}
-The purpose of this study is to design and evaluate a hybrid Host-Network Intrusion Detection
-and Prevention System (IDPS) capable of addressing the security limitations observed in tra-
-ditional endpoint protection tools. As organizations continue to adopt interconnected and
-digitally automated environments, host-level and network-level threats have become more so-
-phisticated and increasingly difficult to detect using signature-based or static mechanisms.
+The aim of this study is to design a tool that can monitor systems and help improve the security of SMEs, while still being easy for people to use.
 
-This study aims to achieve the following objectives, the first objective is to enhance
-host-level visibility by monitoring system calls, processes, behavioral patterns, and internal host
-activities that are typically overlooked by conventional security solutions. This detailed moni-
-toring capability will provide deeper insights into system-level operations and potential security
-threats.
+The idea behind this tool is to secure a system by keeping track of both incoming and outgoing traffic. It will then detect possible threats and present them in a simple, human-readable way, so users can understand what is happening without needing deep technical knowledge. Another advantage is that it reduces the need for a full technical team, since many of the security tasks are handled automatically.
 
-The second objective focuses on detecting both known and unknown attacks through
-the integration of machine learning techniques with rule-based mechanisms. This dual ap-
-proach allows the system to identify anomalies, zero-day threats, lateral movement behaviors,
-and malicious process execution that may evade traditional detection methods.
-
-The third objective is to provide a practical and scalable architecture that organizations
-can adopt to strengthen endpoint security without requiring major changes to existing infras-
-tructure. This ensures the solution remains accessible and implementable for organizations with
-varying technical capabilities and resources.
-
-The final objective is to evaluate the performance of the proposed IDPS using relevant
-datasets and metrics to determine its detection accuracy, false-positive rate, and overall effec-
-tiveness. This evaluation will validate the system's capabilities and identify areas for potential
-improvement.
-
-By addressing these goals, the study intends to contribute to the development of a more
-resilient host-level defense mechanism that is in line with modern cybersecurity requirements.
-
+In this study, this system will be called Pulse. It is intended to act as an information system that automates security processes within an enterprise, while also helping to lower overall costs.
 \section{Research Objectives}
-This project aims to develop a full hybrid Intrusion Detection and Prevention System (IDPS) that
-enhances security for SMEs and startups by adding another security layer to their architecture
-while also being human-centered. To achieve this goal, the study establishes four research
-objectives to guide the design, implementation, and the deployment of the IDPS.
-
-The first objective is to design and implement a hybrid intrusion detection architecture
-that integrates both host-based and network-based sensors. This includes defining the system
-structure, communication mechanisms, and data collection workflows to ensure reliable, scal-
-able, and real-time monitoring across diverse environments.
-
-The second objective is to develop a dual detection engine that combines anomaly-
-based machine learning models with signature-based rule mechanisms. The goal is to detect
-both previously unseen threats and known attack patterns, leveraging datasets, rule sets, and
-model training pipelines to support comprehensive and adaptive threat detection.
-
-The third objective is to build a centralized analysis and correlation engine capable
-of aggregating sensor data, identifying attack behaviors, and reducing false positives. This
-component will perform event normalization, multi-source correlation, and alert prioritization to
-provide accurate, meaningful, and context-aware threat insights.
-
-The final objective is to develop a user-friendly dashboard that enables real-time moni-
-toring, alert visualization, policy configuration, and reporting. Both system usability and analyst
-workflow efficiency will be considered to ensure the interface supports effective operational
-security and aligns with real-world cybersecurity requirements.
-
-\section{Research Questions}
-In the context of this project, the following research questions are proposed.
-
-\textbf{Research Question 1:} How does a hybrid IDPS improve detection coverage and respon-
-siveness compared to purely signature-based endpoint protection solutions?
-
-This research question is addressed through Objective 1 and partially through Objective
-3, which focus on the design of a hybrid architecture combining host-based and network-
-based sensors, as well as the implementation of a centralized correlation engine. Together,
-these objectives enable the evaluation of how integrated multi-layer monitoring improves cov-
-erage, reduces blind spots, and enhances real-time responsiveness compared to traditional
-signature-only endpoint tools.
-
-\textbf{Research Question 2:} How can an IDPS be designed to generate human-centered
-alerts and explanations that improve end-user understanding, trust, and response accuracy
-without overwhelming or confusing them?
-
-This question is directly addressed through Objective 4, which aims to develop a user-
-friendly dashboard that emphasizes clarity, usability, and effective communication of security
-alerts. The focus on visualization, policy configuration, and reporting supports the exploration
-of how human-centered interfaces can enhance comprehension and decision-making within
-operational cybersecurity environments.
-
-\textbf{Research Question 3:} What are the primary technical challenges in applying anomaly
-detection models to behavioral data, particularly regarding feature extraction, false positive
-reduction, and adaptability to evolving user and system behaviors?
-
-This research question is addressed through Objective 2 and Objective 3, which involve
-developing machine-learning-based anomaly detection models and integrating them into a
-guarantee usability, clarity, and efficient engagement with security information, a considerable
-focus is placed on human-centered system design. All of these components are combined to
-create a working prototype implementation, which is subsequently put through experimental
-testing to assess its overall efficiency, detection capabilities, and technical performance.
-
-\section{Approach and Boundaries of the Study}
-
-\subsection{Limitations}
-This project faces three main limitations;
-
-Limited Dataset Representation, as the quality and variety of the data gathered are
-crucial for the anomaly-based detection model and the system's capacity to generalize will
-be limited if the dataset does not include a variety of real-world behaviors or threat scenarios;
-
-Restricted Evaluation Environment, since the system will be tested in a controlled or
-small-scale environment that may not fully reflect the complexity, scale, or unpredictability of
-real enterprise networks;
-
-Focus on Detection Over Full Integration, as the project prioritizes detection accuracy,
-model behavior, and usability while excluding full enterprise integration, large-scale deploy-
-ment, and automated mitigation, making the system an advanced prototype rather than a
-production-ready solution.
-
-\subsection{Delimitations}
-To keep the project manageable, this study is limited to the following delimitations. The project
-focuses solely on developing a hybrid Host and Network Intrusion Detection and Prevention
-System with signature-based and anomaly-based detection. It does not include full enterprise-
-scale SIEM integration or advanced threat intelligence feeds.
-
-For ML/DL model training and testing, only publicly accessible datasets will be utilized;
-proprietary or live enterprise datasets will not be used in order to keep the project feasible
-within the time frame given.
-
-The system's automated prevention is restricted to basic sensor-level actions such as
-blocking malicious processes, IPs, or quarantining files. More sophisticated AI-driven active
-responses or cross-system orchestration are excluded.
-
-\section{Contributions}
-This study makes the following key contributions toward improving cybersecurity monitoring,
-threat detection, and proactive prevention in hybrid host-network environments:
-
+The general objective of this research is to create a hybrid intrusion detection system that is tailored for SMEs. It combines both host based and network based architectures and provides a human centered design approach. In order to achieve this, this study is structured around the following research objectives that are divided into two approaches:
 \begin{itemize}
-\item \textbf{Hybrid Detection Methodology:} The project creates a hybrid IDS/IPS by integrating anomaly-
-based and signature-based detection methods at the network and host layers. The sys-
-tem can identify both known assaults and anomalous behaviors that conventional systems
-might overlook because to this dual-layer methodology.
-\item \textbf{Centralized Event Correlation:} This project uses a central engine to compile information
-from several sensors, correlate events instantly, and send out alarms. This makes it possible
-to identify intricate or dispersed attack patterns with greater accuracy.
-\item \textbf{ML/DL-Driven Anomaly Detection:} Instead of relying only on static signatures, the system
-uses machine learning and deep learning models trained on publicly accessible datasets
-to find anomalous activity patterns.
-\item \textbf{Sensor-Level Automated Prevention:} At the sensor level, fundamental automated preven-
-tive measures are put in place, including blocking malicious processes, IPs, and quaran-
-tining suspicious files. This makes it possible to proactively mitigate possible risks.
+    \item \textbf{Quantitative Research Objectives: }
+\end{itemize}
+\begin{itemize}
+    \begin{itemize}
+        \item \textbf{Objective 1 - RO1: }To evaluate the detection accuracy of ML-based anomaly detection models across host and network intrusion events in Pulse.
+        \item \textbf{Objective 2 - RO2:} To compare the detection performance of rule-based and anomaly-based techniques across host-based and network-based intrusion scenarios in Pulse.
+    \end{itemize}
+    \item \textbf{Qualitative Research Objective:}
+    \begin{itemize}
+        \item \textbf{Objective 3 - RO3:} To explore the alignment of Pulse's dashboard design and alert visualization with human-centered security monitoring principles in a distributed IDS deployment.
+    \end{itemize}
 \end{itemize}
 
+
+
+\section{Research Questions}
+After defining what we are aiming to do to guide our methodology, we need to define what we are aiming to answer. In order to do that, here are the research questions that are mapped to each research objective. 
+\begin{itemize}
+    \item \textbf{Question 1 - RQ1:} What is the detection accuracy of ML-based anomaly detection models across host and network intrusion events in Pulse? 
+    \item \textbf{Question 2 - RQ2:} How does the detection performance of rule-based and anomaly-based techniques differ across host-based and network-based intrusion scenarios in Pulse? 
+    \item \textbf{Question 3 - RQ3:} To what extent does Pulse's dashboard design and alert visualization align with human-centered security monitoring principles in a distributed IDS deployment? 
+\end{itemize}
+
+\section{Approach and Boundaries of the Study}
+In this section, We will be presenting the scope, limitations, delimitations and assumptions related to the study. These elements are meant to give an overview of the boundaries within which the re-
+search was conducted
+
+\subsection{Scope}
+The scope of this project revolves around the design, implementation, evaluation, and deployment of Pulse. More specifically, the goal is to develop a tool that monitors both network and host traffic while combining two detection methods: rule-based and anomaly-based. This study covers the design of the most suitable architecture for this system along with the definition of its core components. The scope also includes ML model development and the design of a human-centered interface for usability and clarity. By the end of the project, a deployed working prototype will be ready for experimental testing in terms of efficiency, detection capability, and technical performance.
+
+\subsection{Limitations}
+While developing this project, several limitations were anticipated. Identifying these limitations early on helps with better decision-making throughout the development process. The following limitations were identified:
+
+\begin{itemize}
+    \item \textbf{Limited Dataset Representation:} The datasets used may not cover enough real-world behaviors or threat scenarios, which restricts the model's ability to generalize beyond the training data.
+    \item \textbf{Restricted Evaluation Environment:} Testing will be conducted in a controlled, small-scale environment that may not fully reflect the complexity and unpredictability of real enterprise networks.
+\end{itemize}
+ 
+
+\subsection{Delimitations}
+Now for the aspects and factors that we will exclude out of this research are:
+    \begin{itemize}
+    \item \textbf{Focus on Detection Over Full Integration:} The project prioritizes detection capability over full enterprise integration, meaning large-scale deployment and automated mitigation are out of scope, keeping Pulse at the prototype level rather than a production-ready solution.
+    % \item \textbf{Automated Prevention Restricted:} Prevention actions are limited to blocking malicious IPs, terminating suspicious processes, and quarantining flagged files. No advanced AI-driven responses or cross-system orchestration are included.
+    \item \textbf{Focused on a Hybrid HIDS/NIDS with rule-Based and Anomaly-Based Detection:} No SIEM integration, threat intelligence feeds, or external security platform connections are part of this project. 
+    \end{itemize}
+
+\subsection{Assumptions}
+
+This study relies on several assumptions to guide its approach. First, it is assumed that the dataset used is representing real-world network and host activity.  Second, it is assumed that sufficient computational resources are available for real-time monitoring and detection. Lastly, the system assumes that the collected host and network data are accurate, complete, and have not been tampered with. 
+
+\section{Contributions}
+By the end of this project, the final result is a fully functional tool that is capable of secure and fully monitor a user's system. Pulse provides human-readable alerts, making cybersecurity more accessible to SMEs without deep technical expertise. The system integrates real-time traffic and host monitoring with an AI model, bridging the gap between theory and practical deployment.
+
 \section{Structure}
-The report is structured to give a concise and comprehensive summary of the project, includ-
-ing its conception, execution, and assessment. It begins with an introduction that defines the
-problem and aims, followed by a background and literature review that includes relevant theo-
-retical concepts and related work. The system design, dataset, and implementation strategies
-are then described in the methodology section. The performance evaluation and experimen-
-tal results are then presented in the results and findings. The report concludes with a summary of the work and recommendations for future advancements and research directions. The dis-
-cussion section interprets these results and highlights important insights.
+There are several sections in this research paper. The background of the study and a review of the literature are presented in the next section 2. Section 3 then discusses the adopted methodology and its aspects. Section 4 outlines the executed iterations during the project's development, according to the methodology's prescribed steps. The study's suggested questions are then thoroughly discussed in section 5 using the data that was gathered. Finally, the final section 6 presents a discussion about the study's impacts with general conclusions. 
 
 \section{Conclusion}
-This chapter introduced the host organization, defined the research problem, and established
-the objectives and scope of the hybrid IDPS project. The next chapter presents the background
-and literature review, examining existing intrusion detection systems and related research that
-informs the proposed solution.
+This chapter introduced the project context, where we gave an overview of the hosting company, then the purpose of the study. After that, we defined the research objectives and the research questions along with the boundaries of the study. The next chapter will presents the background and literature review.

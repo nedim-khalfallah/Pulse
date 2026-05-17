@@ -70,7 +70,7 @@ export default function CreateClientModal({ isOpen, onClose, onSave }: CreateCli
                         Create New Client Organization
                     </h2>
                     <p className="text-sm text-text-tertiary mt-1">
-                        Register a new client entity to the VetraGuard system.
+                        Register a new client entity to the Pulse system.
                     </p>
                 </div>
 

@@ -1,0 +1,19 @@
+System Health Report
+
+Generated: 2026-05-08T23:55:02.615Z
+
+{
+  "reportTitle": "System Health Report",
+  "generatedAt": "2026-05-08T23:55:02.615Z",
+  "period": {
+    "startDate": "2026-04-08T00:00:00.000Z",
+    "endDate": "2026-05-08T00:00:00.000Z"
+  },
+  "summary": {
+    "totalAlerts": 0,
+    "totalSensors": 5,
+    "activeSensors": 5,
+    "totalClients": 5
+  },
+  "alertsBySeverity": []
+}

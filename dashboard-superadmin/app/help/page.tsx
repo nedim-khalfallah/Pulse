@@ -6,11 +6,7 @@ import { HelpCircle, ChevronDown, ChevronRight, Book, ExternalLink, Mail } from 
 const faqs = [
     {
         q: 'How do I add a new client organization?',
-        a: 'Navigate to the Clients page and click "Add Client". Fill in the organization details, select a plan, and save. An API key will be generated automatically for sensor registration.',
-    },
-    {
-        q: 'How does sensor auto-registration work?',
-        a: 'Sensors automatically register themselves when first connected using the client API key. The sensor posts hardware + network metadata to /api/v1/sensors/auto-register and receives a unique sensor ID.',
+        a: 'Navigate to the Clients page and click "Add Client". Fill in the organization details, select a plan, and save. The organization will be provisioned immediately.',
     },
     {
         q: 'What are the alert severity levels?',
@@ -31,10 +27,9 @@ const faqs = [
 ];
 
 const docs = [
-    { title: 'API Documentation', description: 'Full REST API reference for sensor integration', href: '/api/docs', icon: Book },
     { title: 'Sensor Setup Guide', description: 'Step-by-step guide for deploying sensors', href: '#', icon: ExternalLink },
     { title: 'Detection Signatures', description: 'Understanding and managing threat signatures', href: '#', icon: ExternalLink },
-    { title: 'Contact Support', description: 'Reach our team for enterprise assistance', href: 'mailto:support@vetraguard.io', icon: Mail },
+    { title: 'Contact Support', description: 'Reach our team for enterprise assistance', href: 'mailto:support@pulse.io', icon: Mail },
 ];
 
 export default function HelpPage() {
@@ -104,10 +99,10 @@ export default function HelpPage() {
                 <h2 className="text-lg font-bold text-text-primary mb-4">System Information</h2>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {[
-                        { label: 'Platform', value: 'VetraGuard v2.0' },
+                        { label: 'Platform', value: 'Pulse v2.0' },
                         { label: 'Backend', value: 'NestJS / Node.js' },
                         { label: 'Database', value: 'PostgreSQL' },
-                        { label: 'Support', value: 'support@vetraguard.io' },
+                        { label: 'Support', value: 'support@pulse.io' },
                     ].map(item => (
                         <div key={item.label} className="bg-bg-tertiary rounded-[var(--radius-md)] p-4">
                             <p className="text-xs text-text-tertiary uppercase font-semibold">{item.label}</p>

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"/>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter</value></resheader>
+
+  <!-- Welcome screen -->
+  <data name="Welcome_Headline"         xml:space="preserve"><value>Welcome to Pulse</value></data>
+  <data name="Welcome_Subtitle"         xml:space="preserve"><value>This wizard will set up security monitoring on this device. It takes about 2 minutes.</value></data>
+  <data name="Welcome_HeadlineReinstall" xml:space="preserve"><value>Reinstall Pulse</value></data>
+  <data name="Welcome_SubtitleReinstall" xml:space="preserve"><value>Pulse is already configured on this device. Continue to reinstall or update the agent.</value></data>
+  <data name="Welcome_Next"             xml:space="preserve"><value>Get Started →</value></data>
+
+  <!-- Consent screen -->
+  <data name="Consent_Body"             xml:space="preserve"><value>Pulse will monitor network connections and system activity on this device and send security alerts to your Pulse dashboard. Your data is encrypted in transit and used only for security monitoring purposes.</value></data>
+  <data name="Consent_Checkbox"         xml:space="preserve"><value>I understand and agree to security monitoring on this device</value></data>
+  <data name="Consent_Next"             xml:space="preserve"><value>I Agree →</value></data>
+
+  <!-- Activate (provisioning) screen -->
+  <data name="Activate_Headline"        xml:space="preserve"><value>Activating your Pulse agent…</value></data>
+  <data name="Activate_Status"          xml:space="preserve"><value>Connecting to MediteraSec…</value></data>
+  <data name="Activate_Success"         xml:space="preserve"><value>Activation successful</value></data>
+  <data name="Activate_Retry"           xml:space="preserve"><value>Try Again</value></data>
+
+  <!-- Installing screen -->
+  <data name="Installing_Headline"      xml:space="preserve"><value>Installing Pulse on this device…</value></data>
+  <data name="Installing_StatusInstall" xml:space="preserve"><value>Installing the security agent…</value></data>
+  <data name="Installing_StatusHeartbeat" xml:space="preserve"><value>Confirming connection to Pulse…</value></data>
+  <data name="Installing_Retry"         xml:space="preserve"><value>Try Again</value></data>
+
+  <!-- Done screen -->
+  <data name="Done_Headline"            xml:space="preserve"><value>✅ Pulse is now protecting this device.</value></data>
+  <data name="Done_Body"                xml:space="preserve"><value>Security monitoring is active. You can view alerts and activity at your Pulse dashboard.</value></data>
+  <data name="Done_Dashboard"           xml:space="preserve"><value>Open Dashboard</value></data>
+  <data name="Done_Close"               xml:space="preserve"><value>Close</value></data>
+
+  <!-- Window title -->
+  <data name="Window_Title"             xml:space="preserve"><value>Pulse Setup — MediteraSec</value></data>
+
+  <!-- Step indicator labels -->
+  <data name="Step_Welcome"             xml:space="preserve"><value>Welcome</value></data>
+  <data name="Step_Consent"             xml:space="preserve"><value>Consent</value></data>
+  <data name="Step_Activate"            xml:space="preserve"><value>Activate</value></data>
+  <data name="Step_Install"             xml:space="preserve"><value>Install</value></data>
+  <data name="Step_Done"                xml:space="preserve"><value>Done</value></data>
+</root>

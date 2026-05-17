@@ -1,10 +1,11 @@
 'use client';
 
-import { X, Check, XCircle } from 'lucide-react';
+import { X, Check, XCircle, ShieldAlert } from 'lucide-react';
 import { useEffect } from 'react';
 import styles from './AlertModal.module.css';
 import { Alert } from '@/lib/types';
 import Badge from './Badge';
+import GeoIpBadge from './GeoIpBadge';
 
 interface AlertModalProps {
     alert: Alert;
@@ -103,6 +104,30 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                             <div className={styles.row}>
                                 <span className={styles.label}>Protocol</span>
                                 <span className={styles.value}>{alert.matchedEvent.protocol}</span>
+                            </div>
+                        )}
+                        {/* Geo-IP enrichment */}
+                        {(alert.sourceCountryCode || alert.sourceAsn) && (
+                            <div className={styles.row}>
+                                <span className={styles.label}>Origin</span>
+                                <GeoIpBadge
+                                    countryCode={alert.sourceCountryCode}
+                                    country={alert.sourceCountry}
+                                    asn={alert.sourceAsn}
+                                    asnOrg={alert.sourceAsnOrg}
+                                />
+                            </div>
+                        )}
+                        {/* Threat intel IOC indicator */}
+                        {alert.isKnownIoc && (
+                            <div className={styles.row}>
+                                <span className={styles.label}>Threat Intel</span>
+                                <span className={styles.iocBadge}>
+                                    <ShieldAlert size={13} />
+                                    Known IOC
+                                    {alert.iocType && <span className={styles.iocType}> · {alert.iocType}</span>}
+                                    {alert.iocSource && <span className={styles.iocSource}> via {alert.iocSource}</span>}
+                                </span>
                             </div>
                         )}
                     </div>

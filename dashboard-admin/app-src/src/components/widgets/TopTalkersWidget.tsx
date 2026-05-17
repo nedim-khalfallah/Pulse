@@ -20,14 +20,14 @@ export default function TopTalkersWidget() {
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                     <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.875rem' }}>{t.ip}</span>
-                            <span style={{ fontWeight: 600 }}>{t.volume}</span>
+                            <span style={{ fontFamily: 'var(--font-data)', fontSize: '13px' }}>{t.ip}</span>
+                            <span style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 400 }}>{t.volume}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '4px' }}>
                             <span>{t.name}</span>
                         </div>
                         <div style={{ width: '100%', height: '4px', background: 'var(--bg-tertiary)', borderRadius: '2px', overflow: 'hidden' }}>
-                            <div style={{ width: `${t.pct}%`, height: '100%', background: 'var(--text-secondary)' }} />
+                            <div style={{ width: `${t.pct}%`, height: '100%', background: '#67C090', borderRadius: '2px' }} />
                         </div>
                     </div>
                 </div>

@@ -1,22 +1,988 @@
 \section{Iteration 1: Core Detection Prototype}
-% Brief section intro goes here
+
+The first iteration's objective is to create the core of the detection system, this includes developing a central detection engine and the sensors, integrate the rule-based detection for known attacks and basic alerting system along with both admin and super-admin dashboards.
 
 \subsection{Problem Investigation}
-% Content goes here
+
+In order to develop an advanced intrusion detection system, we must first model a basic version before tackling the advanced features. The absence of the core would result into a meaningless ML and dashboard, and alert explainability would be impossible. First, we should define the core's boundaries, it contains the host/network sensors, the pre-processing of the collected data and a rule based detection logic capable of generating alerts and storing events. Establishing this core allows us to validate that the system can reliably process telemetry, detect known attacks, and persist results. Also, prioritizing the core first helps integration and data quality issues while establishing measurable baselines for evaluation, that involve alert latency, detection accuracy, and system reliability. We ensure that all subsequent iterations can reliably and systematically improve functionality with a lower risk of failure or misalignment with functional requirements by concentrating on the core in this iteration.
 
 \subsection{Solution Design}
-% Content goes here
-%
-% Tip: Place tables and figures here as needed.
-% Tables are defined directly in this file.
-% Figures reference images from the /figures folder, e.g.:
-%   \includegraphics[width=0.8\textwidth]{usecase_iter1.png}
+
+We will start with the solution design by defining our actors and components. This will help later on when gathering the functional requirements and a better understanding of the system.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\label{tab:actors}
+\caption{Actors in the Pulse System}
+\begin{tabular}{|p{3cm}|p{9cm}|}
+\hline
+\textbf{Actor} & \textbf{Description} \\
+\hline
+Admin & Represents a human user who interacts with the system to monitor its operation and review security alerts. \\
+\hline
+Super Admin & Represents a human user who oversees multiple client environments and manages the overall system configuration and health. \\
+\hline
+\end{tabular}
+\end{table}
+
+
+Now that we have defined our actors and components of the system, we can start gathering the functional requirements needed for the implementation of each dashboard. Tables \ref{tab:admin-fr} and \ref{tab:superadmin-fr} will outline each functional requirement along with its description.
+
+% ============================================================
+% ADMIN DASHBOARD — Functional Requirements
+% ============================================================
+
+\subsubsection{Admin Dashboard}
+
+\begin{longtable}{|p{2.8cm}|p{3.5cm}|p{8.2cm}|}
+\caption{Admin Dashboard Functional Requirements}
+\label{tab:admin-fr} \\
+\hline
+\textbf{FR ID} & \textbf{FR Name} & \textbf{FR Description} \\
+\hline
+\endfirsthead
+\multicolumn{3}{l}{\small\textit{Continued from previous page}} \\
+\hline
+\textbf{FR ID} & \textbf{FR Name} & \textbf{FR Description} \\
+\hline
+\endhead
+\hline
+\multicolumn{3}{r}{\small\textit{Continued on next page}} \\
+\endfoot
+\hline
+\endlastfoot
+
+% ----- 1.1 Login -----
+\multicolumn{3}{|l|}{\textbf{1.1 Login}} \\
+\hline
+AD-AUTH-01 & User Login           & Admin can log in using email and password \\
+\hline
+AD-AUTH-02 & Session Management   & System creates an authenticated session on success and redirects to the dashboard \\
+\hline
+AD-AUTH-03 & Login Error Handling & System displays an error message on invalid credentials without refreshing the page \\
+\hline
+AD-AUTH-04 & Forgot Password      & Admin can request a password reset link via email \\
+\hline
+AD-AUTH-05 & Password Reset       & Admin can set a new password using the reset link \\
+\hline
+
+% ----- 1.2 Dashboard Home -----
+\multicolumn{3}{|l|}{\textbf{1.2 Dashboard Home (Overview)}} \\
+\hline
+AD-HOME-01 & KPI Widgets          & Dashboard displays key metrics: total alerts, critical alerts, active sensors, and events \\
+\hline
+AD-HOME-02 & Security Charts      & Dashboard shows traffic chart, threat distribution, alerts timeline, and anomaly score widgets \\
+\hline
+AD-HOME-03 & System Health        & Dashboard shows detection engine, network health, and system health status \\
+\hline
+AD-HOME-04 & AI Insights          & Dashboard displays AI-generated security insights and recommended actions \\
+\hline
+AD-HOME-05 & Widget Customization & Admin can add, remove, and rearrange dashboard widgets via edit mode \\
+\hline
+AD-HOME-06 & Layout Templates     & Admin can switch between predefined layout presets \\
+\hline
+AD-HOME-07 & Save Custom Layout   & Admin can save the current widget arrangement as a named custom layout \\
+\hline
+
+% ----- 1.3 Alerts Management -----
+\multicolumn{3}{|l|}{\textbf{1.3 Alerts Management}} \\
+\hline
+AD-ALERT-01 & View Alerts         & Admin can view a list of security alerts with severity, status, sensor, and timestamp \\
+\hline
+AD-ALERT-02 & Filter Alerts       & Admin can filter alerts by severity, status, and search by rule/sensor \\
+\hline
+AD-ALERT-03 & Card / Table View   & Admin can toggle between card view and table view for alerts \\
+\hline
+AD-ALERT-04 & Acknowledge Alert   & Admin can acknowledge a single alert \\
+\hline
+AD-ALERT-05 & Dismiss Alert       & Admin can dismiss (mark as false positive) a single alert \\
+\hline
+AD-ALERT-06 & Bulk Acknowledge    & Admin can select multiple alerts and acknowledge them at once \\
+\hline
+AD-ALERT-07 & Delete Alert        & Admin can permanently delete an alert \\
+\hline
+AD-ALERT-08 & Alert Details       & Admin can view full details of an alert including detection rule and telemetry \\
+\hline
+AD-ALERT-09 & Export Alerts CSV   & Admin can export the current alert list to a CSV file \\
+\hline
+
+% ----- 1.4 Sensors -----
+\multicolumn{3}{|l|}{\textbf{1.4 Sensors}} \\
+\hline
+AD-SENS-01 & View Sensors         & Admin can view all registered sensors with hostname, type, status, and last heartbeat \\
+\hline
+AD-SENS-02 & Sensor Details       & Admin can view detailed information about a specific sensor including OS and version \\
+\hline
+AD-SENS-03 & Sensor Health        & System highlights offline or degraded sensors \\
+\hline
+
+% ----- 1.5 Users -----
+\multicolumn{3}{|l|}{\textbf{1.5 Users}} \\
+\hline
+AD-USR-01 & View Users            & Admin can view all users within the organization \\
+\hline
+AD-USR-02 & Create User           & Admin can create a new user with email, password, and role \\
+\hline
+AD-USR-03 & Edit User             & Admin can update a user's name, email, and role \\
+\hline
+AD-USR-04 & Delete User           & Admin can delete a user with confirmation \\
+\hline
+
+% ----- 1.6 System Logs -----
+\multicolumn{3}{|l|}{\textbf{1.6 System Logs}} \\
+\hline
+AD-LOG-01 & View Logs             & Admin can view system log entries with timestamp, component, level, and message \\
+\hline
+AD-LOG-02 & Filter Logs           & Admin can filter logs by level, component, and time range \\
+\hline
+
+% ----- 1.7 Reports -----
+\multicolumn{3}{|l|}{\textbf{1.7 Reports}} \\
+\hline
+AD-REP-01 & Security Statistics   & Admin can view aggregated stats: total alerts by severity and active sensors \\
+\hline
+AD-REP-02 & Export Alerts Report  & Admin can export all alerts as a CSV file \\
+\hline
+AD-REP-03 & Export Sensors Report & Admin can export all sensor data as a CSV file \\
+\hline
+
+% ----- 1.8 Profile -----
+\multicolumn{3}{|l|}{\textbf{1.8 Profile}} \\
+\hline
+AD-PROF-01 & View Profile         & Admin can view their account information (username, role, last login) \\
+\hline
+AD-PROF-02 & Change Password      & Admin can change their account password \\
+\hline
+AD-PROF-03 & Logout               & Admin can log out and end their session \\
+\hline
+
+\end{longtable}
+
+% ============================================================
+% SUPER ADMIN DASHBOARD — Functional Requirements
+% ============================================================
+\newpage
+\subsubsection{Super Admin Dashboard}
+
+\begin{longtable}{|p{2.8cm}|p{3.5cm}|p{8.2cm}|}
+\caption{Super Admin Dashboard Functional Requirements}
+\label{tab:superadmin-fr} \\
+\hline
+\textbf{FR ID} & \textbf{FR Name} & \textbf{FR Description} \\
+\hline
+\endfirsthead
+\multicolumn{3}{l}{\small\textit{Continued from previous page}} \\
+\hline
+\textbf{FR ID} & \textbf{FR Name} & \textbf{FR Description} \\
+\hline
+\endhead
+\hline
+\multicolumn{3}{r}{\small\textit{Continued on next page}} \\
+\endfoot
+\hline
+\endlastfoot
+
+% ----- 2.1 Login -----
+\multicolumn{3}{|l|}{\textbf{2.1 Login}} \\
+\hline
+SA-AUTH-01 & User Login           & Super Admin can log in using email and password \\
+\hline
+SA-AUTH-02 & Session Management   & System creates an authenticated session and redirects to the overview page \\
+\hline
+
+% ----- 2.2 Organization Overview -----
+\multicolumn{3}{|l|}{\textbf{2.2 Organization Overview (Home)}} \\
+\hline
+SA-HOME-01 & Global KPIs             & Overview shows total organizations, sensors, active alerts, total ARR, and platform status \\
+\hline
+SA-HOME-02 & Client Health Cards     & Each client organization is shown with sensor health bar and active alert count \\
+\hline
+SA-HOME-03 & Client Status Indicator & Each client card shows a health status icon (healthy, warning, critical) \\
+\hline
+
+% ----- 2.3 Client Management -----
+\multicolumn{3}{|l|}{\textbf{2.3 Client Management}} \\
+\hline
+SA-CLI-01 & View Clients                 & Super Admin can view all client organizations with plan, status, users, sensors, and contact \\
+\hline
+SA-CLI-02 & Filter / Search Clients      & Super Admin can filter clients by plan, status, and search by name \\
+\hline
+SA-CLI-03 & Create Client                & Super Admin can create a new client organization with name, plan, limits, and contact info \\
+\hline
+SA-CLI-04 & Edit Client                  & Super Admin can update a client's details \\
+\hline
+SA-CLI-05 & Activate / Deactivate Client & Super Admin can toggle a client's active status \\
+\hline
+SA-CLI-06 & Delete Client                & Super Admin can permanently delete a client and all associated data \\
+\hline
+SA-CLI-07 & Generate API Key             & Super Admin can generate an API key for a client to authenticate sensors \\
+\hline
+SA-CLI-08 & Regenerate API Key           & Super Admin can regenerate an existing client API key \\
+\hline
+SA-CLI-09 & Send Credentials Email       & Super Admin can send sensor setup credentials (Client ID, API Key, backend URL) to an email address \\
+\hline
+
+% ----- 2.4 User Management -----
+\multicolumn{3}{|l|}{\textbf{2.4 User Management}} \\
+\hline
+SA-USR-01 & View Users                  & Super Admin can view all users across all client organizations \\
+\hline
+SA-USR-02 & Filter Users                & Super Admin can filter users by client, status, and search by name or email \\
+\hline
+SA-USR-03 & Create User                 & Super Admin can create a new user and assign them to a client \\
+\hline
+SA-USR-04 & Edit User                   & Super Admin can update a user's name and email \\
+\hline
+SA-USR-05 & Activate / Deactivate User  & Super Admin can toggle a user's active status \\
+\hline
+SA-USR-06 & Reset Password              & Super Admin can set a new password for any user \\
+\hline
+SA-USR-07 & Delete User                 & Super Admin can permanently delete a user \\
+\hline
+
+% ----- 2.5 Sensor Management -----
+\multicolumn{3}{|l|}{\textbf{2.5 Sensor Management}} \\
+\hline
+SA-SENS-01 & View Sensors            & Super Admin can view all sensors across all clients with status, type, and last heartbeat \\
+\hline
+SA-SENS-02 & Filter Sensors          & Super Admin can filter sensors by client, status, type, and search by hostname/IP \\
+\hline
+SA-SENS-03 & Grouped View            & Super Admin can group sensors by client organization \\
+\hline
+SA-SENS-04 & Register Sensor         & Super Admin can manually register a new sensor and assign it to a client \\
+\hline
+SA-SENS-05 & Enable / Disable Sensor & Super Admin can toggle a sensor's enabled state \\
+\hline
+SA-SENS-06 & Delete Sensor           & Super Admin can permanently delete a sensor \\
+\hline
+SA-SENS-07 & Sensor Details          & Super Admin can view full details for a specific sensor \\
+\hline
+
+% ----- 2.6 Alerts Management -----
+\multicolumn{3}{|l|}{\textbf{2.6 Alerts Management}} \\
+\hline
+SA-ALERT-01 & View Alerts            & Super Admin can view all alerts across all client organizations \\
+\hline
+SA-ALERT-02 & Filter Alerts          & Super Admin can filter alerts by client, severity, and search by title/description \\
+\hline
+SA-ALERT-03 & Grouped View           & Super Admin can group alerts by client organization \\
+\hline
+SA-ALERT-04 & Bulk Status Update     & Super Admin can select multiple alerts and update their status in bulk \\
+\hline
+SA-ALERT-05 & Delete Alert           & Super Admin can permanently delete an alert \\
+\hline
+SA-ALERT-06 & Alert Details          & Super Admin can view full details of an alert and update its status \\
+\hline
+SA-ALERT-07 & Export Alerts CSV      & Super Admin can export the filtered alert list to a CSV file \\
+\hline
+
+% ----- 2.7 Financial Dashboard -----
+\multicolumn{3}{|l|}{\textbf{2.7 Financial Dashboard}} \\
+\hline
+SA-FIN-01 & Revenue KPIs              & Super Admin can view total ARR, average revenue per user, and active subscription count \\
+\hline
+SA-FIN-02 & Revenue by Plan           & Super Admin can view revenue breakdown across Starter, Professional, and Enterprise plans \\
+\hline
+SA-FIN-03 & Subscription Distribution & Super Admin can view how many clients are on each subscription plan \\
+\hline
+
+% ----- 2.8 System Telemetry & Logs -----
+\multicolumn{3}{|l|}{\textbf{2.8 System Telemetry \& Logs}} \\
+\hline
+SA-LOG-01 & View Logs     & Super Admin can view raw telemetry and event logs across all clients \\
+\hline
+SA-LOG-02 & Filter Logs   & Super Admin can filter logs by client, event type, date range, and search by keyword \\
+\hline
+SA-LOG-03 & Log Type Tabs & Super Admin can switch between All Logs, System Logs, and Audit Logs views \\
+\hline
+SA-LOG-04 & Grouped View  & Super Admin can group logs by client organization \\
+\hline
+
+\end{longtable}
+
+
+The next step is to determine the quality attributes that this iteration must satisfy in order to perform as envisioned from the user's point of view. Quality attributes represent non-functional properties of the system that directly impact user experience, security posture, and operational reliability. Table \ref{tab:qa_iteration1} outlines the three core quality attributes identified for this iteration.
+
+\begin{table}[htbp]
+\centering
+\caption{Quality Attributes Introduced in Iteration 1}
+\label{tab:qa_iteration1}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{2cm}|p{3.5cm}|p{9cm}|}
+\hline
+\textbf{QA ID} & \textbf{Quality Attribute} & \textbf{Description} \\
+\hline
+QA-01 & Availability & The system must remain operational and accessible to users and sensors during normal conditions, ensuring continuous data ingestion and alert visibility. \\
+\hline
+QA-02 & Security & The system must protect data, services, and user access against unauthorized access and tampering through authentication, authorization, and secure communication mechanisms. \\
+\hline
+QA-03 & Usability &The system must ensure high usability, providing an intuitive and user-friendly interface so that users can easily navigate dashboards, interpret alerts, and interact with the platform efficiently without requiring extensive technical expertise. \\
+\hline
+\end{tabular}
+\end{table}
+
+% ---- TODO: Write intro paragraph for Admin Use Case Diagram ----
+After setting up all the functional requirements for both the admin and the super-admin, and also fixing the quality attributes for this iteration, we will introduce a general use-case diagram for each actor.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{use case admin.drawio.png}
+    \caption{Admin Use Case Diagram}
+    \label{fig:adminusecasediagram}
+\end{figure}
+
+% ---- TODO: Write intro paragraph for Super Admin Use Case Diagram ----
+Figure \ref{fig:adminusecasediagram} represents the main functional requirements of the admin. The admin can view the organization's overview and dashboard and has the ability to customize his page as needed, manage alerts, view the status of each sensor, view the logs of the system and the sensors, generate reports and manage his profile with the option of changing his password, all of this while being authenticated to the system.  
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{use case super admin.drawio.png}
+    \caption{Super Admin Use Case Diagram}
+    \label{fig:superadminusecasediagram}
+\end{figure}
+
+% ---- TODO: Write intro paragraph for Sequence Diagram ----
+Figure \ref{fig:superadminusecasediagram} represents the main functional requirements of the super admin. The super admin can manage clients with enabling and disabling the usage of each user, manage users and sening them the credentials that contains the configuration of their system for setting up the sensors via email, register sensors by generating an api key, monitor the global system, add detection rules and generate system health reports, all of this while being authenticated to the system.  
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figures/Activity Diagram.drawio.png}
+    \caption{Activity Diagram}
+    \label{fig:activitydiagram}
+\end{figure}
+
+Figure \ref{fig:activitydiagram} shows the flow of the most common scenario for our system from monitoring to alerting. The flow was represented using an activity diagram with three major actors (Admin, system and database). The starting point comes from the system by monitoring the sensors then ingesting the telemetry fetched into the broker. After that, the system fetches the signature rules and then analyze the data received; if there is a no threat found, the system stores the the event for auditing in the database otherwise it sends an alert for the admin to investigate. Figure \ref{fig:sequencediagramp1}, \ref{fig:sequencediagramp2}, \ref{fig:sequencediagramp3a}, \ref{fig:sequencediagramp3b} and \ref{fig:sequencediagramp4} will explain in technical depth the activity diagram for a low level understanding. 
+
+% ---- TODO: Write intro paragraph for Sequence Diagram Phase 1 ----
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{phase1sd.png}
+    \caption{Sequence Diagram Phase 1}
+    \label{fig:sequencediagramp1}
+\end{figure}
+In the figure \ref{fig:sequencediagramp1}, we showcase the first phase in detail with a sequence diagram. The sensors keep on monitoring the network and hosts activities continuously, and then publish the telemetry to the MQTT broker each 30 seconds or when the batch reaches the threshold which is a size limit. Finally, the broker publishes the message to the detection engine. An MQTT architecture was developed because telemetry can be exhausting and cause failures due to its concurrent sending.
+% ---- TODO: Write intro paragraph for Sequence Diagram Phase 2 ----
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{phase2sd.png}
+    \caption{Sequence Diagram Phase 2}
+    \label{fig:sequencediagramp2}
+\end{figure}
+
+For the second phase, the detection engine ingests the telemetry batch to the database in order to maintain traceability over the sensors activities and will fetch the detection rules in order to analyze the incoming data against the rules.
+
+
+% ---- TODO: Write intro paragraph for Sequence Diagram Phase 3a ----
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{phase3asd.png}
+    \caption{Sequence Diagram Phase 3a}
+    \label{fig:sequencediagramp3a}
+\end{figure}
+The next phase will have two different scenarios, the first one being a threat response, which is a critical phase and the goal of the project. If a threat was detected, the detection engine will create an alert record and store it. It will then be sent directly to the dashboard that will be displayed for the admin via a WebSocket to ensure the real-time notification aspect.
+% ---- TODO: Write intro paragraph for Sequence Diagram Phase 3b ----
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{phase3bsd.png}
+    \caption{Sequence Diagram Phase 3b}
+    \label{fig:sequencediagramp3b}
+\end{figure}
+For the second scenario, the admin can invesitgate the alert by accessing the dashboard which will request and display a comprehensive threat analysis that the admin can either act upon or dismiss.
+% ---- TODO: Write intro paragraph for Sequence Diagram Phase 4 ----
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{phase4sd.png}
+    \caption{Sequence Diagram Phase 4}
+    \label{fig:sequencediagramp4}
+\end{figure}
+And for the last phase, which is about the second alternative, in which there is no threat detected, the system handles the benign activity by just logging the event with no alerts or notifications being triggered.
 
 \subsection{Design Validation}
-% Content goes here
+In order to validate, visualize, specify, and document component-based systems as well as to build executable systems through forward and reverse engineering, component diagrams are utilized to represent the physical features of object-oriented systems. In basic terms, component diagrams are class diagrams that highlight the various parts of a system and are frequently used to describe the system's static implementation perspective.
+
+The actual system under development is divided into several high levels of functionality in a component diagram. Within the system, each component is in charge of a single, distinct goal and only communicates with other crucial components when necessary.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{Component Diagram Iteration 1.png}
+    \caption{High Level Component Diagram for Pulse Iteration 1}
+    \label{fig:component_iteration1}
+\end{figure}
+
+Table \ref{tab:components} will highlight and explain each component in detail, providing a clear description of their roles, functionalities, and how they contribute to the overall system.
+
+\begin{table}[htbp]
+\centering
+\caption{Main Components of the Pulse System}
+\label{tab:components}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{0.45\textwidth}|p{0.45\textwidth}|}
+\hline
+\textbf{Component} & \textbf{Description} \\
+\hline
+Host / Network Sensors & Responsible for observing host and network activity, performing lightweight pre-processing, and forwarding collected telemetry data to the central detection engine. \\
+\hline
+Central Detection Engine & Core component that processes incoming telemetry data, applies detection logic, correlates events, and coordinates system decisions. \\
+\hline
+Dashboard Stack & Provides user interfaces for Admin and Super Admin users to visualize alerts, monitor system status, and manage configurations. \\
+\hline
+Database & Stores persistent system data such as security events, alerts, user information, and configuration settings. \\
+\hline
+\end{tabular}
+\end{table}
+\subsubsection{Security (SQL Injection Attack)}
+An external attacker tries to bypass Super Admin authentication using malformed SQL payloads. The system must detect, reject, and log the attack, blocking a hundred percent of unauthorized attempts while keeping the database uncompromised.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{QSA.png}
+  \caption{Quality Scenario Availability}
+  \label{fig:QSA}
+\end{figure}
+\subsubsection{Availability (Sensor Crash)}
+A network monitoring sensor crashes due to a memory leak. The system must automatically detect the failure via missed heartbeats, attempt a restart, and alert the Admin, restoring the sensor within 2 minutes.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{QSS.png}
+  \caption{Quality Scenario Security}
+  \label{fig:QSS}
+\end{figure}
+\subsubsection{Usability}
+A system administrator with limited cybersecurity expertise must identify a critical alert, understand its cause, and choose an appropriate response within 3 minutes without assistance. The system must provide clear explanations and intuitive navigation, enabling 90\% task accuracy with a cognitive workload below 3/5.\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{QSP.png}
+  \caption{Quality Scenario Usability}
+  \label{fig:QSP}
+\end{figure}
+
 
 \subsection{Solution Implementation}
-% Content goes here
+
+To simplify future integration, we chose to follow a bottom-up dependency approach. We first started with the database structure to ensure a stable and well-defined data structure. Then, we moved on to the other components (Sensors, detection engine, backend and both dashboards) simultaneously. This approach was chosen to reduce integration issues later in development and ensure consistency between components. Table~\ref{tab:iter1-stack} summarizes the technology stack.
+
+
+
+\begin{table}[H]
+\centering
+\caption{Iteration 1 technology stack}
+\label{tab:iter1-stack}
+\begin{tabularx}{\textwidth}{|l|l|X|}
+\hline
+\textbf{Component} & \textbf{Language / Runtime} & \textbf{Key Technologies} \\
+\hline
+Host Sensor & C++17 & Windows API, ETW, Paho MQTT, zlib, nlohmann-json \\
+\hline
+Network Sensor & C++17 & Npcap, Paho MQTT, zlib, nlohmann-json \\
+\hline
+Detection Engine & Python 3.11 & paho-mqtt, psycopg2, PyYAML \\
+\hline
+Backend API & TypeScript (Node.js 20) & NestJS, TypeORM, Passport JWT, Swagger/OpenAPI \\
+\hline
+Admin Dashboard & TypeScript & React 18, Next.js 20, TailwindCSS, Recharts \\
+\hline
+Super Admin Dashboard & TypeScript & React 18, Next.js 20, TailwindCSS \\
+\hline
+Database & SQL & PostgreSQL 14+ \\
+\hline
+Message Broker & N/A & Eclipse Mosquitto (MQTT 3.1.1) \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ─── 4.2 Database ────────────────────────────────────────────
+\subsubsection{Database Implementation}
+The database schema was implemented first,
+as all other components depend on its structure. The schema defines 16 tables organised across nine logical domains (Table~\ref{tab:iter1-schema}).
+
+\begin{table}[h]
+\centering
+\caption{Database schema domains and tables}
+\label{tab:iter1-schema}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{|p{0.45\textwidth}|p{0.45\textwidth}|}
+\hline
+\textbf{Domain} & \textbf{Tables} \\
+\hline
+Identity \& Access & users, roles, user\_roles \\
+\hline
+Sensor Management & sensors, sensor\_status\_history \\
+\hline
+Telemetry & telemetry\_batches, telemetry\_events \\
+\hline
+Alerting & alerts, alert\_state\_transitions \\
+\hline
+Detection Rules & detection\_signatures \\
+\hline
+Dashboard & dashboard\_layouts \\
+\hline
+Audit & audit\_logs \\
+\hline
+Client / Tenant & clients \\
+\hline
+Notifications & notifications \\
+\hline
+\end{tabular}
+\end{table}% ─── 4.3 Sensors ─────────────────────────────────────────────
+\subsubsection{Sensors Implementation}
+The host sensor is a lightweight service that runs on the background of OS systems (only Windows). It monitors important activities of the system and it collects three main types of information:
+
+\begin{itemize}
+  \item \textbf{Process activity}: Monitors programs states on the system.
+  \item \textbf{File system activity}: Monitors changes in selected folders (eg. created, modified, deleted, renamed..).
+  \item \textbf{Network connections}: Monitors the active network communications. Also including the applications that are connected to the network and the remote endpoints with which they communicate.
+\end{itemize}
+
+The collected events are temporarily stored and grouped into small batches before being sent to the system. Since the sizes of these batches can be too heavy, the sensors compresses it and publishes it to the MQTT broker. When the sensor runs for the first time, it automatically contacts the backend server to register itself and receive a unique sensor identifier that is stored for future use.
+
+The network sensor performs deep packet inspection on a selected interface
+using Npcap. Protocol-specific analysers implement the threat detection
+capabilities listed in Table~\ref{tab:iter1-threats}.
+
+\begin{table}[H]
+\centering
+\caption{Network Sensor threat detection capabilities}
+\label{tab:iter1-threats}
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Threat Category} & \textbf{Detection Method} \\
+\hline
+Port Scanning & Sliding-window counter: $>$10 distinct ports from one source IP within 5 s \\
+\hline
+SYN Flood & SYN packet-rate threshold per source IP using per-connection state tracking \\
+\hline
+SQL Injection & HTTP payload regex matching against canonical SQLi patterns \\
+\hline
+Cross-Site Scripting & HTTP payload matching for \texttt{<script>}, \texttt{javascript:}, event-handler injection \\
+\hline
+DNS Tunnelling & Query entropy analysis and response-size anomaly detection \\
+\hline
+UDP Amplification & Asymmetric request/response ratio on DNS/NTP/SSDP ports \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ─── 4.4 Detection Engine ────────────────────────────────────
+\subsubsection{Detection Engine Implementation}
+The Detection Engine acts as the central intelligence layer that contains the broker. It subscribes to both sensor via MQTT and process incoming events through a rule pipeline. Rules are then applied to decide if it's suspicious. When a thread is detected, an alert is generated and stored in the database. The detection rules are written in YAML format and organized into different rule files, Figure \ref{fig:netrules} and figure \ref{fig:hostrules} are a sample of these files:
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figures/Network rules.png}
+    \caption{Sample of Network Rules}
+    \label{fig:netrules}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figures/Host rules.png}
+    \caption{Sample of Host Rules}
+    \label{fig:hostrules}
+\end{figure}
+
+The correlation engine uses a sliding time window to maintain these host, user or process to track sequences of activity over time. It detects combined and multi-step behaviors such as reconnaissance activity that leads to an exploit, or persistence behaviours such as a process created. It can also highlight patterns that suggest lateral movement. When events are related they get assigned common alert IDs, all of this to improve detection of complex attacks.
+
+
+\vspace{0.5cm}
+
+
+
+% ─── 4.5 Backend API ─────────────────────────────────────────
+\subsubsection{Backend Implementation}
+The backend is divided into several modules, each of which represents the core components of the system and has a variety of security features. Secure JWT tokens are used in the authentication procedure, and they are automatically renewed. Role-based permissions restrict access to API endpoints so that users may only do actions that are permitted by their role. HTTP security headers, login attempt restrictions to stop misuse, and automatically created API documentation that can be accessible using Swagger are some further security features.
+% ─── 4.6 Admin Dashboard ─────────────────────────────────────
+\subsubsection{Admin Dashboard Implementation}
+
+
+The Admin Dashboard is the primary operational
+interface for security analysts and administrators, adopting a dark-mode-first
+design system. Navigation is organised via a top bar with six main sections:
+Dashboard, Alerts, Sensors, Logs, Reports, and Help.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{admin_login.png}
+  \caption{Admin Dashboard Login page}
+  \label{fig:admin-login}
+\end{figure}
+
+The login page (Figure~\ref{fig:admin-login}) presents a branded
+email/password form with a password-visibility toggle and a Forgot Password
+flow. Failed login attempts trigger an inline error state; successful
+authentication stores the JWT access token and redirects to the Security
+Overview.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/admin_dashboard_home.png}
+  \caption{Admin Dashboard Security Overview}
+  \label{fig:admin-home}
+\end{figure}
+
+The landing page (Figure~\ref{fig:admin-home}) provides an at-a-glance
+security posture summary. It displays real-time system health status, a daily
+activity summary, an AI-driven threat analysis panel with a risk-score gauge,
+prioritised action items, and active threat counters by severity (Critical /
+High / Medium / Low). Dashboard data is polled every 30 seconds. The layout is
+end-user customisable via an Edit Dashboard control.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{admin_alerts.png}
+  \caption{Admin Dashboard Security Alerts}
+  \label{fig:admin-alerts}
+\end{figure}
+
+The Alerts page (Figure~\ref{fig:admin-alerts}) is the primary triage
+interface. Analysts can search by rule name or sensor hostname and filter by
+Severity and Status. The view toggles between a rich Card mode and a
+high-density Table mode. Active filter state is persisted in URL query parameters for shareable views.
+Bulk acknowledge/dismiss operations are supported.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{admin_sensors.png}
+  \caption{Admin Dashboard Sensor Fleet Monitoring}
+  \label{fig:admin-sensors}
+\end{figure}
+
+The Sensors page (Figure~\ref{fig:admin-sensors}) shows a live fleet summary
+row (Online / Degraded / Offline aggregate counts) and per-sensor cards
+listing hostname, sensor ID, IP address, event count, and last heartbeat.
+Status is derived from time since last heartbeat: $>$90 s = Degraded,
+$>$5 min = Offline. The list refreshes every 15 seconds.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{admin_sensor_detail.png}
+  \caption{Admin Dashboard Sensor Detail view}
+  \label{fig:admin-sensor-detail}
+\end{figure}
+Selecting a sensor card opens a detail page (Figure~\ref{fig:admin-sensor-detail})
+with four KPI cards (Events Today, Sensor Type, IP Address, Last Heartbeat),
+a real-time Event Volume line chart rendered with Recharts, and a Live
+Terminal tab streaming the most recent raw telemetry events.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{admin_logs.png}
+  \caption{Admin Dashboard System Logs}
+  \label{fig:admin-logs}
+\end{figure}
+The Logs page (Figure~\ref{fig:admin-logs}) provides two tabs: System Logs
+(operational component-level log viewer with Level and Component filters)
+and Audit Logs (immutable analyst action trail). Both tabs support List and
+Table view modes.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{admin_user_menu.png}
+  \caption{Admin Dashboard User menu and profile access}
+  \label{fig:admin-usermenu}
+\end{figure}
+The top-right user menu (Figure~\ref{fig:admin-usermenu}) displays the
+authenticated user's name and role, and provides access to the Profile page
+(password update with current-password confirmation), Help \& About
+documentation, and Sign Out.
+
+
+\vspace{0.5cm}
+
+
+% ─── 4.7 Super Admin Dashboard ───────────────────────────────
+\subsubsection{Super Admin Dashboard Implementation}
+The Super Admin Dashboard provides a
+platform-wide management interface in a dedicated application, targeting the system-operator role. Unlike the Admin Dashboard, which
+uses a top navigation bar, the Super Admin interface uses a persistent
+left-sidebar with 13 sections, reflecting its broader operational scope:
+Overview, Clients, Users, Sensors, Rules, Alerts, Logs, Reports,
+Finance, Health, Integrations, Notifications, and Config.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{sa_overview.png}
+  \caption{Super Admin Dashboard Organisation Overview}
+  \label{fig:sa-overview}
+\end{figure}
+The landing page (Figure~\ref{fig:sa-overview}) provides a global health
+summary across all managed client organisations. Global KPI cards display
+the number of managed organisations, total sensors online, active
+alerts, total ARR, and overall platform status. The Client Health Overview renders per-client cards showing
+sensor health ratio, active threat count, and a Manage Client shortcut.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{sa_clients.png}
+  \caption{Super Admin Dashboard Client Management}
+  \label{fig:sa-clients}
+\end{figure}
+The Clients page (Figure~\ref{fig:sa-clients}) is the multi-tenant
+onboarding and administration interface. The table lists all registered
+organisations with their subscription plan (free / basic / pro), user quota
+utilisation (used/max), sensor quota utilisation, primary contact email, and
+API key management controls. The \textbf{+ New Client} action initiates the
+client onboarding flow.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{sa_users.png}
+  \caption{Super Admin Dashboard User Management}
+  \label{fig:sa-users}
+\end{figure}
+The Users page (Figure~\ref{fig:sa-users}) provides cross-tenant user
+provisioning and role management. Aggregate counters are followed by a searchable table showing each user's display
+name, email, client organisation, role, and status.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{sa_sensors.png}
+  \caption{Super Admin Dashboard Cross Client Sensor Management}
+  \label{fig:sa-sensors}
+\end{figure}
+The Sensors page (Figure~\ref{fig:sa-sensors}) provides a unified,
+cross-organisation sensor registry. The summary row shows all sensors. The sensor list displays hostname, type
+(Network sensor, Host sensor), owning organisation, IP
+address, and last heartbeat. The Register Sensor action allows manual
+provisioning to any client.
+
+% ─── 4.8 Infrastructure ──────────────────────────────────────
+\subsubsection{Infrastructure}
+
+For the MQTT broker, it uses Eclipse Mosquitto which is configured with persistent sessions enabled so sensors resume subscriptions after reconnection. Sensors publish to the broker; the Detection Engine subscribes to both topics.
+% ─── Placeholder figures for live sensor screenshots ─────────
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figures/Network Sensor.png}
+    \caption{Network Sensor}
+    \label{fig:netsensor}
+
+    \vspace{0.5cm}
+
+    \includegraphics[width=0.8\textwidth]{figures/Host Sensor.png}
+    \caption{Host Sensor}
+    \label{fig:hostsensor}
+\end{figure}
+Figure \ref{fig:netsensor} and Figure \ref{fig:hostsensor} show the live telemetry consoles for the network and host sensors, while Figure \ref{fig:cde} depicts the broker in the central detection engine managing data flow between components.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{figures/Central Detection Engine.png}
+  \caption{Central Detection Engine}
+  \label{fig:cde}
+\end{figure}
+
+
+% ─── Implementation Summary ───────────────────────────────────
+\subsubsection{Implementation Summary}
+All six components are independently deployable and communicate over
+well-defined interfaces (MQTT for sensor$\rightarrow$engine; REST API for
+all other interactions), validating the decoupled architecture established
+in the design phase.
+
+Iteration 1 was developed successfully after delivering a fully functional end-to-end intrusion detection system that encloses all mentioned components. The two sensors (network and host) with a real time telemetry collection and MQTT publicaiton. A rule-based detection engine with YAML driven rule evaluation and multi-event correlation. A fully secure backend with a full SWAGER documentation. Two functional dashboards for both the admin and the super-admin. And finally, a normalised database schema across 16 tables with full audit and alert lifecycle tracking.
+
+All six components are independently deployable and communicate over well-defined interfaces.
 
 \subsection{Solution Evaluation}
-% Content goes here
+
+  
+The evaluation of Iteration~1 is structured around two complementary areas:
+the quality attributes defined during the design phase, and the effectiveness
+of the detection engine. Both evaluations are conducted on the live stack
+running in a local deployment environment.
+
+% ─── 5.1 Quality Attribute Evaluation ────────────────────────────────────────
+\subsubsection{Quality Attribute Evaluation}
+
+Three quality attributes were specified for this iteration
+(Table~\ref{tab:qa_iteration1}). Each is evaluated with a concrete,
+reproducible test.
+
+\textbf{QA-01 Availability:} The availability attribute ensures the system stays operational under normal conditions and must remain accessible to users. The system should continuously ingest data and alerts must be visible at all times. To test this, the full stack was started and was left running without any manual interaction for 30 minutes. Table \ref{tab:qa01-results} displays the observations recorded after the test period.
+
+
+\begin{table}[H]
+  \centering
+  \caption{QA 01 Availability test results}
+  \label{tab:qa01-results}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{|l|X|}
+    \hline
+    \textbf{Observation} & \textbf{Result} \\
+    \hline
+    All services remained up throughout (30 min) & \textbf{Yes} \\
+    \hline
+    Any unplanned service restarts & \textbf{None} \\
+    \hline
+    Sensor heartbeat interval observed & \textbf{30} s \\
+    \hline
+    Unhandled exceptions in logs & \textbf{None} \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+
+\textbf{QA-02 Security:} The security attribute ensures that the system must protect data and services against unauthorised access through authentication, role-based authorisation, and secure communication mechanisms. 
+
+Two targeted API checks were performed against the live backend. The first check sent a GET request to the alerts API with no Authorization header, expecting an HTTP 401 Unauthorized response. The second check sent the same request authenticated with a valid Admin JWT expecting an HTTP 403 Forbidden response. The results are shown in Table~\ref{tab:qa02-results}.
+
+\begin{table}[H]
+  \centering
+  \caption{QA 02 Security API access control test results}
+  \label{tab:qa02-results}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{|X|l|l|l|}
+    \hline
+    \textbf{Test} & \textbf{Endpoint} & \textbf{Expected} & \textbf{Observed} \\
+    \hline
+    No JWT (unauthenticated) & GET /api/v1/alert & 401 Unauthorized & \textbf{401 Unauthorized} \\
+    \hline
+    Admin JWT (insufficient role) & GET /api/v1/superadmin/alerts & 403 Forbidden & \textbf{403 Forbidden} \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+Figure~\ref{fig:qa02-401} shows the Swagger response for the unauthenticated
+request, and Figure~\ref{fig:qa02-login} shows the successful login response
+that produced the Admin JWT used for the second check.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{qa02_401.png}
+  \caption{QA 02 Test 1 \texttt{GET /api/v1/alerts} without JWT returns \texttt{401 Unauthorized}}
+  \label{fig:qa02-401}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{qa02_login_200.png}
+  \caption{QA 02 Admin login returning \texttt{201} with JWT, used for the role-boundary check}
+  \label{fig:qa02-login}
+\end{figure}
+
+\textbf{QA-03 Usability:} The usability requirement states that the system must provide clear, intuitive dashboards that allow Admin and Super Admin users to monitor security alerts and system status with minimal training. Usability was evaluated through a supervisor walkthrough of both dashboards using a subset of Nielsen's usability heuristics~\cite{nielsen1994usability}. In section 5, we will be introducing the survey taken under a tested environment by six system administrators with limited cybersecurity expertise. For now, we will stick to the following Nielsen heuristic approach. Each heuristic was rated as Satisfied, Partially Satisfied, or Not Met, and the results are summarized in Table~\ref{tab:qa03-results}.
+
+\begin{table}[H]
+  \centering
+  \caption{QA 03 Usability Nielsen heuristic walkthrough results}
+  \label{tab:qa03-results}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{|X|c|c|}
+    \hline
+    \textbf{Heuristic} & \textbf{Admin Dashboard} & \textbf{Super Admin Dashboard} \\
+    \hline
+    Visibility of system status & Satisfied & Satisfied \\
+    \hline
+    Match between system and real world & Satisfied & Satisfied \\
+    \hline
+    User control and freedom & Part.~Satisfied & Part.~Satisfied \\
+    \hline
+    Consistency and standards & Satisfied & Satisfied \\
+    \hline
+    Error prevention and clear messages & Satisfied & Part.~Satisfied \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+
+% ─── 5.2 Detection Engine Effectiveness ──────────────────────────────────────
+\subsubsection{Detection Engine Effectiveness}
+Now, moving to the effectiveness of the detection engine, it was evaluated in two stages:
+an automated unit test suite targeting the rule evaluation logic and a live
+end-to-end injection test verifying the complete telemetry-to-alert pipeline.
+
+
+The detection engine includes an Automated Unit Test Suit covering four test classes: host-based rule matching, network-based rule matching, multi-event temporal correlation, and individual condition operator correctness. A fifth class, \texttt{TestFalsePositivePrevention}, validates that known-benign processes (Windows Update, Windows Defender, normal DNS queries) do not produce false alerts.
+\noindent Table~\ref{tab:pytest-results} summarises the outcome.
+
+\begin{table}[H]
+  \centering
+  \caption{Automated unit test suite results}
+  \label{tab:pytest-results}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{|X|c|c|}
+    \hline
+    \textbf{Test Group} & \textbf{Tests} & \textbf{Passed} \\
+    \hline
+    Integration pipeline (\texttt{TestFullPipeline}, \texttt{TestNetworkSensorPipeline}) & 7 & 7 \\
+    \hline
+    Rule engine operators \& matching (\texttt{TestRuleEngineOperators} $\times$2, \texttt{TestRuleEngineMatching}, \texttt{TestRuleEngineLoading}) & 20 & 20 \\
+    \hline
+    Host sensor rules (\texttt{TestHostSensorRules}) & 6 & 6 \\
+    \hline
+    Network sensor rules (\texttt{TestNetworkSensorRules}) & 5 & 5 \\
+    \hline
+    Correlation engine (\texttt{TestCorrelationEngine}) & 4 & 4 \\
+    \hline
+    False positive prevention (\texttt{TestFalsePositivePrevention}) & 3 & 3 \\
+    \hline
+    Telemetry parser (\texttt{TestTelemetryParser*}, 3 classes) & 10 & 10 \\
+    \hline
+    \textbf{Total} & \textbf{55} & \textbf{55} \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+Figure~\ref{fig:pytest-output} shows the terminal output of the test run,
+confirming the pass/fail outcome for each individual test case.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{pytest_output.png}
+  \caption{Detection engine unit test suite \texttt{pytest tests/ -v} terminal output}
+  \label{fig:pytest-output}
+\end{figure}
+
+In order to test the communication between the MQTT publication and the dashboard, we published custom telemetry events directly to the Mosquitto broker. Six rules were actually tested, we selected one for every major threat category to cover both the host and network sensors. Table \ref{tab:injection-results} records how each rule performed.
+
+\begin{table}[H]
+  \centering
+  \caption{Live MQTT injection test results}
+  \label{tab:injection-results}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{|l|l|l|c|X|}
+    \hline
+    \textbf{Rule} & \textbf{Name} & \textbf{Severity} & \textbf{Alert fired} & \textbf{Notes} \\
+    \hline
+    HOST-001 & Suspicious Process Execution & High & \textbf{Y} & powershell.exe -enc triggered rule \\
+    \hline
+    HOST-005 & Suspicious Scheduled Task & High & \textbf{Y} & schtasks scheduled task created \\
+    \hline
+    HOST-007 & Shadow Copy Deletion & Critical & \textbf{Y} & vssadmin delete shadows matched regex \\
+    \hline
+    HOST-009 & LSASS Memory Dumping & Critical & \textbf{Y} & procdump -ma lsass.exe matched regex \\
+    \hline
+    NET-001 & Port Scan Detected & High & \textbf{Y} & port\_scan\_detected event type matched \\
+    \hline
+    NET-002 & SYN Flood Attack & Critical & \textbf{Y} & syn\_flood\_detected event type matched \\
+    \hline
+    \multicolumn{3}{|l|}{\textbf{Total rules fired}} & \textbf{6 / 6} & \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+Figure~\ref{fig:injection-alert} shows the resulting alert entry in the Admin
+Dashboard after a representative injection event was published, confirming
+end-to-end pipeline operation.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{injection_alert.png}
+  \caption{Admin Dashboard Security Alerts page showing all 7 alerts generated by the live MQTT injection test}
+  \label{fig:injection-alert}
+\end{figure}
+
+% ─── 5.3 Evaluation Summary ───────────────────────────────────────────────────
+\subsubsection{Evaluation Summary}
+The system in iteration 1 meets its core quality requirements. All components are tested and works correctly. The detection engine functions as expected in the automated and real-time tests, the availability attribute was satisfied by the stability of components and the consistent tactics across the sensors. The security was validated by the enforcing of JWT authentication and the RBAC. And finally, the usability evaluation went good, dashboards are clear and easy to navigate, but a minor issue arrises, which is the bulk operation that needs improvement.
+
+Overall, 55 unit tests were executed, covered 13 classes and all tests passed. Rule evaluation, event correlation and telemetry parsing have all been confirmed. All 6 representative rules triggered successfully and generated 7 alerts in total. We will now introduce a more advanced detection approach which is the anomaly detection.

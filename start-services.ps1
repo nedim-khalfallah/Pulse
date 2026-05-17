@@ -1,63 +1,114 @@
-# Start VetraGuard Services
-# Backend:              Port 3001
-# Admin Dashboard:      Port 3000
-# Super Admin Dashboard: Port 3002
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+    VetraGuard Dev Stack Launcher
+    Starts Backend (3001), Admin Dashboard (3000), Super Admin (3002)
 
-Write-Host "Starting VetraGuard Services..." -ForegroundColor Green
+.USAGE
+    .\start-services.ps1                # start everything
+    .\start-services.ps1 -Backend       # backend only
+    .\start-services.ps1 -Admin         # admin dashboard only
+    .\start-services.ps1 -SuperAdmin    # superadmin only
+#>
 
-# Kill any processes using the required ports
-$Ports = @(3000, 3001, 3002)
-foreach ($Port in $Ports) {
-    $Connections = Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue
-    if ($Connections) {
-        $ProcessIds = $Connections | Select-Object -ExpandProperty OwningProcess -Unique
-        foreach ($ProcessId in $ProcessIds) {
-            Write-Host "Port $Port is in use by PID $ProcessId. Killing process..." -ForegroundColor Yellow
-            Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
+param(
+    [switch]$Backend,
+    [switch]$Admin,
+    [switch]$SuperAdmin
+)
+
+$Root        = $PSScriptRoot
+$BackendPath = Join-Path $Root "backend"
+$AdminPath   = Join-Path $Root "dashboard-admin\app-src"
+$SAPath      = Join-Path $Root "dashboard-superadmin"
+
+# If no flags, run everything
+$All = -not ($Backend -or $Admin -or $SuperAdmin)
+
+# ---------------------------------------------------------------------------
+function Kill-Port([int]$Port) {
+    $conns = Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue
+    if ($conns) {
+        $ids = $conns | Select-Object -ExpandProperty OwningProcess -Unique
+        foreach ($id in $ids) {
+            $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+            if ($proc) {
+                Write-Host "  [WARN] Port $Port used by '$($proc.Name)' (PID $id) - terminating" -ForegroundColor Yellow
+                Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+            }
         }
     }
 }
-Start-Sleep -Seconds 2
 
-# Backend (Port 3001)
-$BackendPath = Join-Path $PSScriptRoot "backend"
-if (Test-Path $BackendPath) {
-    Write-Host "Starting Backend on port 3001..." -ForegroundColor Cyan
-    Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$BackendPath'; npm run start:dev"
-}
-else {
-    Write-Host "Backend directory not found at $BackendPath" -ForegroundColor Red
-}
+function Start-ServiceWindow([string]$Label, [string]$WorkDir, [string]$Cmd, [string]$Color) {
+    if (-not (Test-Path $WorkDir)) {
+        Write-Host "  [ERROR] $Label - directory not found: $WorkDir" -ForegroundColor Red
+        return
+    }
 
-# Wait for backend to start before dashboards
-Start-Sleep -Seconds 3
-
-# Admin Dashboard (Port 3000)
-$AdminPath = Join-Path $PSScriptRoot "dashboard-admin\app-src"
-if (Test-Path $AdminPath) {
-    Write-Host "Starting Admin Dashboard on port 3000..." -ForegroundColor Cyan
-    Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$AdminPath'; `$env:PORT=3000; npm run dev"
-}
-else {
-    Write-Host "Admin Dashboard directory not found at $AdminPath" -ForegroundColor Red
+    # Build the command that runs inside the new window
+    $inner = "Set-Location '$WorkDir'; Write-Host '' ; Write-Host '  [$Label]' -ForegroundColor $Color ; Write-Host '' ; $Cmd"
+    Start-Process powershell -ArgumentList "-NoExit", "-Command", $inner -WindowStyle Normal
+    Write-Host "  [OK]   $Label" -ForegroundColor $Color
 }
 
-# Super Admin Dashboard (Port 3002)
-$SuperAdminPath = Join-Path $PSScriptRoot "dashboard-superadmin"
-if (Test-Path $SuperAdminPath) {
-    Write-Host "Starting Super Admin Dashboard on port 3002..." -ForegroundColor Cyan
-    Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$SuperAdminPath'; `$env:PORT=3002; npm run dev"
-}
-else {
-    Write-Host "Super Admin Dashboard directory not found at $SuperAdminPath" -ForegroundColor Red
+# ---------------------------------------------------------------------------
+Clear-Host
+
+Write-Host ""
+Write-Host "  ========================================" -ForegroundColor Green
+Write-Host "   VetraGuard Dev Stack" -ForegroundColor Green
+Write-Host "  ========================================" -ForegroundColor Green
+Write-Host ""
+
+# Free ports
+Write-Host "  Freeing ports 3000, 3001, 3002..." -ForegroundColor DarkGray
+Kill-Port 3000
+Kill-Port 3001
+Kill-Port 3002
+Start-Sleep -Milliseconds 800
+
+Write-Host ""
+
+# Launch services
+if ($All -or $Backend) {
+    Start-ServiceWindow `
+        -Label   "Backend API  :3001" `
+        -WorkDir $BackendPath `
+        -Cmd     "npm run start:dev" `
+        -Color   "Magenta"
+    # Give NestJS time to boot before dashboards start making requests
+    Write-Host "  Waiting for backend to initialise (4s)..." -ForegroundColor DarkGray
+    Start-Sleep -Seconds 4
 }
 
-Write-Host "" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "VetraGuard Services Starting..." -ForegroundColor Cyan
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "Backend API:           http://localhost:3001" -ForegroundColor White
-Write-Host "Admin Dashboard:       http://localhost:3000" -ForegroundColor White
-Write-Host "Super Admin Dashboard: http://localhost:3002" -ForegroundColor White
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "Check the new terminal windows for status." -ForegroundColor Yellow
+if ($All -or $Admin) {
+    Start-ServiceWindow `
+        -Label   "Admin Dashboard  :3000" `
+        -WorkDir $AdminPath `
+        -Cmd     "`$env:PORT=3000; npm run dev" `
+        -Color   "Cyan"
+}
+
+if ($All -or $SuperAdmin) {
+    Start-ServiceWindow `
+        -Label   "Super Admin  :3002" `
+        -WorkDir $SAPath `
+        -Cmd     "`$env:PORT=3002; npm run dev" `
+        -Color   "Blue"
+}
+
+# Summary
+Write-Host ""
+Write-Host "  ========================================" -ForegroundColor Green
+Write-Host "   Services starting in separate windows" -ForegroundColor Green
+Write-Host "  ========================================" -ForegroundColor Green
+Write-Host ""
+
+if ($All -or $Backend)    { Write-Host "  Backend API     ->  http://localhost:3001" -ForegroundColor Magenta }
+if ($All -or $Admin)      { Write-Host "  Admin Dashboard ->  http://localhost:3000" -ForegroundColor Cyan    }
+if ($All -or $SuperAdmin) { Write-Host "  Super Admin     ->  http://localhost:3002" -ForegroundColor Blue    }
+
+Write-Host ""
+Write-Host "  Check the new terminal windows for logs." -ForegroundColor DarkGray
+Write-Host ""

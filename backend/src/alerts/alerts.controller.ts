@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, Patch, Delete, Body, UseGuards, Request, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AlertsService } from './alerts.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -13,6 +14,7 @@ export class AlertsController {
     constructor(private alertsService: AlertsService) { }
 
     @Get()
+    @SkipThrottle()
     @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get all alerts with optional filters' })
     @ApiQuery({ name: 'severity', required: false })
@@ -33,6 +35,7 @@ export class AlertsController {
     }
 
     @Get('stats/severity')
+    @SkipThrottle()
     @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert severity counts' })
     getSeverityCounts(@Request() req) {
@@ -41,6 +44,7 @@ export class AlertsController {
     }
 
     @Get('stats/state')
+    @SkipThrottle()
     @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert state counts' })
     getStateCounts(@Request() req) {
@@ -48,7 +52,36 @@ export class AlertsController {
         return this.alertsService.getStateCounts(clientId);
     }
 
+    @Get('stats/ml-classes')
+    @SkipThrottle()
+    @RequirePermissions('alerts.read')
+    @ApiOperation({ summary: 'Get ML threat class distribution' })
+    getMlClassDistribution(@Request() req) {
+        const clientId = req.user.clientId;
+        return this.alertsService.getMlClassDistribution(clientId);
+    }
+
+    @Get('stats/detection-source')
+    @SkipThrottle()
+    @RequirePermissions('alerts.read')
+    @ApiOperation({ summary: 'Get detection source breakdown (rule / ml / hybrid)' })
+    getDetectionSourceStats(@Request() req) {
+        const clientId = req.user.clientId;
+        return this.alertsService.getDetectionSourceStats(clientId);
+    }
+
+    @Get('stats/top-ml-classes')
+    @SkipThrottle()
+    @RequirePermissions('alerts.read')
+    @ApiOperation({ summary: 'Get top ML threat classes by alert count' })
+    @ApiQuery({ name: 'limit', required: false, type: Number })
+    getTopMlClasses(@Request() req, @Query('limit') limit?: number) {
+        const clientId = req.user.clientId;
+        return this.alertsService.getTopMlClasses(clientId, limit ? +limit : 10);
+    }
+
     @Get(':id')
+    @SkipThrottle()
     @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert by ID' })
     findOne(@Request() req, @Param('id') id: string) {
@@ -57,6 +90,7 @@ export class AlertsController {
     }
 
     @Get(':id/transitions')
+    @SkipThrottle()
     @RequirePermissions('alerts.read')
     @ApiOperation({ summary: 'Get alert state transition history' })
     getTransitions(@Request() req, @Param('id') id: string) {

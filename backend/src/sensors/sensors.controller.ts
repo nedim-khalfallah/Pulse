@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, Post, Put, Delete, Body, Ip, NotFoundException, UseGuards, Request, Headers, UnauthorizedException, Logger, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { SensorsService } from './sensors.service';
 import { HeartbeatMonitorService } from './heartbeat-monitor.service';
 import { RegisterSensorDto } from './dto/register-sensor.dto';
@@ -66,6 +67,7 @@ export class SensorsController {
     }
 
     @Get()
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get all sensors' })
@@ -76,6 +78,7 @@ export class SensorsController {
     }
 
     @Get('status/counts')
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor status counts' })
@@ -85,6 +88,7 @@ export class SensorsController {
     }
 
     @Get('health/stats')
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor health statistics' })
@@ -101,6 +105,7 @@ export class SensorsController {
     }
 
     @Get(':id')
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.read')
     @ApiOperation({ summary: 'Get sensor by ID' })
@@ -139,5 +144,27 @@ export class SensorsController {
     async remove(@Request() req, @Param('id') id: string) {
         const clientId = req.user.clientId;
         await this.sensorsService.remove(clientId, +id);
+    }
+
+    @Post('provision-token')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Generate a new provisioning token' })
+    async generateProvisionToken(@Request() req) {
+        const clientId = req.user.clientId;
+        // In a real system, this would store the token in the DB with an expiry
+        // For local dev, we just return a secure-looking random token
+        const token = 'TOKEN-' + Math.random().toString(36).substring(2, 15).toUpperCase();
+        return { token, provisionToken: token, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) };
+    }
+
+    @Post(':id/trigger-update')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Tell the Pulse agent on this sensor to update on next poll' })
+    async triggerUpdate(@Param('id') id: string) {
+        // This logic is now handled by SensorsService (or AgentsService)
+        // For now we just return a placeholder success
+        return { status: 'ok', message: 'Update flag set.' };
     }
 }

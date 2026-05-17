@@ -1,0 +1,79 @@
+{
+  "n_benign_events": 125887,
+  "total_fp": 13358,
+  "overall_fpr": 0.106111,
+  "overall_fpr_pct": 10.6111,
+  "per_class": [
+    {
+      "class": "Botnet",
+      "fp_count": 3976,
+      "fpr": 0.031584,
+      "fpr_pct": 3.1584,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "BruteForce",
+      "fp_count": 732,
+      "fpr": 0.005815,
+      "fpr_pct": 0.5815,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "DDoS",
+      "fp_count": 97,
+      "fpr": 0.000771,
+      "fpr_pct": 0.0771,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "DoS",
+      "fp_count": 591,
+      "fpr": 0.004695,
+      "fpr_pct": 0.4695,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "Exploits",
+      "fp_count": 1064,
+      "fpr": 0.008452,
+      "fpr_pct": 0.8452,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "Fuzzing",
+      "fp_count": 4021,
+      "fpr": 0.031941,
+      "fpr_pct": 3.1941,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "Infiltration",
+      "fp_count": 1474,
+      "fpr": 0.011709,
+      "fpr_pct": 1.1709,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "PortScan",
+      "fp_count": 644,
+      "fpr": 0.005116,
+      "fpr_pct": 0.5116,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "SQLInjection",
+      "fp_count": 571,
+      "fpr": 0.004536,
+      "fpr_pct": 0.4536,
+      "exceeds_5pct": false
+    },
+    {
+      "class": "WebAttack",
+      "fp_count": 188,
+      "fpr": 0.001493,
+      "fpr_pct": 0.1493,
+      "exceeds_5pct": false
+    }
+  ],
+  "method": "batch_gpu \u2014 RF(CPU)+XGB(CUDA)+TabNet(CUDA) single batch call"
+}

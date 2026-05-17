@@ -171,6 +171,20 @@ class Database:
                 "recommended_actions": alert.get("recommended_actions", []),
                 "tags": alert.get("tags", []),
                 "mitre_attack": alert.get("mitre_attack", {}),
+                # ML enrichment fields
+                "detection_source": alert.get("detection_source", "rule"),
+                "ml_class": alert.get("ml_class"),
+                "ml_confidence": alert.get("ml_confidence"),
+                "ml_probabilities": alert.get("ml_probabilities", {}),
+                # Geo-IP enrichment fields
+                "source_country": alert.get("source_country"),
+                "source_country_code": alert.get("source_country_code"),
+                "source_asn": alert.get("source_asn"),
+                "source_asn_org": alert.get("source_asn_org"),
+                # Threat intel enrichment fields
+                "is_known_ioc": alert.get("is_known_ioc", False),
+                "ioc_type": alert.get("ioc_type"),
+                "ioc_source": alert.get("ioc_source"),
             }
 
             cursor.execute(
@@ -227,6 +241,62 @@ class Database:
         except Exception as e:
             logger.error(f"Failed to get recent alerts: {e}")
             return []
+
+    def update_sensor_heartbeat(self, sensor_serial: str, ip_address: str = None):
+        """
+        Update sensor heartbeat and last seen time in the database.
+        This ensures the backend's HeartbeatMonitorService sees the sensor as 'active'.
+        """
+        if not self.conn:
+            return
+
+        try:
+            cursor = self.conn.cursor()
+            if ip_address:
+                cursor.execute(
+                    "UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active', ip_address = %s WHERE serial_number = %s AND deleted_at IS NULL",
+                    (ip_address, sensor_serial)
+                )
+            else:
+                cursor.execute(
+                    "UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active' WHERE serial_number = %s AND deleted_at IS NULL",
+                    (sensor_serial,)
+                )
+            
+            if cursor.rowcount == 0:
+                logger.debug(f"Heartbeat update: No active sensor found with serial {sensor_serial}")
+            else:
+                logger.debug(f"Updated heartbeat for sensor {sensor_serial}")
+                
+            self.conn.commit()
+            cursor.close()
+        except Exception as e:
+            logger.error(f"Failed to update heartbeat for sensor {sensor_serial}: {e}")
+            self.conn.rollback()
+
+    def mark_sensor_offline(self, sensor_serial: str):
+        """
+        Explicitly mark a sensor as offline in the database.
+        Usually called when an MQTT LWT (Last Will) message is received.
+        """
+        if not self.conn:
+            return
+
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute(
+                "UPDATE sensors SET status = 'inactive', last_seen_at = NOW() WHERE serial_number = %s AND deleted_at IS NULL",
+                (sensor_serial,)
+            )
+            
+            if cursor.rowcount > 0:
+                logger.info(f"Sensor {sensor_serial} marked as OFFLINE")
+                
+            self.conn.commit()
+            cursor.close()
+        except Exception as e:
+            logger.error(f"Failed to mark sensor {sensor_serial} as offline: {e}")
+            self.conn.rollback()
 
     def close(self):
         """Close database connection."""

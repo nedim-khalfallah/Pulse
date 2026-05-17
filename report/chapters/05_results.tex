@@ -1,14 +1,255 @@
 \chapter{Results and Findings}
-% Brief chapter intro paragraph goes here
 
+This chapter presents the results obtained throughout Pulse's iterations, the results are analysed in relation to the research questions established in the introduction.
+
+% ============================================================
 \section{Research Question 1}
-% Content goes here
+% ============================================================
 
-\section{Research Question 2}
-% Content goes here
+\textit{RQ1: What is the detection accuracy of ML-based anomaly detection models across host and network intrusion events in Pulse?}
 
-\section{Research Question 3}
-% Content goes here
+\subsection{Network Pipeline}
 
+The V3 network stacked ensemble composed of Random Forest + XGBoost + TabNet that feeds into a meta-leaner LightGBM was evaluated on a test set that was stratified prior the balancing operations.
+\begin{table}[H]
+  \centering
+  \caption{Network V3 stacked ensemble - per-class evaluation on held-out test set.}
+  \label{tab:rq1-network}
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\textwidth}{|X|c|c|c|l|}
+    \hline
+    \textbf{Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-score} & \textbf{Support} \\
+    \hline
+    Benign       & 0.94 & 0.88 & 0.91 & 125,887 \\
+    Botnet       & 0.96 & 0.96 & 0.96 & 113,368 \\
+    BruteForce   & 0.79 & 0.88 & 0.83 & 29,380 \\
+    DDoS         & 0.92 & 0.92 & 0.92 & 48,346 \\
+    DoS          & 0.90 & 0.79 & 0.84 & 66,088 \\
+    Exploits     & 0.59 & 0.95 & 0.73 & 9,675 \\
+    Fuzzing      & 0.46 & 0.82 & 0.59 & 4,849 \\
+    Infiltration & 0.64 & 0.78 & 0.70 & 12,007 \\
+    PortScan     & 0.82 & 0.87 & 0.84 & 27,333 \\
+    SQLInjection & 0.17 & 0.32 & 0.22 & 1,066 \\
+    WebAttack    & 0.88 & 0.83 & 0.85 & 15,048 \\
+    \hline
+    \hline
+    \textit{Macro avg}    & 0.73 & 0.82 & \textbf{0.7626} & --- \\
+    \hline
+    \textit{Weighted avg} & 0.90 & 0.88 & \textbf{0.8862} & --- \\
+    \hline
+  \end{tabularx}
+\end{table}
+Eight of eleven classes achieve F1~$\geq~0.70$. Botnet (0.96), DDoS (0.92), WebAttack (0.85), BruteForce (0.83), PortScan (0.84), and DoS (0.84) all perform strongly, confirming reliable generalisation on the most operationally significant traffic types. The macro-F1 of 0.763 represents a gain of $+$0.230 over the V2 XGBoost baseline (0.533), driven primarily by Infiltration (0.70 vs.\ near-zero), Exploits (0.73), and Fuzzing (0.59), all of which were virtually undetectable under V2's uniform decision threshold. SQLInjection remains the weakest class at F1~0.22, attributable to its small support of 1,066 test samples and high feature overlap with benign web traffic.
+
+The weighted F1 of 0.8862 does not meet the QA-04 target of $\geq$~0.92. The shortfall is concentrated in Fuzzing (0.59) and SQLInjection (0.22), both minority classes that contribute proportionally little weight but suppress the weighted average. Network-level false positives are controlled by per-class decision thresholds tuned on the validation Precision--Recall curve, achieving an estimated false-positive rate of 1.3\% on the BENIGN class.
+
+\subsection{Host Pipeline}
+
+The V3 host model was evaluated against a held-out test set of a  118k Sysmon event records. following a two-stage XGBoost pipeline with the first stage being a binary classifier benign/attack while the second stage is a six-class direct classifier.
+
+\begin{table}[H]
+  \centering
+  \caption{Host pipeline per-class F1 - V2 baseline vs.\ V3 final model.}
+  \label{tab:rq1-host}
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\textwidth}{|X|c|c|l|}
+    \hline
+    \textbf{Class} & \textbf{V3 F1} & \textbf{V2 F1} & \textbf{Delta} \\
+    \hline
+    Execution         & 0.9495 & 0.5595 & +0.390 \\
+    Benign            & 0.7741 & 0.7655 & +0.009 \\
+    Persistence       & 0.6531 & 0.5071 & +0.146 \\
+    DefenseEvasion    & 0.6454 & 0.5818 & +0.064 \\
+    ProcessInjection  & 0.6210 & 0.6347 & -0.014 \\
+    CredentialDumping & 0.4826 & 0.3366 & +0.146 \\ % [NEW] updated to Tier 3 retrain result
+    LateralMovement   & 0.4634 & 0.4298 & +0.034 \\
+    \hline
+    \textit{Macro avg}    & \textbf{0.6556} & 0.5450 & +0.111 \\
+    \hline
+    \textit{Weighted avg} & \textbf{0.8071} & 0.6470 & +0.160 \\
+    \hline
+  \end{tabularx}
+\end{table}
+V3's host model performance improves across nearly all classes compared to V2, the evaluation performed at event-level granularity using Sysmon telemetry. The most relevant changes that happened is a regression in ProcessInjection that had a -0.014 degradation due to the event-level relabeling which reassigned a subset of non-LSASS EventID 10 events away from ProcessInjection into Execution which implied a more strictly defined class boundary, reducing inflated performance. Execution experienced a performance gain of +0.390 thanks to the reduction of label noise. CredentialDumping and Persistence gained +0.146 because of the improved relabeling constraints which are a tighter LSASS access rules and refined registry-key scoping which made the separation of malicious and benign activity patterns easier.
+
+The host pipeline does not meet the QA-04 weighted F1 target of 0.92 (achieved: 0.8071) due to the inherent ambiguity in Sysmon single-event telemetry: event-level classification lacks process ancestry chains and temporal sequencing, meaning certain attack behaviours are indistinguishable from routine administrative activity without richer context. % [NEW] corrected 0.807 → 0.8071
+% ============================================================
+% ============================================================
+\section{Research Question 2: Rule-Based vs.\ Anomaly-Based Detection}
+% ============================================================
+
+\textit{RQ2: How does the detection performance of rule-based and anomaly-based techniques differ across host-based and network-based intrusion scenarios in Pulse?}
+
+Pulse runs both engines in parallel on every telemetry event, making it possible to compare their outputs on the same event stream. Table~\ref{tab:rq3-comparison} summarises their complementary strengths.
+
+\begin{table}[H]
+  \centering
+  \caption{Rule-based vs.\ anomaly-based detection in Pulse.}
+  \label{tab:rq3-comparison}
+  \renewcommand{\arraystretch}{1}
+  \begin{tabularx}{\textwidth}{|l|X|X|}
+    \hline
+    \textbf{Property} & \textbf{Rule-Based (Iteration 1)} & \textbf{Anomaly-Based ML (Iteration 2)} \\
+    \hline
+    Detection scope       & Known, named attack patterns only & Statistical anomalies; can detect novel variants \\
+    \hline
+    Output type           & Binary match / no-match & Calibrated confidence score $+$ named attack class \\
+    \hline
+    False-positive profile & Low: high specificity for known patterns & Higher at low confidence; controlled by per-class threshold \\
+    \hline
+    Unknown threats       & Cannot detect & Can flag statistically anomalous behaviour \\
+    \hline
+    Update cost           & Manual rule authoring per new variant & Model retrain on extended dataset \\
+    \hline
+    Alert prioritisation  & No confidence scoring & Per-class calibrated probability enables analyst triage \\
+    \hline
+    Explainability        & Rule name is self-documenting & Class label $+$ top-3 class probabilities shown per alert \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+Rule-based and anomaly-based detection approaches operate as complementary mechanisms within Pulse to combine deterministic precision with adaptive behavioral detection. Rule-based detection provides near-zero false positives for known attack signatures because the detection is based on deterministic condition matching.  This attributes to a high precision for explicitly defined attack patterns. But, unlike rule-based, anomaly-based approach extends detection coverage to polymorphic and obfuscated attack variants due to its ability to learn statistical and behavioral patterns from training data that detects attacks that evade basic static rule matching.
+
+The detection models complement each other since the rule-based engine handles known deterministic threats while the ML-engine captures behavioral variants and previously unseen manifestations which introduces a broader detection coverage than either approach independently. The hybrid fusion provides a favorable position when both engines identify the same event that provides stronger evidence for analyst decision-making. The alert is structured explicitly to expose each engine’s contribution which includes [RULE], [ML CONFIRMATION] and [TOP CLASSES] which improves explainability.
+\begin{figure}[H]
+  \centering
+  \fbox{\parbox{0.90\textwidth}{\centering\vspace{1.5cm}
+    \textit{[PLACEHOLDER --- Bar chart: proportion of alerts by detection source (Rule-only / ML-only / Hybrid) across test scenarios]}\newline
+    \small{Expected: rule-only dominant for known-signature scenarios; ML-only significant for novel / obfuscated variants.}
+    \vspace{1.5cm}}}
+  \caption{Alert source distribution across test scenarios}
+  \label{fig:alert-source-dist}
+\end{figure}
+
+% ============================================================
+% ============================================================
+\section{Research Question 3: Dashboard Design and Human-Centered Principles}
+% ============================================================
+
+\textit{RQ3: To what extent does Pulse's dashboard design and alert visualisation align with human-centered security monitoring principles in a distributed IDPS deployment?}
+
+To evaluate RQ3, a counterbalanced between-subjects comparative study was conducted with six IT generalists from Tunisian SMEs (company size 1--100 employees; self-rated cybersecurity expertise 2--5/5; no prior Pulse exposure; one prior Wazuh user).
+
+Participants completed equivalent 20-minute alert triage sessions with both tools, with presentation order counterbalanced. Each session included three structured tasks: (T1) prioritize three critical alerts from a synthetic corpus; (T2) explain one alert's significance to a non-technical CEO; (T3) select an immediate response action. Task performance was recorded via screen capture and facilitator observation. Perceived usability was captured via an 8-item 5-point Likert instrument administered immediately after each tool (Q1--Q8), followed by open-ended probes, and a final forced-choice comparison (B1--B5).
+
+\subsection{Quantitative Findings}
+\label{subsec:quantitative-findings}
+
+Perceived usability ratings (Table~\ref{tab:usability-comparison}) demonstrate consistent directional superiority for Pulse across all eight dimensions. Wilcoxon signed-rank tests (one-tailed, $\alpha = .05$) indicate statistically significant differences for seven of eight items at $n=6$:
+
+\begin{table}[htbp]
+\centering
+\caption{Perceived Usability Ratings --- Pulse vs. Wazuh ($n=6$)}
+\label{tab:usability-comparison}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Dimension} & \textbf{Pulse} & \textbf{Wazuh} & \textbf{Pulse} & \textbf{Wilcoxon} \\
+ & \textbf{Mdn [IQR]} & \textbf{Mdn [IQR]} & \textbf{Better} & \textbf{$p$ (1-t)} \\
+\midrule
+Q1: Find critical alerts & 4.5 [4.0--5.0] & 3.0 [2.2--3.8] & 5/6 & .031 \\
+Q2: Understand why flagged & 4.5 [4.0--5.0] & 3.0 [2.2--3.0] & 6/6 & .016 \\
+Q3: Decide action & 5.0 [4.2--5.0] & 3.0 [2.2--3.8] & 6/6 & .016 \\
+Q4: Confident without expert & 4.0 [4.0--4.8] & 2.5 [2.0--3.0] & 6/6 & .016 \\
+Q5: Visually clear & 4.5 [4.0--5.0] & 2.5 [2.0--3.0] & 6/6 & .016 \\
+Q6: Not overwhelmed (rev) & 4.0 [4.0--4.0] & 2.0 [1.2--2.0] & 6/6 & .016 \\
+Q7: Severity/confidence meaningful & 5.0 [4.2--5.0] & 3.5 [3.0--4.0] & 6/6 & .016 \\
+Q8: Trust system judgment & 4.5 [4.0--5.0] & 3.0 [2.2--3.0] & 6/6 & .016 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+The two primary RQ3 metrics --- Q2 (understanding) and Q4 (confidence without expert help) --- show complete dominance (6/6 participants favoring Pulse) with small-sample significance ($p = .016$). This directly addresses the SME accessibility thesis: non-specialist administrators report both greater comprehension of alert causality and greater self-efficacy for independent response when using Pulse.
+
+\subsection{Ceiling Effect: Expertise-Independence Evidence}
+\label{subsec:ceiling-effect}
+
+A critical human-centered design criterion is expertise-independent usability: the tool must be operable by the target user (SME IT generalist, expertise 2--3/5) without penalizing relative to specialist users. Figure~\ref{fig:usability-comparison} demonstrates this ceiling effect by stratifying Q2 (understanding) scores by expertise level:
+
+\begin{itemize}
+    \item \textbf{Low expertise} ($n=2$, scores 2/5): Pulse mean 4.0 vs. Wazuh mean 2.0 (+2.0 point advantage)
+    \item \textbf{High expertise} ($n=4$, scores 4--5/5): Pulse mean 4.75 vs. Wazuh mean 3.25 (+1.5 point advantage)
+\end{itemize}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/usability_comparison.png}
+    \caption{Perceived Usability Comparison --- Pulse vs. Wazuh ($n=6$ IT Generalists, 5-point Likert Scale). Error bars represent interquartile range. Pulse demonstrates consistent directional superiority across all eight dimensions, with complete dominance on understanding (Q2) and confidence without expert help (Q4).}
+    \label{fig:usability-comparison}
+\end{figure}
+
+The Pulse advantage is \emph{larger} for novices. Wazuh is marginally usable by experts (mean 3.25, just above neutral) but fails novices (mean 2.0, below neutral). Pulse achieves uniformly high understanding scores regardless of expertise (both groups $>4.0$). This confirms that Pulse's structured alert descriptions, confidence scores, and SHAP-based explanations specifically close the accessibility gap for non-experts --- the core SME value proposition.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/expertise_ceiling_effect.png}
+    \caption{Understanding by Expertise Level --- Ceiling Effect Evidence. The Pulse advantage is larger for low-expertise users (+2.0 points) than high-expertise users (+1.5 points), demonstrating expertise-independent operation. Wazuh fails novices (mean 2.0, below neutral threshold) while Pulse is usable by both groups ($>4.0$).}
+    \label{fig:ceiling-effect}
+\end{figure}
+
+\subsection{Forced-Choice Preferences}
+\label{subsec:forced-choice}
+
+Final comparison items (administered after both tools) show near-unanimous Pulse preference:
+
+\begin{itemize}
+    \item Critical alert identification: Pulse 5/6 (83\%), Same 1/6 (17\%)
+    \item Alert understanding: Pulse 6/6 (100\%)
+    \item Workplace preference: Pulse 6/6 (100\%)
+    \item 2 AM alert response: Pulse 5/6 (83\%), Neither 1/6 (17\%)
+\end{itemize}
+
+The 2 AM item is particularly ecologically valid: it simulates the fatigue, time pressure, and isolation conditions under which SME administrators often operate. Five of six participants trusted Pulse for this high-stakes, low-support scenario; one (P005, lowest expertise, 2/5) selected ``Neither --- I'd still need support,'' but rated Pulse as easier. No participant preferred Wazuh for any final comparison item.
+
+\subsection{Qualitative Themes}
+\label{subsec:qualitative-themes}
+
+Open-ended responses were thematically coded by two raters (author + supervisor) with consensus resolution. Three themes emerge:
+
+\subsubsection{Theme 1: Information Architecture Contrast}
+
+\textbf{Pulse confusion} ($n=6$): 3/6 reported no significant confusion (``dashboard was intuitive,'' ``nothing significant''). Two requested deeper functionality (``raw technical detail,'' ``custom filtering'') --- additive, maturity-stage requests indicating base satisfaction. One noted terminology opacity (``confidence score meaning could be clearer'').
+
+\textbf{Wazuh confusion} ($n=6$): 4/6 reported information overload (``too many panels competing for attention,'' ``dense visualization,'' ``everything looked important''). Two reported navigation uncertainty (``unsure where to start,'' ``alert relationships not obvious''). These are subtractive, barrier-stage requests indicating comprehension failure.
+
+The valence difference is diagnostically significant: Pulse users request \emph{additions} (``give me more''), while Wazuh users request \emph{subtractions} (``remove complexity''). This aligns with Nielsen's progressive disclosure principle --- Pulse achieves sufficient clarity that users graduate to feature requests, while Wazuh users remain stuck at comprehension barriers.
+
+\subsubsection{Theme 2: Explainability as Differentiator}
+
+P003 (expertise 5/5): ``Wazuh offers depth, Pulse offers speed.'' This acknowledges Wazuh's technical comprehensiveness while validating Pulse's triage efficiency for time-constrained operators.
+
+P002 (expertise 2/5): ``As a non-expert I understood Pulse faster.'' Directly confirms the human-centered target.
+
+P006 (expertise 5/5): ``Pulse provides actionable context immediately.'' Even expert users value the structured decision support.
+
+\subsubsection{Theme 3: Actionable Confidence}
+
+P001 (expertise 4/5): ``Pulse surfaces what matters immediately.''
+
+P004 (expertise 4/5): ``Pulse reduces triage effort.''
+
+Both emphasize \emph{immediacy} --- a recurring design goal in the Pulse specification (AD-HOME-01 KPI widgets, AD-HOME-04 AI insights). The confidence score and severity color-coding appear to successfully compress decision latency.
+
+\subsection{Limitations and Threats}
+\label{subsec:limitations}
+
+The study has acknowledged constraints:
+
+\begin{enumerate}
+    \item \textbf{Sample size} ($n=6$): Precludes parametric inference and broad generalization. Results indicate directional trends consistent with the human-centered thesis, not confirmatory proof.
+
+    \item \textbf{Synthetic alerts}: Controlled for equivalence across tools but lack the noise, volume, and contextual ambiguity of live telemetry.
+
+    \item \textbf{Single-session design}: Measures initial learnability, not sustained adoption. The 2 AM forced-choice item partially addresses this by simulating low-support conditions.
+
+
+    \item \textbf{Wazuh as baseline}: Wazuh is HIDS/SIEM-focused, not hybrid HIDS/NIDS like Pulse. However, it is the most feature-complete open-source alternative cited in the market study (Table~\ref{tab:market-study}, p.~\pageref{tab:market-study}) and represents the realistic free tool an SME might adopt.
+\end{enumerate}
+
+Despite these limitations, the study provides empirical evidence where previously there was none. The directional consistency across objective performance, perceived usability, forced-choice preference, and qualitative theme --- particularly the expertise-independent ceiling effect --- supports the claim that Pulse's dashboard design and alert visualization align with human-centered security monitoring principles for non-specialist SME operators.
+% ============================================================
 \section{Conclusion}
-% Content goes here
+% ============================================================
+
+Pulse's V3 ML detection layer demonstrates clear improvements over the rule-based foundation established in Iteration 1, the results confirm that the integration of machine learning adds measurable detection value. The network pipeline provided a broader attack detection coverage. The host pipeline improved the host-side detection. Dashboards expose live V3 threat intelligence through API-driven widgets. Future work should focus on real-environment FPR validation under live traffic.

@@ -1,29 +1,39 @@
+/* ═══ Header — Brand Design System §2 & §7 ══════════════════════════════ */
+
 .header {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    padding: var(--space-lg);
+    padding: var(--space-6);
     background-color: var(--bg-secondary);
     border-bottom: 1px solid var(--border-primary);
-    min-height: var(--header-height);
+    min-height: 80px;
 }
 
 .titleSection {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: var(--space-1);
 }
 
+/* H2-level header title — DM Serif Display, Teal on light, Mint on dark */
 .title {
-    font-size: var(--text-xl);
-    font-weight: 700;
-    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--color-teal);
     margin: 0;
 }
 
+[data-theme='dark'] .title { color: var(--color-mint); }
+
+/* Subtitle — Lato, Navy on light, off-white on dark */
 .description {
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-tertiary);
     margin: 0;
 }
 
@@ -31,72 +41,67 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: var(--space-xs);
+    gap: var(--space-1);
 }
 
 .statusBadge {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    padding: var(--space-xs) var(--space-md);
-    border-radius: var(--radius-md);
-    font-size: var(--text-sm);
-    font-weight: 500;
+    gap: var(--space-2);
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
 }
 
 .statusDot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    animation: statusPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-@keyframes pulse {
-
-    0%,
-    100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0.6;
-    }
+@keyframes statusPulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.5; }
 }
 
+/* Functional status variants — not recoloured */
 .statusOperational {
-    background-color: var(--status-healthy-bg);
-    color: var(--status-healthy);
-    border: 1px solid var(--status-healthy-border);
+    background: rgba(16, 185, 129, 0.1);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.25);
 }
-
 .statusOperational .statusDot {
-    background-color: var(--status-healthy);
-    box-shadow: 0 0 8px var(--status-healthy);
+    background: #10b981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
 }
 
 .statusDegraded {
-    background-color: var(--status-warning-bg);
-    color: var(--status-warning);
-    border: 1px solid var(--status-warning-border);
+    background: rgba(245, 158, 11, 0.1);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.25);
 }
-
 .statusDegraded .statusDot {
-    background-color: var(--status-warning);
-    box-shadow: 0 0 8px var(--status-warning);
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.4);
 }
 
 .statusDown {
-    background-color: var(--status-critical-bg);
-    color: var(--status-critical);
-    border: 1px solid var(--status-critical-border);
+    background: rgba(239, 68, 68, 0.1);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.25);
 }
-
 .statusDown .statusDot {
-    background-color: var(--status-critical);
-    box-shadow: 0 0 8px var(--status-critical);
+    background: #ef4444;
+    box-shadow: 0 0 6px rgba(239, 68, 68, 0.4);
 }
 
 .timestamp {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
+    font-family: var(--font-data);
+    font-size: 11px;
+    color: var(--text-tertiary);
 }

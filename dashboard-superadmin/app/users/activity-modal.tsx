@@ -22,7 +22,6 @@ const MOCK_ACTIVITY: ActivityItem[] = [
     { id: 1, action: 'Login', details: 'Successful login from IP 192.168.1.1', timestamp: '2026-01-24T18:30:00', type: 'success' },
     { id: 2, action: 'Update Profile', details: 'Updated full name', timestamp: '2026-01-24T14:20:00', type: 'info' },
     { id: 3, action: 'Failed Login', details: 'Invalid password attempt', timestamp: '2026-01-23T09:15:00', type: 'warning' },
-    { id: 4, action: 'API Key Created', details: 'Generated new sensor API key', timestamp: '2026-01-22T11:00:00', type: 'success' },
     { id: 5, action: 'Sensor Deleted', details: 'Removed sensor "Office Main"', timestamp: '2026-01-20T16:45:00', type: 'error' },
 ];
 

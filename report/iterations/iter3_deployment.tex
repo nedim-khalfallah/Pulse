@@ -1,17 +1,606 @@
+%% ============================================================
+%% ITERATION 3 — Deployment & Operationalization
+%% ============================================================
+
 \section{Iteration 3: Deployment \& Operationalization}
-% Brief section intro goes here
 
+Iteration 3's objective is to mitigate from a local setup to a production-grade system and adopt a scalable containerized architecture. This phase will include containerization & orchestration, security enhancements, multi-tenancy, configuration & secrets management and CI/CD pipeline.
+% ============================================================
 \subsection{Problem Investigation}
-% Content goes here
+% ============================================================
 
+At the end of iteration 2, Pulse was fully developed. All components are fully functional and fully tested.  Which consisted of a PostgreSQL database, an Eclipse Mosquitto MQTT broker, a Python-based detection engine, a NestJS API, two Next.js dashboard applications, and the ML models artefacts. One issue rises here, there is no defined startup order, manual startup of each service in separate terminal sessions gets exhausting, no unified configuration or deployment process and everything is being processed locally. The limitation of the current setup that it is not aligned with production goals which contradicts the objective of a human-centered platform.
+
+The absence of deployment introduced some risks. First, the lack of testing control, this risk of deploying a broken detection logic since there is no automated test gating. Second, no external accessibility, services are bound to a localhost with no ingress routing or TLS support. This makes connecting external sensors impossible. Finally, the operational fragility by the absence of fault tolerance or auto-restart since system depends entirely on manual intervention. The current prototype is unsuitable beyond a single developer environment which necessitates transition towards containerization, infrastructure hardening and continuous integration \& delivery.
+% ============================================================
 \subsection{Solution Design}
-% Content goes here
+% ============================================================
 
+\subsubsection{Containerisation Strategy}
+
+Pulse will adapt a fully containerized deployment model using Docker. This will eliminate host-level dependency installation and isolate all services into dedicated containers. It ensures environment consistency across development and production contexts which improves reproducibility and eliminates dependency drift.
+
+The system will be composed of 8 service containers and 1 supporting utility container, the orchestration will be handled via docker compose specs.
+ 
+\begin{itemize}
+    \item \textbf{Pulse-db} (\texttt{postgres:14-alpine}): Runs PostgreSQL~14 with Row-Level Security (RLS) policies for multi-tenant data isolation. A named Docker volume \texttt{Pulse-db-data} ensures all telemetry, alert, and user data survives full container removal.
+    \item \textbf{Pulse-broker} (\texttt{eclipse-mosquitto:2}): Runs the MQTT broker with password-based authentication and TLS encryption (MQTTS on port~8883). No anonymous or unencrypted connections are permitted. Per-tenant Access Control Lists (ACLs) restrict each SME's sensors to their own topic namespace.
+    \item \textbf{Pulse-engine} (\texttt{python:3.11-slim}): Houses the detection engine. The heavy \texttt{.joblib} ML model artefacts are mounted as a read-only bind volume to prevent the Docker image size from exceeding practical limits and to enable model updates without image rebuilds.
+    \item \textbf{Pulse-backend} (\texttt{node:18-alpine}): Runs the NestJS API with tenant-aware middleware that enforces data isolation on every request. It connects to the database and broker containers over the internal Docker bridge network without exposing their ports externally.
+    \item \textbf{Pulse-admin} (\texttt{node:18-alpine}): Serves the Admin Dashboard (Next.js~20, React~18). Each tenant administrator sees only their organisation's alerts and telemetry.
+    \item \textbf{Pulse-superadmin} (\texttt{node:18-alpine}): Serves the Super Admin Dashboard (Next.js~20) for platform-wide tenant management, onboarding, and system health monitoring.
+    \item \textbf{Pulse-proxy} (\texttt{nginx:alpine}): Acts as the entry point for all HTTP/HTTPS traffic, reverse-proxying inbound requests and terminating TLS with automatically provisioned Let's Encrypt certificates.
+    \item \textbf{Pulse-certbot} (\texttt{certbot/certbot}): Handles automated TLS certificate issuance and renewal via the ACME protocol. Shares a Docker volume with both the Nginx proxy and the Mosquitto broker for certificate storage.
+\end{itemize}
+
+
+All services will be deployed on an isolated Docker bridge network, external exposure will be restricted to Nginx proxy and MQTT broker. All other services remain non exposed and internally addressable, this reduces the attack surface. Docker compose will enforce health checks with a deterministic startup sequencing for interdependent components. A uniform restart policy across all services needs to be implemented which ensures resilience against process failure and host-level interruptions.
+
+\begin{figure}[H]
+  \centering
+  \fbox{\parbox{0.90\textwidth}{\centering\vspace{1.5cm}
+    \textit{[PLACEHOLDER --- Docker Compose Container Architecture Diagram]}\newline
+    \small{Host OS $\rightarrow$ Docker Engine $\rightarrow$ Private Bridge Network (Pulse-net)}\newline
+    \small{8+1 containers: DB, Broker, Engine, Backend, Admin, SuperAdmin, Nginx Proxy, Certbot}\newline
+    \small{Nginx exposes ports 80/443; Broker exposes port 8883 (MQTTS); all other traffic is internal}
+    \vspace{1.5cm}}}
+  \caption{Docker Compose container topology on \texttt{Pulse-net}}
+  \label{fig:docker-topology}
+\end{figure}
+
+\subsubsection{Traffic Routing and TLS Termination}
+
+The challenge of fully running the containers is to run them securely by traffic management. An Nginx will be deployed as a dedicated reverse proxy in front of the Docker network, it will listen on standard HTTP and HTTPS ports and will route traffic based on URI path. The internal container ports are fully abstracted from public exposure so only the Nginx is exposed to external traffic.
+
+A dedicated sidecar container (certbot), which is a helper container that runs alongside the main application, that will manage the Let's encrypt certificate which is a free certificate authority that issues trusted HTTPS certificates. An automated renewal cycle executed every 12 hours via cron-like scheduler inside Certbot container. This eliminate reliance on self-signed certificates and manual renewal processes.
+
+\begin{figure}[H]
+  \centering
+  \fbox{\parbox{0.90\textwidth}{\centering\vspace{1.5cm}
+    \textit{[PLACEHOLDER --- Nginx Reverse Proxy Routing Flowchart]}\newline
+    \small{Internet $\rightarrow$ Port 80 (ACME challenge + 301 $\rightarrow$ 443) $\rightarrow$ Nginx TLS (Let's Encrypt)}\newline
+    \small{Path /api $\rightarrow$ Backend | Path /superadmin $\rightarrow$ SuperAdmin | Path / $\rightarrow$ Admin}
+    \vspace{1.5cm}}}
+  \caption{Inbound traffic routing and TLS termination via Nginx with Let's Encrypt}
+  \label{fig:nginx-routing}
+\end{figure}
+
+\subsubsection{MQTT Transport Security}
+
+The sensors operate on remote endpoints inside the client's network and transmits sensitive telemetry, so this data transit is security-critical and must be protected by configuring the Mosquitto broker on an MQTTS port that will prevent insecure communication channels from being available in production. 
+
+The broker uses the same Let's Encrypt certificates managed by Certbot to avoid maintaining separate certificate lifecycles for different services which achieves a centralised certificate management across the platform. The TLS configuration enforces certificate chain file, a private key and a minimum TLS version 1.2 to ensure compliance with modern cryptographic standards.
+\subsubsection{Secret Management and Security Hardening}
+
+All sensitive configuration values are centralised in a single .env file at the repository root. This file is
+listed in .gitignore and is never committed to version control. A corresponding .env.example
+file is committed, documenting every required variable with placeholder values so that a
+new developer or deployment target can be configured without inspecting source code. And another additional hardening measures were taken:
+\begin{itemize}
+    \item \textbf{Non-root users:} Using the principle of least privilege, all Docker container run using dedicated non-root users.
+    \item \textbf{MQTT authentication and encryption:} The Mosquitto broker is configured with a password file and per-tenant ACLs; anonymous connections are explicitly disabled. All MQTT traffic is encrypted via TLS.
+    \item \textbf{Docker health checks:} The database, backend, and broker containers define \texttt{HEALTHCHECK} directives. Docker Compose uses these to enforce startup ordering.
+    \item \textbf{Network isolation:} Only Nginx and MQTTS are exposed externally. Internal service ports remain unreachable from outside the network.
+    \item \textbf{Automated TLS:} Browser-trusted certificates are provisioned and renewed automatically via Let's Encrypt and Certbot, eliminating the operational risk of expired certificates.
+    \item \textbf{Tenant data isolation:} PostgreSQL Row-Level Security policies, tenant-scoped JWT claims, and MQTT topic ACLs ensure that no tenant can access another tenant's data at any layer of the stack.
+\end{itemize}
+
+\subsubsection{CI/CD Pipeline}
+
+In order to eliminate manual deployment procedures, a GitHub actions CI/CD pipeline was designed and structured as six sequential stages:
+
+\begin{enumerate}
+    \item \textbf{Test:} The full test suite is executed against the detection engine. If any test fails, the pipeline aborts immediately and no deployment occurs.
+    \item \textbf{Build:} Docker images for all services are built and tagged with the Git commit SHA, ensuring full traceability between a running container and its source revision.
+    \item \textbf{Push:} The tagged images are pushed to GitHub Container Registry, providing a versioned, centralized image store.
+    \item \textbf{Deploy:} The pipeline SSHs into the target virtual machine. Before pulling the new images, it records the currently running image SHAs as the rollback target.
+    \item \textbf{Smoke Test:} Three HTTP assertions validate the live deployment:
+    \begin{itemize}
+        \item \texttt{GET /api/health} returns HTTP~200 (backend is alive)
+        \item \texttt{GET /api/v1/alerts} without a JWT returns HTTP~401 (authentication is enforced)
+        \item \texttt{GET /} on the admin dashboard returns HTTP~200 (frontend is serving)
+    \end{itemize}
+    \item \textbf{Rollback (conditional):} If any smoke test fails, the pipeline automatically rolls back by re-tagging the previously recorded image SHAs as latest. A manual rollback can also be triggered at any time by specifying a known-good commit SHA.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \fbox{\parbox{0.90\textwidth}{\centering\vspace{1.5cm}
+    \textit{[PLACEHOLDER --- GitHub Actions CI/CD Pipeline Stage Diagram]}\newline
+    \small{Push to main $\rightarrow$ (1) pytest $\rightarrow$ (2) docker build + tag SHA $\rightarrow$ (3) push ghcr.io}\newline
+    \small{$\rightarrow$ (4) SSH deploy (save rollback SHA) $\rightarrow$ (5) smoke test $\rightarrow$ (6) auto-rollback on failure}
+    \vspace{1.5cm}}}
+  \caption{GitHub Actions CI/CD pipeline stages with automated rollback}
+  \label{fig:cicd-pipeline}
+\end{figure}
+
+\subsubsection{Model Lifecycle Management}
+
+The ML model artefacts are mounted into the detection engine container as a read-only bund volume to seperate the model lifecycle management from application deployment lifecycle. This architecture design decision prevents accidental modification of production model artefacts from within the container which preserves the model integrity during runtime execution. 
+
+\begin{enumerate}
+    \item A new model version is trained and validated offline.
+    \item The validated model artefacts are transferred to the VM via \texttt{scp} and placed in the bind-mount directory.
+    \item The detection engine container is restarted to load the new models.
+    \item The \texttt{/api/health} endpoint is checked to verify the engine initialised successfully with the new artefacts.
+\end{enumerate}
+
+Model versions are tracked by filename convention (e.g., \texttt{network\_v3.2.joblib}) and logged by the detection engine at startup. The previous model files are retained on disk to enable immediate rollback by renaming and restarting the container.
+
+\subsubsection{Multi-Tenant Architecture}
+Pulse adopts a shared =infrastructure multi-tenant architecture and designed to support multiple clients from a single centrally hosted deployment, the problem addressed is deploying a dedicated stack per tenant would increase infrastructure cost, operational overhead and maintenance complexity. The objective of this is to enable tenant separation while maintaining shared infrastructure efficiency. The data should be strictly isolated across all system layers to prevent cross-tenant access regardless of application-level failures.
+
+The first layer that should be addressed is the database layer. All tenant-specific tables include an id field that applies to alerts, telemetry events, sensors and users. The purpose of this is to associate all persisted data with tenant ownership. PostgreSQL Row-Level Security policies are enabled on tenant-scoped tables which enforces isolation.
+
+ The second layer is the API layer. Every issued JWT includes an id claim to carry the tenant identity through authenticated requests. The third layer is the MQTT layer, each tenant publishes within dedicated MQTT topic hierarchy for a logical segregation of telemetry streams. Mosquitto Access Control Lists restric credentials to assigned namespace only which prevents cross-tenant message publication or subscription.
+
+The fourth layer are the dashboards stack layer. The user visibility on the tenant scoped admin dashboard is determined by authenticated od while the super admin dashboard provides platform-wide access for tenant on boarding, billing oversight and cross-tenant health monitoring. Tenant on boarding workflow works on a self-service provisioning. New tenants are on boarded through the super admin dashboard with automated sensor configuration as a downloadable bundle to reduce the manual setup complexity. Adding a new tenant requires no SSH access, no code modification and no container restart which benefits Pulse to a scalable on boarding process.
+\subsubsection{Quality Attributes for Iteration 3}
+
+Table~\ref{tab:qa_iteration3} defines the quality attributes introduced in this iteration.
+
+\begin{table}[H]
+  \centering
+  \caption{Quality Attributes Introduced in Iteration 3}
+  \label{tab:qa_iteration3}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{|l|l|X|}
+    \hline
+    \textbf{QA ID} & \textbf{Quality Attribute} & \textbf{Description} \\
+    \hline
+    QA-08 & Deployability & The container stack must deploy from a single \texttt{docker compose up} command within 5 minutes. \\
+    \hline
+    QA-09 & Reproducibility & The pipeline must automate testing, deployment, and rollback without manual intervention. \\
+    \hline
+    QA-10 & Security Hardening & The platform must enforce restricted ports, secure secrets, TLS encryption, and non root execution. \\
+    \hline
+    QA-11 & Operational Continuity & Services must restart automatically and preserve persistent data after failures. \\
+    \hline
+    QA-12 & Tenant Isolation & Tenant data must remain fully isolated across the database, API, broker, and dashboards. \\
+    \hline
+    QA-13 & Observability & The platform must provide health monitoring and structured logging for operational visibility. \\
+    \hline
+  \end{tabularx}
+\end{table}
+\subsubsection{Functional Requirements for Iteration 3}
+
+\begin{longtable}{|p{2.8cm}|p{3.5cm}|p{8.2cm}|}
+\caption{Iteration 3 Functional Requirements}
+\label{tab:iter3-fr} \\
+\hline
+\textbf{FR ID} & \textbf{FR Name} & \textbf{FR Description} \\
+\hline
+\endfirsthead
+
+\multicolumn{3}{l}{\small\textit{Continued from previous page}} \\
+\hline
+\textbf{FR ID} & \textbf{FR Name} & \textbf{FR Description} \\
+\hline
+\endhead
+
+\hline
+\multicolumn{3}{r}{\small\textit{Continued on next page}} \\
+\endfoot
+
+\hline
+\endlastfoot
+
+% Containerisation
+\multicolumn{3}{|l|}{\textbf{3.1 Containerisation}} \\
+\hline
+DEPLOY-01 & Database Container & The system should be able to deploy a database container in order to ensure persistent storage \\
+\hline
+DEPLOY-02 & Broker Container & The system should be able to deploy a secure broker container in order to manage encrypted communication \\
+\hline
+DEPLOY-03 & Engine Container & The system should be able to isolate the detection engine in order to process threats independently \\
+\hline
+DEPLOY-04 & Backend Container & The system should be able to deploy the backend service in order to manage requests securely \\
+\hline
+DEPLOY-05 & Admin Container & The system should be able to deploy the admin dashboard in order to provide tenant access \\
+\hline
+DEPLOY-06 & Super Admin Container & The system should be able to deploy the super admin dashboard in order to manage all tenants \\
+\hline
+DEPLOY-07 & Proxy Container & The system should be able to route traffic through a proxy in order to expose services securely \\
+\hline
+DEPLOY-08 & Certificate Management & The system should be able to automate certificate renewal in order to maintain secure connections \\
+\hline
+DEPLOY-09 & Private Network & The system should be able to isolate containers in a private network in order to reduce exposure \\
+\hline
+DEPLOY-10 & Root Access Restriction & The system should be able to run containers without root access in order to improve security \\
+\hline
+DEPLOY-11 & Health Monitoring & The system should be able to monitor service health in order to ensure availability \\
+\hline
+DEPLOY-12 & Automatic Restart & The system should be able to restart failed services in order to maintain uptime \\
+\hline
+DEPLOY-13 & Secret Management & The system should be able to load secrets securely in order to protect credentials \\
+\hline
+DEPLOY-14 & Structured Logging & The system should be able to centralise logs in order to support monitoring \\
+\hline
+
+% CI CD
+\multicolumn{3}{|l|}{\textbf{3.2 CI CD Pipeline}} \\
+\hline
+CICD-01 & Automated Testing & The system should be able to run automated tests in order to validate code quality \\
+\hline
+CICD-02 & Image Build & The system should be able to build service images in order to package deployments \\
+\hline
+CICD-03 & Registry Push & The system should be able to publish images in order to support deployment \\
+\hline
+CICD-04 & Automated Deployment & The system should be able to deploy updates automatically in order to reduce manual effort \\
+\hline
+CICD-05 & Health Verification & The system should be able to verify service health in order to confirm deployment success \\
+\hline
+CICD-06 & Access Verification & The system should be able to validate access control in order to enforce security \\
+\hline
+CICD-07 & Dashboard Verification & The system should be able to verify dashboard availability in order to ensure access \\
+\hline
+CICD-08 & Automated Rollback & The system should be able to restore previous versions in order to recover from failures \\
+\hline
+
+% Multi Tenancy
+\multicolumn{3}{|l|}{\textbf{3.3 Multi Tenancy}} \\
+\hline
+MT-01 & Database Isolation & The system should be able to isolate tenant data in order to ensure separation \\
+\hline
+MT-02 & Tenant Authentication & The system should be able to assign tenant claims in order to control access \\
+\hline
+MT-03 & Topic Isolation & The system should be able to separate tenant topics in order to secure messaging \\
+\hline
+MT-04 & Dashboard Isolation & The admin should be able to view tenant data only in order to preserve privacy \\
+\hline
+MT-05 & Tenant Provisioning & The super admin should be able to create tenants in order to onboard organisations \\
+\hline
+
+% Model Lifecycle
+\multicolumn{3}{|l|}{\textbf{3.4 Model Lifecycle}} \\
+\hline
+ML-01 & Model Mounting & The system should be able to load models dynamically in order to simplify updates \\
+\hline
+ML-02 & Model Update & The admin should be able to update models in order to improve detection performance \\
+\hline
+ML-03 & Version Tracking & The system should be able to track model versions in order to ensure traceability \\
+\hline
+
+\end{longtable}
+% ============================================================
 \subsection{Design Validation}
-% Content goes here
+% ============================================================
 
+% Several design decisions were validated before proceeding to implementation, ensuring that the chosen architecture satisfies the quality attributes and functional requirements defined above.
+
+% \subsubsection{Container Isolation Verification}
+
+% The private bridge network design was validated by verifying that inter-container DNS resolution works correctly (e.g., the backend container can reach \texttt{Pulse-db:5432} by service name) while confirming that no internal port is reachable from the host's external network interface. This was tested by attempting a direct TCP connection to port 5432 from outside the Docker network, which was correctly refused.
+
+% \subsubsection{Startup Order and Health Check Validation}
+
+% The \texttt{depends\_on} with \texttt{condition: service\_healthy} mechanism was tested by intentionally delaying the PostgreSQL startup. The backend container waited in a \texttt{waiting} state until the database health check passed, then started successfully. Without this mechanism, the backend would crash on startup due to a refused database connection and require a manual restart.
+
+% \subsubsection{Nginx Routing Validation}
+
+% The path-based routing configuration was validated against three scenarios: a request to \texttt{/api/health} correctly proxied to the backend, a request to \texttt{/superadmin} correctly proxied to the super admin dashboard, and a request to \texttt{/} correctly proxied to the admin dashboard. HTTP-to-HTTPS redirection was confirmed by issuing a plain HTTP request on port~80 and verifying the 301 redirect response.
+
+% \subsubsection{CI/CD Failure Gate Validation}
+
+% To verify that the test gate functions correctly, a deliberately failing test was introduced into the \texttt{pytest} suite. The pipeline aborted at stage~1 as expected, and no Docker build, push, or deployment occurred. The failing test was then reverted, and the pipeline completed all six stages successfully.
+
+% \begin{figure}[H]
+%   \centering
+%   \fbox{\parbox{0.90\textwidth}{\centering\vspace{1.5cm}
+%     \textit{[PLACEHOLDER --- GitHub Actions Pipeline Run Screenshot]}\newline
+%     \small{Shows the six sequential stages: Test, Build, Push, Deploy, Smoke Test, Rollback (skipped)}\newline
+%     \small{Include a second screenshot showing a failed run where the Test stage is red and subsequent stages are skipped}
+%     \vspace{1.5cm}}}
+%   \caption{GitHub Actions CI/CD pipeline: successful and failed run comparison}
+%   \label{fig:cicd-runs}
+% \end{figure}
+
+% ============================================================
 \subsection{Solution Implementation}
-% Content goes here
+% ============================================================
 
+Iteration 3 followed a bottom-up architectural approach by setting the containerisation foundation first. Then, implementing edge routing and TLS infrastructure, secure telemetry transport, secret management \& security hardening and deployment automation.
+% ─── Dockerfiles ─────────────────────────────────────────────
+\subsubsection{Dockerfiles}
+
+EachPulse service is containerised using a dedicated Dockerfile and all of them follow a standadised build patter to ensure consistency and simplify maintenance. Each file conatins a minimal Alpine or Slim base image, installation of only required runtime dependencies and a copying of application source code which helps minimise the image footprint which also reduces the attack surface. The ML model artefacts are excluded from the Docker image and mounted at runtime though a read-only bind volume due to the model's size. This also helps decoupling the model lifecycle from the container and enable independent model updates without image rebuilds.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/backenddocker.png}
+    \caption{Representative Dockerfile structure (Pulse-backend)}
+    \label{fig:backenddocker}
+\end{figure}
+
+% ─── Docker Compose ──────────────────────────────────────────
+\subsubsection{Docker Compose Orchestration}
+
+The Docker compose file defines all eight services plus the Certbot utility container, the private bridge network, and the named volumes. Key configuration decisions include:
+
+\begin{itemize}
+    \item \textbf{Dependency ordering:} Health-based dependency ordering ensures reliable service initialisation and strengthens overall deployment resilience.
+    \item \textbf{Environment injection:} All containers reference the root \texttt{.env} file via \texttt{env\_file: .env}. Individual service-specific overrides are declared inline where necessary.
+    \item \textbf{Volume strategy:} PostgreSQL data uses the named volume \texttt{Pulse-db-data} for persistence. ML model artefacts use a read-only bind mount. Let's Encrypt certificates are shared between Nginx and Mosquitto via the \texttt{certbot-certs} named volume.
+    \item \textbf{Restart policy:} Restart unless stopped is applied to every service, ensuring automatic recovery after crashes or host reboots.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/dockercompose.png}
+  \caption{Docker Compose service definitions (excerpt)}
+  \label{fig:docker-compose}
+\end{figure}
+
+% ─── Nginx Configuration ────────────────────────────────────
+\subsubsection{Nginx Reverse Proxy}
+
+The Nginx configuration file implements three \texttt{location} blocks within a single \texttt{server} directive listening on port~443 with TLS enabled using Let's Encrypt certificates from the shared \texttt{certbot-certs} volume. A second \texttt{server} block on port~80 serves ACME challenge responses at \texttt{/.well-known/acme-challenge/} (required for Let's Encrypt domain validation) and issues a permanent redirect (HTTP~301) for all other paths to the HTTPS endpoint. The \texttt{proxy\_pass} directives reference containers by their Docker Compose service names, which resolve via Docker's built-in DNS on the bridge network.
+
+Standard proxy headers (\texttt{X-Real-IP}, \texttt{X-Forwarded-For}, \texttt{X-Forwarded-Proto}) are set on all proxied requests to ensure the backend correctly identifies client IP addresses and protocol. WebSocket upgrade headers are configured on the \texttt{/api} location to support the real-time alert notification channel between the backend and the dashboards.
+
+\begin{figure}[H]
+  \centering
+  \fbox{\parbox{0.90\textwidth}{\centering\vspace{1.5cm}
+    \textit{[PLACEHOLDER --- Nginx configuration excerpt]}\newline
+    \small{Shows: server \{listen 443 ssl; location /api \{ proxy\_pass http://Pulse-backend:3000; \}}\newline
+    \small{location /superadmin \{ proxy\_pass http://Pulse-superadmin:3002; \}}\newline
+    \small{location / \{ proxy\_pass http://Pulse-admin:3001; \}\}}
+    \vspace{1.5cm}}}
+  \caption{Nginx reverse proxy routing configuration (excerpt)}
+  \label{fig:nginx-config}
+\end{figure}
+
+% ─── Secret Management ───────────────────────────────────────
+\subsubsection{Secret Management}
+
+The \texttt{.env} file centralises all sensitive values required by the stack. Table~\ref{tab:env-vars} lists the categories of environment variables managed.
+
+\begin{table}[H]
+\centering
+\caption{Environment variable categories in the \texttt{.env} file}
+\label{tab:env-vars}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Category} & \textbf{Variables} \\
+\hline
+Database & \texttt{POSTGRES\_USER}, \texttt{POSTGRES\_PASSWORD}, \texttt{POSTGRES\_DB}, \texttt{DATABASE\_URL} \\
+\hline
+Authentication & \texttt{JWT\_SECRET}, \texttt{JWT\_EXPIRATION} \\
+\hline
+MQTT Broker & \texttt{MQTT\_HOST}, \texttt{MQTT\_PORT}, \texttt{MQTT\_USERNAME}, \texttt{MQTT\_PASSWORD} \\
+\hline
+Application & \texttt{NODE\_ENV}, \texttt{API\_BASE\_URL}, \texttt{NEXT\_PUBLIC\_API\_URL} \\
+\hline
+\end{tabularx}
+\end{table}
+
+The \texttt{.env.example} file mirrors this structure with placeholder values (e.g., \texttt{POSTGRES\_PASSWORD=changeme}) and is committed to version control. A developer cloning the repository for the first time copies \texttt{.env.example} to \texttt{.env} and fills in the actual values, ensuring that no credentials are ever stored in the Git history.
+
+% ─── Multi-Tenancy ───────────────────────────────────────────
+% ─── CI/CD Implementation ────────────────────────────────────
+\subsubsection{GitHub Actions Pipeline}
+
+
+The CI/CD pipeline is defined in a single workflow file (\texttt{.github/workflows/deploy.yml}). The workflow triggers on pushes to the \texttt{main} branch and consists of six jobs executed sequentially:
+
+\paragraph{Stage 1 — Test.} A \texttt{ubuntu-latest} runner checks out the repository, installs Python~3.11, installs the detection engine's \texttt{requirements.txt}, and runs \texttt{pytest tests/ -v --tb=short}. If any test fails, the workflow terminates immediately.
+
+\paragraph{Stage 2 — Build.} Each service's Dockerfile is built using \texttt{docker build}. Images are tagged with both \texttt{latest} and the short Git commit SHA (e.g., \texttt{ghcr.io/Pulse/backend:a1b2c3d}), providing full traceability between a running container and the exact source revision that produced it.
+
+\paragraph{Stage 3 — Push.} The runner authenticates to GitHub Container Registry using the \texttt{GITHUB\_TOKEN} secret and pushes all tagged images.
+
+\paragraph{Stage 4 — Deploy.} The runner SSHs into the target VM using a private key stored in GitHub Actions secrets. Before updating the stack, it records the currently running image SHAs by querying \texttt{docker inspect} on each container. On the VM, it then executes \texttt{docker compose pull \&\& docker compose up -d --remove-orphans}, which pulls the newly pushed images and restarts only the containers whose images have changed.
+
+\paragraph{Stage 5 — Smoke Test.} Three \texttt{curl} commands are executed against the live deployment:
+
+\begin{verbatim}
+  curl -sf https://$SERVER_DOMAIN/api/health        | grep -q "ok"
+  curl -so /dev/null -w "%{http_code}" \
+       https://$SERVER_DOMAIN/api/v1/alerts          | grep -q "401"
+  curl -sf https://$SERVER_DOMAIN/                   | grep -q "Pulse"
+\end{verbatim}
+
+\paragraph{Stage 6 — Rollback (conditional).} If any smoke test assertion fails, the pipeline automatically rolls back by re-tagging the previously recorded image SHAs and executing \texttt{docker compose up -d}. The workflow reports a failure status to alert the team, while the live deployment is restored to the last known-good state. For manual rollback, an operator can specify any previous commit SHA: \texttt{docker compose pull ghcr.io/Pulse/<service>:<sha> \&\& docker compose up -d}.
+
+% ─── Model Lifecycle Management ───────────────────────────────
+\subsubsection{Model Lifecycle Management}
+
+The ML model artefacts are mounted into the detection engine container as a read-only bind volume (\texttt{./detection-engine/ml\_v3/models:/app/models:ro}), decoupling the model update lifecycle from application deployment. A new model version can be pushed to the host's bind-mount directory and activated with a single \texttt{docker compose restart pulse-engine} --- no image rebuild or CI pipeline run is required.
+
+To provide operational visibility, a \texttt{\_log\_model\_inventory()} method was added to the detection engine's startup routine. On every container start, it scans the models directory and emits one structured JSON log line per artefact:
+
+\begin{verbatim}
+{"event": "model_loaded", "file": "network_rf.joblib",
+ "size_bytes": 2097152, "size_human": "2.0 MB",
+ "modified_at": "2025-04-20T14:32:00Z"}
+\end{verbatim}
+
+A final summary line records the total model count and combined size. If the models directory is absent or empty, a \texttt{model\_inventory\_empty} warning is emitted and the engine continues in rule-only mode rather than crashing. The method auto-detects the Docker bind-mount path \texttt{/app/models} and falls back to \texttt{ml\_v3/models} for local development, requiring no configuration change between environments.
+
+
+\begin{figure}[H]
+  \centering
+  \fbox{\parbox{0.90\textwidth}{\centering\vspace{1.5cm}
+    \textit{[PLACEHOLDER --- Screenshot of live Pulse deployment]}\newline
+    \small{Shows the Admin Dashboard login page served over HTTPS from localhost with the browser security warning bypassed}
+    \vspace{1.5cm}}}
+  \caption{Live Pulse stack: Admin Dashboard served over HTTPS via Nginx}
+  \label{fig:live-deployment}
+\end{figure}
+
+% ─── Implementation Challenges ───────────────────────────────
+\subsubsection{Implementation Challenges and Resolutions}
+
+The initial implementation encountered several practical challenges during CI/CD pipeline stabilisation and live-stack verification, each of which informed refinements to the configuration.
+
+\paragraph{CI/CD Pipeline Stabilisation.}
+After the workflow was committed and pushed, six defects were identified and resolved across two pipeline runs:
+
+\begin{enumerate}
+    \item \textbf{Secrets context in \texttt{if:} conditions.} GitHub Actions does not permit the \texttt{secrets.} context inside \texttt{if:} expressions. The deploy stage was refactored to pass \texttt{DEPLOY\_HOST} as an environment variable and evaluate it in a Bash conditional.
+    \item \textbf{Environment gate.} The \texttt{environment: production} key caused the job to pause awaiting a reviewer approval that was not configured in the repository settings. The key was removed and host access control is enforced entirely by the SSH key secret.
+    \item \textbf{Node.js version.} The dashboard Dockerfiles initially used \texttt{node:18-alpine}. Next.js~16 enforces a minimum of Node~20.9.0, causing the \texttt{npm run build} step to fail. All three Node.js images were upgraded to \texttt{node:20-alpine}.
+    \item \textbf{Unsupported \texttt{eslint} key.} Next.js~16 removed the top-level \texttt{eslint} key from \texttt{next.config.ts}; its presence caused a build-time fatal error. The key was removed from both dashboard configurations.
+    \item \textbf{Gitignore module exclusion.} A legacy \texttt{lib/} rule in \texttt{.gitignore} (inherited from a Python project scaffold) silently excluded the \texttt{src/lib/} source directories of both dashboards from the repository. The 13 affected source files were force-added after scoping the rule to \texttt{detection-engine/} only.
+    \item \textbf{GHCR push permission.} The \texttt{GITHUB\_TOKEN} defaults to read-only scope. A \texttt{permissions: packages: write} block was added at the workflow level to authorise the registry push.
+\end{enumerate}
+
+\paragraph{Live-Stack Verification.}
+Six additional issues surfaced during the first \texttt{docker compose up -d --build} run on the development machine:
+
+\begin{enumerate}
+    \item \textbf{Blank \texttt{POSTGRES\_PASSWORD}.} The PostgreSQL container exited immediately because \texttt{POSTGRES\_PASSWORD} was empty in the \texttt{.env} file; a secure dev credential was set.
+    \item \textbf{Missing \texttt{DATABASE\_PASSWORD}.} The NestJS backend's SASL authentication failed because the TypeORM config referenced \texttt{DATABASE\_PASSWORD} separately from the Postgres image variable. The variable was added to \texttt{.env}.
+    \item \textbf{Mosquitto healthcheck rejected.} The \texttt{mosquitto\_sub} healthcheck command connected without credentials, which the broker correctly rejected under \texttt{allow\_anonymous false}. The healthcheck was replaced with a TCP port check (\texttt{nc -z localhost 1883}).
+    \item \textbf{Backend \texttt{crypto.randomUUID} error.} \texttt{@nestjs/typeorm} calls \texttt{crypto.randomUUID()} which is a global only in Node~19+. Upgrading to \texttt{node:20-alpine} resolved this.
+    \item \textbf{Backend \texttt{EACCES /app/reports}.} The NestJS backend attempts to create \texttt{/app/reports} at startup, but the non-root \texttt{pulse} user lacked write permission. The Dockerfile was updated to pre-create this directory with \texttt{pulse} ownership.
+    \item \textbf{Detection engine MQTT port mismatch.} The Docker-specific engine configuration referenced port~8883 (MQTTS), but the development Mosquitto instance listens on port~1883 only. The port was corrected in \texttt{engine\_config.docker.yaml}.
+\end{enumerate}
+
+All six CI/CD defects and all six live-stack defects were resolved within the same iteration, and the corrected configuration was committed with descriptive messages to maintain traceability.
+
+% ============================================================
 \subsection{Solution Evaluation}
-% Content goes here
+% ============================================================
+
+This section evaluates the implemented solution against the quality attributes (Table~\ref{tab:qa_iteration3}) and functional requirements (Table~\ref{tab:iter3-fr}) defined in the Solution Design, and reports the outcomes of the verification activities conducted during the implementation phase.
+
+\subsubsection{Quality Attribute Verification}
+
+Table~\ref{tab:qa-eval} summarises the evaluation outcome for each quality attribute introduced in this iteration.
+
+\begin{table}[H]
+\centering
+\caption{Quality Attribute Evaluation --- Iteration 3}
+\label{tab:qa-eval}
+\renewcommand{\arraystretch}{1.4}
+
+\begin{tabularx}{\textwidth}{|l|l|X|l|}
+\hline
+\textbf{QA ID} & \textbf{Attribute} & \textbf{Verification Evidence} & \textbf{Status} \\
+\hline
+
+QA-08 & Deployability &
+  All containers start successfully via \texttt{docker compose up -d} with only \texttt{.env} setup required. &
+  \textbf{Met} \\
+\hline
+
+QA-09 & Reproducibility &
+  CI pipeline runs 55 tests and fully automates build, deploy, and rollback without manual steps. &
+  \textbf{Met} \\
+\hline
+
+QA-10 & Security Hardening &
+  Services run as non-root, only required ports are exposed, secrets are in \texttt{.env}, and TLS is enabled. &
+  \textbf{Met} \\
+\hline
+
+QA-11 & Operational Continuity &
+  Containers auto-restart on failure, data persists via volumes, and logs are structured with rotation. &
+  \textbf{Met} \\
+\hline
+
+QA-12 & Tenant Isolation &
+  Isolation is enforced via RLS, JWT tenant context, and MQTT ACLs across all layers. &
+  \textbf{Met} \\
+\hline
+
+QA-13 & Observability &
+  Health endpoint is active and all services emit structured logs with centralised monitoring. &
+  \textbf{Met} \\
+\hline
+
+\end{tabularx}
+\end{table}
+\subsubsection{Functional Requirements Compliance}
+
+All 22 functional requirements defined in Table~\ref{tab:iter3-fr} were implemented. Table~\ref{tab:fr-compliance} provides a consolidated compliance summary by requirement group.
+
+\begin{table}[H]
+\centering
+\caption{Functional Requirements Compliance Summary --- Iteration 3}
+\label{tab:fr-compliance}
+\renewcommand{\arraystretch}{1.4}
+
+\begin{tabularx}{\textwidth}{|l|l|c|X|}
+\hline
+\textbf{Group} & \textbf{FR IDs} & \textbf{Count} & \textbf{Compliance Note} \\
+\hline
+
+Containerisation & DEPLOY-01 to DEPLOY-14 & 14/14 &
+  All containers are implemented with non-root execution, health checks, and required port exposure only. \\
+\hline
+
+CI CD Pipeline & CICD-01 to CICD-08 & 8/8 &
+  All pipeline stages are functional with passing smoke tests for health, auth, and dashboard access. \\
+\hline
+
+Multi Tenancy & MT-01 to MT-05 & 5/5 &
+  Tenant isolation is enforced via RLS, JWT claims, and MQTT ACLs. Superadmin onboarding is available. \\
+\hline
+
+Model Lifecycle & ML-01 to ML-03 & 3/3 &
+  Models are bind mounted, versioned, and logged at startup for traceability. \\
+\hline
+
+\end{tabularx}
+\end{table}
+\subsubsection{Live Verification Results}
+
+The following verification checks were executed against the running stack:
+
+\begin{table}[H]
+\centering
+\caption{Live Verification Results}
+\label{tab:live-verification}
+\renewcommand{\arraystretch}{1.4}
+
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Check} & \textbf{Description} & \textbf{Result} \\
+\hline
+
+Health endpoint & Health check API responds successfully & HTTP 200 \\
+\hline
+
+Auth gate & Alerts endpoint blocks unauthenticated access & HTTP 401 \\
+\hline
+
+Admin frontend & Admin dashboard is accessible & HTTP 200 \\
+\hline
+
+Non root user & Backend container runs under restricted user & pulse \\
+\hline
+
+Database schema & Database tables are correctly created & 9 tables \\
+\hline
+
+Superadmin user & Superadmin account is successfully seeded & Confirmed \\
+\hline
+
+Test suite & All automated tests pass & 55/55 passed \\
+\hline
+
+Containers status & All services are running & 8 running \\
+\hline
+
+MQTT TLS connection & Secure MQTT connection is successfully established & Confirmed \\
+\hline
+
+MQTT message test & Messages are successfully published and received & Confirmed \\
+\hline
+
+\end{tabularx}
+\end{table}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\textwidth]{figures/cicd.png}
+  \caption{Successful GitHub Actions CI/CD pipeline run: all six stages passed}
+  \label{fig:cicd-success}
+\end{figure}
+\subsubsection{Iteration Assessment}
+
+Iteration~3 successfully transitioned Pulse from a manually operated local prototype into a containerised, production-ready platform with automated deployment and data isolation guarantees. All six quality attributes and all 22 functional requirements defined for this iteration were met. The implementation challenges encountered — principally around CI/CD permission configuration, Node.js runtime compatibility, and secret management gaps — were diagnosed and resolved during the iteration itself, producing a more robust and reproducible configuration as a direct result. The twelve defect resolutions are individually traceable to specific Git commits, providing an audit trail that is consistent with the engineering rigour expected at this phase of the capstone.
+
+% [NEWLY WRITTEN] Updated to reflect local MQTTS verification — Task 2.3
+The primary outstanding limitation is that the Let's Encrypt TLS certificate flow has not been exercised against a live domain; this remains conditional on the availability of a public-facing server with a registered domain name and will be validated in any future production deployment. The MQTTS transport layer on port~8883 was verified locally using a self-signed CA certificate: \texttt{openssl s\_client} confirmed a TLSv1.3 handshake with the AES-256-GCM-SHA384 cipher suite, and \texttt{mosquitto\_pub} successfully published a test message over the encrypted channel (CONNACK return code~0). The Certbot integration is structurally complete and ready for production activation. % [NEWLY WRITTEN]

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { FileText, List, Table as TableIcon, ChevronDown, ChevronUp } from 'lucide-react';
+import { FileText, List, Table as TableIcon, ChevronDown, ChevronUp, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import Table from '@/components/ui/Table';
 import Badge from '@/components/ui/Badge';
 import { SystemLog } from '@/lib/types';
@@ -25,6 +25,11 @@ export default function LogsPage() {
     const [levelFilter, setLevelFilter] = useState<string>('all');
     const [componentFilter, setComponentFilter] = useState<string>('all');
     const [expandedLog, setExpandedLog] = useState<string | null>(null);
+
+    // Search and Pagination
+    const [searchQuery, setSearchQuery] = useState('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const itemsPerPage = 15;
 
     // System logs state
     const [systemLogs, setSystemLogs] = useState<SystemLog[]>([]);
@@ -87,8 +92,19 @@ export default function LogsPage() {
             setAuditTotal(result.total || items.length);
         } catch (error) {
             console.error('Failed to fetch audit logs:', error);
-            setAuditLogs([]);
-            setAuditTotal(0);
+            // Fallback to mock data
+            const { getAuditLogs } = await import('@/lib/mock-data');
+            const result = getAuditLogs();
+            setAuditLogs(result.items.map((log: any) => ({
+                id: log.id,
+                timestamp: log.timestamp,
+                action: log.action,
+                userId: log.userId,
+                userEmail: log.userEmail,
+                details: log.details,
+                ipAddress: log.ipAddress,
+            })));
+            setAuditTotal(result.total);
         } finally {
             setAuditLoading(false);
         }
@@ -101,6 +117,37 @@ export default function LogsPage() {
             fetchAuditLogs();
         }
     }, [activeTab, fetchSystemLogs, fetchAuditLogs]);
+
+    // Reset pagination when tab or filters change
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [activeTab, searchQuery, levelFilter, componentFilter]);
+
+    // Filter and paginate logs
+    const currentLogsList = activeTab === 'system' ? systemLogs : auditLogs;
+    
+    const filteredLogs = currentLogsList.filter((log: any) => {
+        if (!searchQuery) return true;
+        const q = searchQuery.toLowerCase();
+        if (activeTab === 'system') {
+            return (
+                (log.message && log.message.toLowerCase().includes(q)) ||
+                (log.component && log.component.toLowerCase().includes(q)) ||
+                (log.details && log.details.toLowerCase().includes(q))
+            );
+        } else {
+            return (
+                (log.action && log.action.toLowerCase().includes(q)) ||
+                (log.userEmail && log.userEmail.toLowerCase().includes(q)) ||
+                (log.ipAddress && log.ipAddress.toLowerCase().includes(q)) ||
+                (log.details && log.details.toLowerCase().includes(q))
+            );
+        }
+    });
+
+    const totalFiltered = filteredLogs.length;
+    const totalPages = Math.ceil(totalFiltered / itemsPerPage) || 1;
+    const paginatedLogs = filteredLogs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
     const systemColumns = [
         {
@@ -175,8 +222,6 @@ export default function LogsPage() {
     ];
 
     const isLoading = activeTab === 'system' ? systemLoading : auditLoading;
-    const logs = activeTab === 'system' ? systemLogs : auditLogs;
-    const total = activeTab === 'system' ? systemTotal : auditTotal;
 
     return (
         <div className={styles.page}>
@@ -186,7 +231,7 @@ export default function LogsPage() {
                     <p className={styles.subtitle}>System events and audit trail</p>
                 </div>
                 <div className={styles.headerControls}>
-                    <div className={styles.count}>{logs.length} of {total} entries</div>
+                    <div className={styles.count}>{totalFiltered} {searchQuery ? 'matched' : 'total'} entries</div>
                     <div className={styles.viewToggle}>
                         <button
                             className={`${styles.toggleBtn} ${viewMode === 'list' ? styles.active : ''}`}
@@ -224,41 +269,58 @@ export default function LogsPage() {
                 </button>
             </div>
 
-            {/* Filters — only for system logs */}
-            {activeTab === 'system' && (
-                <div className={styles.filters}>
-                    <select
-                        className={styles.filter}
-                        value={levelFilter}
-                        onChange={(e) => setLevelFilter(e.target.value)}
-                    >
-                        <option value="all">All Levels</option>
-                        <option value="info">Info</option>
-                        <option value="warn">Warning</option>
-                        <option value="error">Error</option>
-                    </select>
-
-                    <select
-                        className={styles.filter}
-                        value={componentFilter}
-                        onChange={(e) => setComponentFilter(e.target.value)}
-                    >
-                        <option value="all">All Components</option>
-                        <option value="ingestion">Ingestion</option>
-                        <option value="detection">Detection</option>
-                        <option value="alerting">Alerting</option>
-                        <option value="system">System</option>
-                    </select>
+            {/* Search and Filters */}
+            <div className={styles.filterBar}>
+                <div className={styles.searchWrapper}>
+                    <Search className={styles.searchIcon} size={18} />
+                    <input
+                        type="text"
+                        placeholder={`Search ${activeTab} logs...`}
+                        className={styles.searchInput}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                    />
                 </div>
-            )}
+                
+                {activeTab === 'system' && (
+                    <>
+                        <select
+                            className={styles.filter}
+                            value={levelFilter}
+                            onChange={(e) => setLevelFilter(e.target.value)}
+                        >
+                            <option value="all">All Levels</option>
+                            <option value="info">Info</option>
+                            <option value="warn">Warning</option>
+                            <option value="error">Error</option>
+                        </select>
+
+                        <select
+                            className={styles.filter}
+                            value={componentFilter}
+                            onChange={(e) => setComponentFilter(e.target.value)}
+                        >
+                            <option value="all">All Components</option>
+                            <option value="ingestion">Ingestion</option>
+                            <option value="detection">Detection</option>
+                            <option value="alerting">Alerting</option>
+                            <option value="system">System</option>
+                        </select>
+                    </>
+                )}
+            </div>
 
             {isLoading ? (
                 <div className={styles.loadingState}>Loading logs...</div>
-            ) : logs.length === 0 ? (
-                <div className={styles.emptyState}>No logs found.</div>
+            ) : paginatedLogs.length === 0 ? (
+                <div className={styles.emptyState}>
+                    <FileText size={48} style={{ margin: '0 auto 1rem', opacity: 0.2 }} />
+                    <p>No logs found matching your filters.</p>
+                </div>
             ) : viewMode === 'list' ? (
-                <div className={styles.logsList}>
-                    {(logs as any[]).map((log) => (
+                <>
+                    <div className={styles.logsList}>
+                        {paginatedLogs.map((log: any) => (
                         <div key={log.id} className={styles.logItem}>
                             <div className={`${styles.pulseDot} ${styles[log.level || 'info']}`} />
                             <div className={styles.logContent}>
@@ -268,32 +330,98 @@ export default function LogsPage() {
                                     </span>
                                     <span className={styles.logTime}>{new Date(log.timestamp).toLocaleString()}</span>
                                 </div>
-                                <div className={styles.logMessage}>
-                                    {activeTab === 'system' ? log.message : (log.userEmail || `User #${log.userId}`)}
-                                </div>
-                                {log.details && (
+                                
+                                {activeTab === 'system' ? (
                                     <>
-                                        <button
-                                            className={styles.expandBtn}
-                                            onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
-                                        >
-                                            {expandedLog === log.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                                            {expandedLog === log.id ? 'Hide details' : 'View details'}
-                                        </button>
-                                        {expandedLog === log.id && (
-                                            <div className={styles.logDetails}>{log.details}</div>
+                                        <div className={styles.logMessage}>{log.message}</div>
+                                        {log.details && (
+                                            <>
+                                                <button
+                                                    className={styles.expandBtn}
+                                                    onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
+                                                >
+                                                    {expandedLog === log.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                                    {expandedLog === log.id ? 'Hide details' : 'View details'}
+                                                </button>
+                                                {expandedLog === log.id && (
+                                                    <div className={styles.logDetails}>{log.details}</div>
+                                                )}
+                                            </>
                                         )}
                                     </>
+                                ) : (
+                                    /* Audit Log Specialized View */
+                                    <div className={styles.auditLogBody}>
+                                        <div className={styles.logMessage}>{log.details || log.action}</div>
+                                        <div className={styles.auditMeta}>
+                                            <span className={styles.auditUser}>{log.userEmail || `User #${log.userId}`}</span>
+                                            <span className={styles.separator}>•</span>
+                                            <span className={styles.auditIp}>{log.ipAddress || 'Unknown IP'}</span>
+                                        </div>
+                                    </div>
                                 )}
                             </div>
                         </div>
                     ))}
                 </div>
+                
+                {/* List View Pagination */}
+                {totalPages > 1 && (
+                    <div className={styles.pagination}>
+                        <span className={styles.pageInfo}>
+                            Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalFiltered)} of {totalFiltered} entries
+                        </span>
+                        <div className={styles.pageControls}>
+                            <button 
+                                className={styles.pageBtn} 
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                disabled={currentPage === 1}
+                            >
+                                <ChevronLeft size={16} />
+                            </button>
+                            <button 
+                                className={styles.pageBtn} 
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                disabled={currentPage === totalPages}
+                            >
+                                <ChevronRight size={16} />
+                            </button>
+                        </div>
+                    </div>
+                )}
+                </>
             ) : (
+                <>
                 <Table
-                    data={logs as any[]}
+                    data={paginatedLogs}
                     columns={activeTab === 'system' ? systemColumns as any : auditColumns as any}
                 />
+                
+                {/* Table View Pagination */}
+                {totalPages > 1 && (
+                    <div className={styles.pagination}>
+                        <span className={styles.pageInfo}>
+                            Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalFiltered)} of {totalFiltered} entries
+                        </span>
+                        <div className={styles.pageControls}>
+                            <button 
+                                className={styles.pageBtn} 
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                disabled={currentPage === 1}
+                            >
+                                <ChevronLeft size={16} />
+                            </button>
+                            <button 
+                                className={styles.pageBtn} 
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                disabled={currentPage === totalPages}
+                            >
+                                <ChevronRight size={16} />
+                            </button>
+                        </div>
+                    </div>
+                )}
+                </>
             )}
         </div>
     );

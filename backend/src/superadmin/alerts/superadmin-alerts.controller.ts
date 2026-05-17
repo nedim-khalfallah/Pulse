@@ -45,6 +45,18 @@ export class SuperAdminAlertsController {
         return this.superAdminAlertsService.getStats();
     }
 
+    @Get('stats/ml-classes')
+    @ApiOperation({ summary: 'Get global ML threat class distribution across all clients' })
+    async getGlobalMlClassDistribution() {
+        return this.alertsService.getGlobalMlClassDistribution();
+    }
+
+    @Get('stats/detection-source')
+    @ApiOperation({ summary: 'Get global detection source breakdown (rule / ml / hybrid) across all clients' })
+    async getGlobalDetectionSourceStats() {
+        return this.alertsService.getGlobalDetectionSourceStats();
+    }
+
     @Patch('bulk')
     @ApiOperation({ summary: 'Bulk update alerts' })
     async bulkUpdate(@Body() bulkUpdateDto: BulkUpdateAlertsDto, @Request() req) {

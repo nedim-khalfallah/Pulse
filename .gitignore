@@ -39,8 +39,13 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Python venv lib dirs (scoped to avoid catching frontend src/lib)
+detection-engine/lib/
+detection-engine/lib64/
+
+# Explicitly track frontend lib source files
+!dashboard-admin/app-src/src/lib/
+!dashboard-superadmin/src/lib/
 parts/
 sdist/
 var/
@@ -61,6 +66,42 @@ ENV/
 .DS_Store
 Thumbs.db
 
+# ML Models & Training Data (too large for Git, bind-mounted at runtime)
+*.joblib
+*.h5
+*.pkl
+*.onnx
+detection-engine/ml/data/
+detection-engine/ml/outputs/
+detection-engine/ml/models/
+detection-engine/ml_v3/models/
+detection-engine/ml_v3/data/
+detection-engine/ml_v3/outputs/
+# Keep .gitkeep files inside model dirs
+!.gitkeep
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.toc
+*.synctex.gz
+*.synctex(busy)
+
+# Docker
+docker-compose.override.yml
+
+# TLS certificates (never commit private keys)
+nginx/certs/*.crt
+nginx/certs/*.key
+nginx/certs/*.pem
+nginx/certs/dhparam.pem
+
 # Project Specific
 VetraGuard-Sensor-Setup-v1.0.zip
 VetraGuard-Sensor-Deploy/
@@ -72,3 +113,4 @@ mosquitto-vetraguard.conf
 !restart-mosquitto.ps1
 !start-sensors.ps1
 !start-services.ps1
+!scripts/generate-self-signed-cert.ps1

@@ -1,0 +1,49 @@
+# ── Trained model artefacts ──────────────────────────────────────────────
+models/network/*.joblib
+models/network/*.pt
+models/network/*.json
+!models/network/.gitkeep
+
+models/host/stage1/*.joblib
+models/host/stage1/*.json
+!models/host/stage1/.gitkeep
+
+models/host/stage2/*.joblib
+models/host/stage2/*.json
+!models/host/stage2/.gitkeep
+
+# ── Raw dataset files (too large for VCS) ────────────────────────────────
+data/network/cic2017/*.csv
+data/network/cic2018/*.csv
+data/network/unsw_nb15/*.csv
+data/network/ctu13/**/*.csv
+data/network/ctu13/**/*.pcap
+data/network/ciciot2023/*.csv
+
+data/host/splunk_attack_data/**/*.xml
+data/host/splunk_attack_data/**/*.json
+data/host/mordor/**/*.json
+data/host/mordor/**/*.json.gz
+data/host/beth/*.csv
+
+# ── Processed Parquet files ───────────────────────────────────────────────
+data/**/*.parquet
+
+# ── Output plots and reports ──────────────────────────────────────────────
+outputs/network/*.png
+outputs/network/*.pdf
+outputs/network/*.csv
+outputs/host/*.png
+outputs/host/*.pdf
+outputs/host/*.csv
+
+# ── Python artefacts ─────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# ── Environment ───────────────────────────────────────────────────────────
+.venv/
+venv/
+*.egg-info/

@@ -1,226 +1,426 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Lato:wght@400;700&display=swap');
 @import "tailwindcss";
 
+/* ─── Neue Haas Grotesk Display — local font ─────────────────────────── */
+@font-face {
+  font-family: 'Neue Haas Grotesk';
+  src: url('/fonts/NeueHaasGrotDisp-55Roman-Trial.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Neue Haas Grotesk';
+  src: url('/fonts/NeueHaasGrotDisp-65Medium-Trial.otf') format('opentype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Dark Mode Tokens (superadmin is dark-only)
+   Palette: Mint #AAFFC7 | Sage #67C090 | Teal #215B63 | Navy #124170
+   ═══════════════════════════════════════════════════════════════════════ */
+:root {
+  /* ── Backgrounds (Light Mode) ───────────────────────────────────────── */
+  --bg-primary:   #F7FAFA;
+  --bg-secondary: #FFFFFF;
+  --bg-tertiary:  #F0F7F4;
+  --bg-elevated:  #FFFFFF;
+  --bg-hover:     rgba(103, 192, 144, 0.08);
+
+  /* ── Text ───────────────────────────────────────────────────────────── */
+  --text-primary:   #124170;
+  --text-secondary: rgba(18, 65, 112, 0.7);
+  --text-tertiary:  rgba(18, 65, 112, 0.5);
+  --text-muted:     rgba(18, 65, 112, 0.5);
+  --text-inverse:   #FFFFFF;
+
+  /* ── Heading color ──────────────────────────────────────────────────── */
+  --heading-color: #215B63;
+
+  /* ── Brand palette ──────────────────────────────────────────────────── */
+  --color-mint:  #AAFFC7;
+  --color-sage:  #67C090;
+  --color-teal:  #215B63;
+  --color-navy:  #124170;
+
+  /* ── Borders — rgba(103,192,144,0.2) per spec ───────────────────────── */
+  --border-primary:   rgba(103, 192, 144, 0.2);
+  --border-secondary: rgba(103, 192, 144, 0.15);
+  --border-subtle:    rgba(103, 192, 144, 0.2);
+  --border-medium:    rgba(103, 192, 144, 0.2);
+  --border-strong:    #67C090;
+  --border-focus:     #67C090;
+
+  /* ── Component surfaces ─────────────────────────────────────────────── */
+  --navbar-bg:  #FFFFFF;
+  --sidebar-bg: #124170;   /* Navy — dark sidebar for premium contrast */
+  --modal-bg:   #FFFFFF;
+  --input-bg:   #F7FAFA;
+  --card-bg:    #FFFFFF;
+
+  /* Sidebar-specific text (navy bg → needs light text) */
+  --sidebar-text:       rgba(255, 255, 255, 0.82);
+  --sidebar-text-muted: rgba(255, 255, 255, 0.4);
+  --sidebar-label:      rgba(170, 255, 199, 0.55);
+
+  /* ── Nav states — per spec ──────────────────────────────────────────── */
+  --nav-active-bg:   #AAFFC7;
+  --nav-active-text: #215B63;
+
+  /* ── Buttons — per spec ─────────────────────────────────────────────── */
+  --btn-primary-bg:   #67C090;
+  --btn-primary-text: #124170;
+
+  /* ── Shadows ────────────────────────────────────────────────────────── */
+  --shadow-sm: 0 1px 6px rgba(18, 65, 112, 0.06), 0 0 0 1px rgba(103,192,144,0.12);
+  --shadow-md: 0 4px 16px rgba(18, 65, 112, 0.09), 0 0 0 1px rgba(103,192,144,0.12);
+  --shadow-lg: 0 8px 28px rgba(18, 65, 112, 0.13), 0 0 0 1px rgba(103,192,144,0.15);
+
+  /* ── Status ─────────────────────────────────────────────────────────── */
+  --status-success:     #059669;
+  --status-warning:     #d97706;
+  --status-critical:    #dc2626;
+  --status-info:        #0284c7;
+  --status-healthy:     #059669;
+  --status-critical-bg: rgba(220, 38, 38, 0.08);
+
+  /* ── Charts — per spec ──────────────────────────────────────────────── */
+  --chart-1:    #67C090;
+  --chart-2:    #215B63;
+  --chart-3:    #AAFFC7;
+  --chart-4:    #124170;
+  --chart-grid: rgba(103, 192, 144, 0.15);
+  --chart-axis: #215B63;
+
+  /* ── Typography ─────────────────────────────────────────────────────── */
+  --font-display: 'DM Serif Display', Georgia, serif;
+  --font-sans:    'Lato', system-ui, -apple-system, sans-serif;
+  --font-data:    'Neue Haas Grotesk', 'Inter', system-ui, sans-serif;
+
+  /* ── Spacing ────────────────────────────────────────────────────────── */
+  --space-1:  4px;  --space-2:  8px;  --space-3:  12px;
+  --space-4:  16px; --space-6:  24px; --space-8:  32px; --space-12: 48px;
+
+  /* ── Radii ──────────────────────────────────────────────────────────── */
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 16px;
+  --radius-pill: 999px; --radius-xl: 24px; --radius-2xl: 32px; --radius-full: 9999px;
+
+  /* ── Layout ─────────────────────────────────────────────────────────── */
+  --page-max-width: 1440px;
+  --page-padding:   32px;
+  --navbar-height:  64px;
+  --sidebar-width:  248px;
+
+  /* ── Scrollbar ──────────────────────────────────────────────────────── */
+  --scrollbar-track:       #F0F7F4;
+  --scrollbar-thumb:       rgba(103, 192, 144, 0.35);
+  --scrollbar-thumb-hover: #67C090;
+}
+
+/* --- Tailwind v4 Theme Mapping ------------------------------------------- */
 @theme {
-  /* Colors - Mapping CSS variables to Tailwind utilities */
-  --color-bg-primary: var(--bg-primary);
-  --color-bg-secondary: var(--bg-secondary);
-  --color-bg-tertiary: var(--bg-tertiary);
-  --color-bg-elevated: var(--bg-elevated);
+  /* Colors — mapped from :root CSS vars */
+  --color-bg-primary:    var(--bg-primary);
+  --color-bg-secondary:  var(--bg-secondary);
+  --color-bg-tertiary:   var(--bg-tertiary);
+  --color-bg-elevated:   var(--bg-elevated);
+  --color-bg-hover:      var(--bg-hover);
 
-  --color-text-primary: var(--text-primary);
+  --color-text-primary:   var(--text-primary);
   --color-text-secondary: var(--text-secondary);
-  --color-text-tertiary: var(--text-tertiary);
+  --color-text-tertiary:  var(--text-tertiary);
+  --color-text-muted:     var(--text-muted);
+  --color-text-inverse:   var(--text-inverse);
 
-  --color-border-subtle: var(--border-subtle);
-  --color-border-medium: var(--border-medium);
-  --color-border-strong: var(--border-strong);
+  --color-border-primary:   var(--border-primary);
+  --color-border-subtle:    var(--border-subtle);
+  --color-border-medium:    var(--border-medium);
+  --color-border-strong:    var(--border-strong);
 
-  /* Mapping status colors to monochrome as requested */
-  --color-status-success: var(--status-success);
-  --color-status-warning: var(--status-warning);
+  --color-status-success:  var(--status-success);
+  --color-status-warning:  var(--status-warning);
   --color-status-critical: var(--status-critical);
-  --color-status-info: var(--status-info);
+  --color-status-info:     var(--status-info);
+  --color-status-healthy:  var(--status-healthy);
+
+  /* Brand */
+  --color-brand-mint:      var(--color-mint);
+  --color-brand-sage:      var(--color-sage);
+  --color-brand-teal:      var(--color-teal);
+  --color-brand-navy:      var(--color-navy);
+  --color-brand-primary:   #67C090;
+  --color-brand-secondary: #AAFFC7;
 
   /* Fonts */
-  --font-sans: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans:    var(--font-sans);
+  --font-display: var(--font-display);
+  --font-data:    var(--font-data);
 
-  /* Spacing */
-  --spacing-navbar: var(--navbar-height);
+  /* Spacing — enables pt-navbar, ml-sidebar utilities */
+  --spacing-navbar:  var(--navbar-height);
   --spacing-sidebar: var(--sidebar-width);
 }
 
-:root {
-  /* Colors - STRICT BLACK AND WHITE / GRAYSCALE */
-  --bg-primary: #000000;
-  --bg-secondary: #0A0A0A;
-  --bg-tertiary: #121212;
-  --bg-elevated: #1A1A1A;
-
-  --text-primary: #FFFFFF;
-  --text-secondary: #A3A3A3;
-  --text-tertiary: #525252;
-
-  --border-subtle: #1F1F1F;
-  --border-medium: #262626;
-  --border-strong: #404040;
-
-  /* Status Colors forced to Monochrome */
-  /* Using white/gray shades. Context (icons/text) must indicate status. */
-  --status-success: #FFFFFF;
-  --status-warning: #D4D4D4;
-  --status-critical: #FFFFFF;
-  --status-info: #A3A3A3;
-
-  /* Accents */
-  --accent-primary: #FFFFFF;
-  --accent-glow: rgba(255, 255, 255, 0.1);
-
-  /* Spacing */
-  --page-max-width: 1600px;
-  --page-padding: 3rem;
-  --navbar-height: 80px;
-  --sidebar-width: 250px;
-
-  /* Radii */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 24px;
-  --radius-xl: 32px;
-  --radius-2xl: 48px;
-  --radius-full: 9999px;
-
-  /* Shadows */
-  --shadow-sm: 0 4px 6px -1px rgba(255, 255, 255, 0.05);
-  /* White tint shadow for visibility on black if needed or kep subtle */
-  --shadow-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
-}
-
-/* Light Mode Overrides (Strict B&W) */
-[data-theme='light'] {
-  --bg-primary: #FFFFFF;
-  --bg-secondary: #F5F5F5;
-  --bg-tertiary: #E5E5E5;
-  --bg-elevated: #D4D4D4;
-
-  --text-primary: #000000;
-  --text-secondary: #525252;
-  --text-tertiary: #A3A3A3;
-
-  --border-subtle: #E5E5E5;
-  --border-medium: #A3A3A3;
-  --border-strong: #525252;
-
-  --status-success: #000000;
-  --status-warning: #404040;
-  --status-critical: #000000;
-  --status-info: #525252;
-}
-
 body {
-  color: var(--text-primary);
   font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-primary);
   background: var(--bg-primary);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+h1, h2 {
+  color: #215B63 !important;
+}
+h1 {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 1.15;
+}
+h2 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+h3 {
+  font-family: var(--font-data);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
   color: var(--text-primary);
 }
 
-/* Button Styles */
-.btn {
-  @apply px-4 py-2.5 rounded-lg font-medium transition-all;
-  @apply border border-transparent;
-  @apply focus:outline-none focus:ring-2 focus:ring-offset-2;
+a { text-decoration: none; color: inherit; }
+
+@layer base {
+  /* Button element reset — in @layer base so @layer components (.btn) overrides it */
+  button { cursor: pointer; font-family: inherit; border: none; background: none; color: inherit; padding: 0; }
 }
 
-.btn-sm {
-  @apply px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all;
-  @apply border border-transparent;
-  @apply focus:outline-none focus:ring-1 focus:ring-offset-1;
-}
+/* ─── Scrollbar ────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-pill); }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
-.btn-primary {
-  @apply bg-text-primary text-bg-primary;
-  @apply hover:bg-text-secondary hover:text-bg-secondary hover:-translate-y-px;
-  @apply focus:ring-text-primary/50;
-}
-
-/* Animations */
+/* ─── Animations ───────────────────────────────────────────────────────── */
 @keyframes fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: translateX(0); }
 }
-
-.animate-fade-in {
-  animation: fade-in 0.2s ease-out;
-}
-
-.animate-slide-in {
-  animation: slide-in 0.3s ease-out;
-}
-
-/* Scrollbar Styling */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--bg-secondary);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--text-tertiary);
-}
+.animate-fade-in  { animation: fade-in  0.2s ease-out; }
+.animate-slide-in { animation: slide-in 0.3s ease-out; }
 
 @layer components {
-  /* Replicating Admin Dashboard Utilities via Tailwind @apply */
 
+  /* Card */
   .card {
-    @apply bg-bg-secondary border border-border-subtle rounded-[var(--radius-lg)] shadow-[var(--shadow-sm)];
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
   }
 
-  /* The original .btn and .btn-primary were moved out of @layer components and modified */
-  /* .btn-primary was also modified to use text-primary/50 for focus ring */
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: 10px 20px;
+    min-height: 40px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-sans);
+    font-weight: 700;
+    font-size: 14px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .btn-sm {
+    padding: 6px 14px;
+    min-height: 32px;
+    font-size: 12px;
+    border-radius: var(--radius-pill);
+  }
+
+  .btn-primary {
+    background: #124170 !important;
+    color: #FFFFFF !important;
+    border-color: #124170 !important;
+  }
+  .btn-primary:hover {
+    background: #0e3358 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(18, 65, 112, 0.35);
+  }
 
   .btn-secondary {
-    @apply bg-transparent text-text-primary border-border-medium hover:bg-bg-tertiary hover:border-text-secondary;
+    background: transparent;
+    color: #215B63;
+    border-color: #215B63;
+    border-width: 1.5px;
+  }
+  .btn-secondary:hover {
+    background: rgba(33, 91, 99, 0.08);
+    transform: translateY(-1px);
   }
 
-  /* Danger buttons now monochrome */
   .btn-danger {
-    @apply bg-bg-elevated text-text-primary border-border-strong hover:bg-bg-tertiary hover:border-text-primary;
+    background: transparent;
+    color: var(--status-critical);
+    border-color: rgba(239, 68, 68, 0.3);
+  }
+  .btn-danger:hover {
+    background: var(--status-critical-bg);
+    border-color: var(--status-critical);
   }
 
-  /* Inputs matching admin style */
-  input,
-  select,
-  textarea {
-    @apply bg-bg-tertiary border border-border-medium text-text-primary rounded-[var(--radius-md)] px-4 py-2 focus:outline-none focus:border-text-primary focus:ring-0;
+  /* Inputs — no padding override so Tailwind pl-* classes work on search inputs */
+  input, select, textarea {
+    background: var(--input-bg);
+    color: var(--text-primary);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-medium);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    transition: border-color 200ms;
+    outline: none;
+    width: 100%;
+    padding: 8px 12px; /* base padding — Tailwind pl-* overrides this fine */
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 3px rgba(33, 91, 99, 0.12);
   }
 
-  /* Table styles matching admin */
-  table {
-    @apply w-full;
+  /* Search inputs — use .search-input on the wrapper, pl-10 on the input */
+  .search-input {
+    position: relative;
   }
+  .search-input svg {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--color-sage);
+    width: 16px;
+    height: 16px;
+  }
+  .search-input input {
+    padding-left: 40px; /* icon width (16px) + left offset (12px) + gap (12px) */
+  }
+
+  /* Table */
+  table { width: 100%; }
 
   table thead {
-    @apply bg-bg-secondary border-b border-border-subtle;
+    background: #215B63;
+    border-bottom: 1px solid var(--border-subtle);
   }
-
   table th {
-    @apply px-6 py-4 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider;
+    padding: 12px 16px;
+    text-align: left;
+    font-family: var(--font-data);
+    font-size: 13px;
+    font-weight: 500;
+    color: #FFFFFF;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
-
   table tbody tr {
-    @apply border-b border-border-subtle hover:bg-bg-tertiary transition-colors duration-200;
+    border-bottom: 1px solid var(--border-subtle);
+    transition: background-color 200ms;
+  }
+  table tbody tr:hover { background: var(--bg-hover); }
+  table tbody tr:nth-child(even) { background: rgba(170, 255, 199, 0.04); }
+  table td {
+    padding: 10px 16px;
+    font-family: var(--font-data);
+    font-size: 13px;
+    color: var(--text-primary);
   }
 
-  table td {
-    @apply px-6 py-4 text-sm text-text-primary;
+  /* ── Nav tabs (config sidebar, help sections) ─────────────────────────── */
+  .nav-tab {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    font-size: 14px;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: pointer;
+    transition: all 150ms;
+    text-align: left;
+    width: 100%;
+    border: none;
   }
-}
+  .nav-tab:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+  .nav-tab.active { background: #124170; color: #FFFFFF; font-weight: 600; }
+  .nav-tab.active svg { color: #AAFFC7; }
+
+  /* ── Filter bar ───────────────────────────────────────────────────────── */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    padding: 14px 16px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+  }
+  .filter-bar input,
+  .filter-bar select {
+    height: 38px;
+    padding: 0 12px;
+    font-size: 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-medium);
+    background: var(--input-bg);
+    color: var(--text-primary);
+    min-width: 160px;
+    width: auto;
+  }
+  .filter-bar .search-input { flex: 1; min-width: 200px; }
+  .filter-bar .search-input input { padding-left: 40px; width: 100%; height: 38px; }
+
+  /* ── Sidebar CSS hover (replaces JS inline style, fixes ghost hover) ───── */
+  .sidebar-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    transition: background 150ms, color 150ms;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--sidebar-text);
+  }
+  .sidebar-link:hover:not(.active) {
+    background: rgba(255,255,255,0.07);
+    color: #AAFFC7 !important;  /* beats un-layered a{color:inherit} */
+  }
+  .sidebar-link.active { color: var(--nav-active-text) !important; }
+
+} /* end @layer components */

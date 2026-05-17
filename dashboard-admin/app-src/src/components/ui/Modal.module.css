@@ -1,110 +1,105 @@
-/* Modal Component Styles */
+/* ═══ Modal — Brand Design System §4 ════════════════════════════════════ */
 
 .overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: var(--glass-bg);
-    backdrop-filter: blur(8px);
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(18, 65, 112, 0.25);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 1000;
-    animation: fadeIn 0.3s var(--transition-smooth);
+    animation: overlayIn 0.25s ease;
 }
 
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-    }
+[data-theme='dark'] .overlay {
+    background: rgba(0, 0, 0, 0.55);
+}
 
-    to {
-        opacity: 1;
-    }
+@keyframes overlayIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
 
 .modal {
-    background: var(--bg-secondary);
-    border-radius: var(--radius-xl);
-    border: 1px solid var(--border-medium);
-    box-shadow: var(--shadow-lg);
+    background: var(--modal-bg);
+    border-radius: var(--radius-lg); /* 16px */
+    border: 1px solid var(--border-primary);
+    box-shadow: 0 20px 60px rgba(18, 65, 112, 0.15);
     max-height: 90vh;
     display: flex;
     flex-direction: column;
-    animation: slideUp 0.4s var(--transition-smooth);
+    animation: modalUp 0.3s var(--transition-smooth);
 }
 
-@keyframes slideUp {
-    from {
-        transform: translateY(20px);
-        opacity: 0;
-    }
-
-    to {
-        transform: translateY(0);
-        opacity: 1;
-    }
+[data-theme='dark'] .modal {
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    background: #1A4F72;
 }
 
-.modal.small {
-    width: 90%;
-    max-width: 400px;
+@keyframes modalUp {
+    from { transform: translateY(16px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
 }
 
-.modal.medium {
-    width: 90%;
-    max-width: 600px;
-}
-
-.modal.large {
-    width: 90%;
-    max-width: 900px;
-}
+.modal.small  { width: 90%; max-width: 400px; }
+.modal.medium { width: 90%; max-width: 600px; }
+.modal.large  { width: 90%; max-width: 900px; }
 
 .header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1.5rem 2rem;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: var(--space-6) var(--space-8);
+    border-bottom: 1px solid var(--border-primary);
 }
 
 .title {
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--color-teal);
     margin: 0;
 }
 
+[data-theme='dark'] .title { color: var(--color-mint); }
+
 .closeButton {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 0.5rem;
     display: flex;
     align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
     border-radius: var(--radius-md);
-    transition: all 0.2s;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    background: none;
+    border: none;
 }
 
 .closeButton:hover {
-    color: var(--text-primary);
-    background: var(--bg-tertiary);
+    background: rgba(103, 192, 144, 0.08);
+    color: var(--color-teal);
 }
 
+[data-theme='dark'] .closeButton:hover { color: var(--color-mint); }
+
 .content {
-    padding: 2rem;
+    padding: var(--space-8);
     overflow-y: auto;
     flex: 1;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--text-primary);
+    line-height: 1.6;
 }
 
 .footer {
-    padding: 1.5rem 2rem;
-    border-top: 1px solid var(--border-subtle);
+    padding: var(--space-4) var(--space-8);
+    border-top: 1px solid var(--border-primary);
     display: flex;
-    gap: 0.75rem;
+    gap: var(--space-3);
     justify-content: flex-end;
 }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { reportsService } from '@/lib/api-services';
-import { Download, FileText, Loader2, Plus, Trash2, X } from 'lucide-react';
+import { Download, FileText, Loader2, Plus, Trash2, X, ChevronRight, Activity, Calendar } from 'lucide-react';
 
 export default function ReportsPage() {
     const [reports, setReports] = useState<any[]>([]);
@@ -86,11 +86,11 @@ export default function ReportsPage() {
 
     const getStatusColor = (status: string) => {
         switch (status) {
-            case 'completed': return 'text-text-primary bg-bg-elevated border border-border-medium';
-            case 'generating': return 'text-text-secondary bg-bg-tertiary border border-border-subtle animate-pulse';
-            case 'pending': return 'text-text-tertiary bg-bg-secondary border border-border-subtle';
-            case 'failed': return 'text-text-secondary bg-bg-elevated border border-border-strong';
-            default: return 'text-text-tertiary bg-bg-secondary border border-border-subtle';
+            case 'completed': return 'text-status-success bg-status-success/10 border-status-success/20';
+            case 'generating': return 'text-status-warning bg-status-warning/10 border-status-warning/20 animate-pulse';
+            case 'pending': return 'text-text-secondary bg-bg-tertiary border-border-medium';
+            case 'failed': return 'text-status-danger bg-status-danger/10 border-status-danger/20';
+            default: return 'text-text-tertiary bg-bg-secondary border-border-subtle';
         }
     };
 
@@ -106,21 +106,20 @@ export default function ReportsPage() {
         return new Date(date).toLocaleString();
     };
 
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-screen">
-                <Loader2 className="w-8 h-8 animate-spin text-text-tertiary" />
-            </div>
-        );
-    }
-
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 animate-fade-in relative">
             {/* Header */}
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-text-primary">Reports</h1>
-                    <p className="text-text-tertiary mt-1">Generate and download system reports</p>
+                    <h1 className="text-2xl font-bold text-text-primary flex items-center gap-3">
+                        Reports
+                        {!loading && reports.length > 0 && (
+                            <span className="text-xs font-semibold text-brand-teal bg-brand-teal/10 border border-brand-teal/20 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                                <FileText className="w-3.5 h-3.5" /> {reports.length} Generated
+                            </span>
+                        )}
+                    </h1>
+                    <p className="text-text-tertiary text-sm mt-1">Generate, track, and download system reports</p>
                 </div>
                 <button
                     onClick={() => setShowCreateModal(true)}
@@ -132,222 +131,250 @@ export default function ReportsPage() {
             </div>
 
             {/* Reports List */}
-            <div className="card">
-                <div className="overflow-x-auto">
-                    <table className="w-full">
-                        <thead>
-                            <tr className="border-b border-white/10">
-                                <th className="text-left py-3 px-4 text-gray-400 font-medium">Name</th>
-                                <th className="text-left py-3 px-4 text-gray-400 font-medium">Type</th>
-                                <th className="text-left py-3 px-4 text-gray-400 font-medium">Format</th>
-                                <th className="text-left py-3 px-4 text-gray-400 font-medium">Status</th>
-                                <th className="text-left py-3 px-4 text-gray-400 font-medium">Size</th>
-                                <th className="text-left py-3 px-4 text-gray-400 font-medium">Created</th>
-                                <th className="text-left py-3 px-4 text-gray-400 font-medium">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {reports.length === 0 ? (
+            <div className="card overflow-hidden">
+                {loading ? (
+                    <div className="flex items-center justify-center py-24 text-text-tertiary text-sm">
+                        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading reports...
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
                                 <tr>
-                                    <td colSpan={7} className="text-center py-8 text-gray-400">
-                                        <FileText className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                                        No reports yet. Generate your first report to get started.
-                                    </td>
+                                    <th>Name</th>
+                                    <th>Type</th>
+                                    <th>Format</th>
+                                    <th>Status</th>
+                                    <th>Size</th>
+                                    <th>Created</th>
+                                    <th>Actions</th>
+                                    <th></th>
                                 </tr>
-                            ) : (
-                                reports.map((report) => (
-                                    <tr key={report.id} className="border-b border-white/5 hover:bg-white/5">
-                                        <td className="py-3 px-4 text-white">{report.name}</td>
-                                        <td className="py-3 px-4">
-                                            <span className="text-gray-300 capitalize">
-                                                {report.type.replace(/_/g, ' ')}
-                                            </span>
-                                        </td>
-                                        <td className="py-3 px-4">
-                                            <span className="text-gray-300 uppercase">{report.format}</span>
-                                        </td>
-                                        <td className="py-3 px-4">
-                                            <span className={`px-2 py-1 rounded text-xs font-medium ${getStatusColor(report.status)}`}>
-                                                {report.status}
-                                            </span>
-                                        </td>
-                                        <td className="py-3 px-4 text-gray-300">
-                                            {formatFileSize(report.fileSizeBytes)}
-                                        </td>
-                                        <td className="py-3 px-4 text-gray-400 text-sm">
-                                            {formatDate(report.createdAt)}
-                                        </td>
-                                        <td className="py-3 px-4">
-                                            <div className="flex gap-2">
-                                                {report.status === 'completed' && (
-                                                    <button
-                                                        onClick={() => handleDownload(report)}
-                                                        className="p-1 text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
-                                                        title="Download"
-                                                    >
-                                                        <Download className="w-4 h-4" />
-                                                    </button>
-                                                )}
-                                                {report.status === 'generating' && (
-                                                    <Loader2 className="w-4 h-4 animate-spin text-text-tertiary" />
-                                                )}
-                                                <button
-                                                    onClick={() => handleDelete(report.id)}
-                                                    className="p-1 text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
-                                                    title="Delete"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
-                                            </div>
+                            </thead>
+                            <tbody>
+                                {reports.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={8} className="text-center py-24 text-text-tertiary">
+                                            <FileText className="w-12 h-12 mx-auto mb-4 opacity-20" />
+                                            <p className="text-base font-medium text-text-secondary">No reports yet</p>
+                                            <p className="text-sm mt-1">Generate your first report to get started.</p>
                                         </td>
                                     </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+                                ) : (
+                                    reports.map((report) => (
+                                        <tr key={report.id} className="hover:bg-bg-tertiary/50 transition-colors group">
+                                            <td>
+                                                <div className="text-sm font-medium text-text-primary">{report.name}</div>
+                                            </td>
+                                            <td>
+                                                <span className="text-xs text-text-secondary capitalize font-medium">
+                                                    {report.type.replace(/_/g, ' ')}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span className="text-[11px] font-mono text-text-secondary bg-bg-tertiary px-2 py-1 rounded border border-border-medium uppercase">
+                                                    {report.format}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span className={`px-2 py-0.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 ${getStatusColor(report.status)}`}>
+                                                    {report.status === 'generating' && <Loader2 className="w-3 h-3 animate-spin" />}
+                                                    {report.status}
+                                                </span>
+                                            </td>
+                                            <td className="text-sm text-text-secondary font-mono text-xs">
+                                                {formatFileSize(report.fileSizeBytes)}
+                                            </td>
+                                            <td className="text-xs text-text-secondary font-mono">
+                                                {formatDate(report.createdAt)}
+                                            </td>
+                                            <td>
+                                                <div className="flex gap-2">
+                                                    {report.status === 'completed' && (
+                                                        <button
+                                                            onClick={(e) => { e.stopPropagation(); handleDownload(report); }}
+                                                            className="p-1.5 bg-bg-tertiary text-text-secondary border border-border-medium hover:bg-brand-sage/10 hover:text-brand-sage hover:border-brand-sage/30 rounded transition-colors cursor-pointer"
+                                                            title="Download"
+                                                        >
+                                                            <Download className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); handleDelete(report.id); }}
+                                                        className="p-1.5 bg-bg-tertiary text-text-secondary border border-border-medium hover:bg-status-danger/10 hover:text-status-danger hover:border-status-danger/30 rounded transition-colors cursor-pointer"
+                                                        title="Delete"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                            <td className="w-10">
+                                                {/* Empty cell to match the ChevronRight layout on other tables, though actions are inline here */}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
 
             {/* Create Modal */}
             {showCreateModal && (
-                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-                    <div className="bg-gray-900 rounded-lg border border-white/10 p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-bold text-white">Generate Report</h2>
-                            <button
-                                onClick={() => setShowCreateModal(false)}
-                                className="text-gray-400 hover:text-white transition-colors"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                    <div className="relative w-full max-w-2xl max-h-[90vh] bg-bg-secondary border border-border-medium rounded-[var(--radius-lg)] flex flex-col shadow-2xl animate-fade-in overflow-hidden">
+                        
+                        <div className="px-6 py-5 border-b border-border-subtle bg-bg-primary shrink-0">
+                            <div className="flex justify-between items-center">
+                                <div className="flex items-center gap-3">
+                                    <FileText className="w-5 h-5 text-brand-teal" />
+                                    <h2 className="text-xl font-bold text-text-primary">Generate Report</h2>
+                                </div>
+                                <button
+                                    onClick={() => setShowCreateModal(false)}
+                                    className="p-2 -mr-2 text-text-tertiary hover:text-text-primary hover:bg-bg-tertiary rounded-full transition-colors cursor-pointer"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
                         </div>
 
-                        <form onSubmit={handleCreate} className="space-y-4">
-                            {/* Name */}
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">
-                                    Report Name
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formData.name}
-                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    className="input w-full"
-                                    placeholder="Monthly System Health Report"
-                                    required
-                                />
-                            </div>
-
-                            {/* Type */}
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">
-                                    Report Type
-                                </label>
-                                <select
-                                    value={formData.type}
-                                    onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                                    className="input w-full"
-                                >
-                                    <option value="system_health">System Health</option>
-                                    <option value="alerts_summary">Alerts Summary</option>
-                                    <option value="sensor_status">Sensor Status</option>
-                                    <option value="client_activity">Client Activity</option>
-                                </select>
-                            </div>
-
-                            {/* Format */}
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">
-                                    Export Format
-                                </label>
-                                <select
-                                    value={formData.format}
-                                    onChange={(e) => setFormData({ ...formData, format: e.target.value })}
-                                    className="input w-full"
-                                >
-                                    <option value="csv">CSV</option>
-                                    <option value="json">JSON</option>
-                                    <option value="html">HTML</option>
-                                    <option value="pdf">PDF (Text)</option>
-                                </select>
-                            </div>
-
-                            {/* Date Range */}
-                            <div className="grid grid-cols-2 gap-4">
+                        <div className="flex-1 overflow-y-auto p-6">
+                            <form id="create-report-form" onSubmit={handleCreate} className="space-y-6">
+                                {/* Name */}
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                                        Start Date
+                                    <label className="block text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-2">
+                                        Report Name
                                     </label>
                                     <input
-                                        type="date"
-                                        value={formData.parameters.startDate}
-                                        onChange={(e) => setFormData({
-                                            ...formData,
-                                            parameters: { ...formData.parameters, startDate: e.target.value }
-                                        })}
-                                        className="input w-full"
+                                        type="text"
+                                        value={formData.name}
+                                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                        className="w-full"
+                                        placeholder="E.g., Monthly System Health Report"
+                                        required
                                     />
                                 </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                                        End Date
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={formData.parameters.endDate}
-                                        onChange={(e) => setFormData({
-                                            ...formData,
-                                            parameters: { ...formData.parameters, endDate: e.target.value }
-                                        })}
-                                        className="input w-full"
-                                    />
-                                </div>
-                            </div>
 
-                            {/* Conditional filters */}
-                            {formData.type === 'alerts_summary' && (
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                                        Severity Filters (Optional)
-                                    </label>
-                                    <div className="flex gap-4">
-                                        {['critical', 'high', 'medium', 'low'].map(severity => (
-                                            <label key={severity} className="flex items-center gap-2">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formData.parameters.severities.includes(severity)}
-                                                    onChange={(e) => {
-                                                        const severities = e.target.checked
-                                                            ? [...formData.parameters.severities, severity]
-                                                            : formData.parameters.severities.filter(s => s !== severity);
-                                                        setFormData({
-                                                            ...formData,
-                                                            parameters: { ...formData.parameters, severities }
-                                                        });
-                                                    }}
-                                                    className="rounded bg-gray-800 border-gray-700"
-                                                />
-                                                <span className="text-sm text-gray-300 capitalize">{severity}</span>
-                                            </label>
-                                        ))}
+                                <div className="grid grid-cols-2 gap-6">
+                                    {/* Type */}
+                                    <div>
+                                        <label className="block text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-2">
+                                            Report Type
+                                        </label>
+                                        <select
+                                            value={formData.type}
+                                            onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                                            className="w-full"
+                                        >
+                                            <option value="system_health">System Health</option>
+                                            <option value="alerts_summary">Alerts Summary</option>
+                                            <option value="sensor_status">Sensor Status</option>
+                                            <option value="client_activity">Client Activity</option>
+                                        </select>
+                                    </div>
+
+                                    {/* Format */}
+                                    <div>
+                                        <label className="block text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-2">
+                                            Export Format
+                                        </label>
+                                        <select
+                                            value={formData.format}
+                                            onChange={(e) => setFormData({ ...formData, format: e.target.value })}
+                                            className="w-full"
+                                        >
+                                            <option value="csv">CSV</option>
+                                            <option value="json">JSON</option>
+                                            <option value="html">HTML</option>
+                                            <option value="pdf">PDF (Text)</option>
+                                        </select>
                                     </div>
                                 </div>
-                            )}
 
-                            {/* Submit */}
-                            <div className="flex justify-end gap-3 pt-4">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCreateModal(false)}
-                                    className="btn btn-secondary"
-                                >
-                                    Cancel
-                                </button>
-                                <button type="submit" className="btn btn-primary">
-                                    Generate Report
-                                </button>
-                            </div>
-                        </form>
+                                {/* Date Range */}
+                                <div className="grid grid-cols-2 gap-6">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-2">
+                                            Start Date
+                                        </label>
+                                        <div className="relative">
+                                            <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-text-tertiary w-4 h-4" />
+                                            <input
+                                                type="date"
+                                                value={formData.parameters.startDate}
+                                                onChange={(e) => setFormData({
+                                                    ...formData,
+                                                    parameters: { ...formData.parameters, startDate: e.target.value }
+                                                })}
+                                                className="w-full pl-10"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-2">
+                                            End Date
+                                        </label>
+                                        <div className="relative">
+                                            <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-text-tertiary w-4 h-4" />
+                                            <input
+                                                type="date"
+                                                value={formData.parameters.endDate}
+                                                onChange={(e) => setFormData({
+                                                    ...formData,
+                                                    parameters: { ...formData.parameters, endDate: e.target.value }
+                                                })}
+                                                className="w-full pl-10"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Conditional filters */}
+                                {formData.type === 'alerts_summary' && (
+                                    <div className="bg-bg-tertiary p-4 rounded-[var(--radius-md)] border border-border-medium">
+                                        <label className="block text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-3">
+                                            Severity Filters (Optional)
+                                        </label>
+                                        <div className="flex flex-wrap gap-4">
+                                            {['critical', 'high', 'medium', 'low'].map(severity => (
+                                                <label key={severity} className="flex items-center gap-2 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={formData.parameters.severities.includes(severity)}
+                                                        onChange={(e) => {
+                                                            const severities = e.target.checked
+                                                                ? [...formData.parameters.severities, severity]
+                                                                : formData.parameters.severities.filter(s => s !== severity);
+                                                            setFormData({
+                                                                ...formData,
+                                                                parameters: { ...formData.parameters, severities }
+                                                            });
+                                                        }}
+                                                        className="w-4 h-4 rounded border-border-strong text-brand-teal focus:ring-brand-teal/30 bg-bg-primary"
+                                                    />
+                                                    <span className="text-sm font-medium text-text-secondary capitalize">{severity}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </form>
+                        </div>
+                        
+                        <div className="px-6 py-4 border-t border-border-subtle bg-bg-primary flex justify-end gap-3 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setShowCreateModal(false)}
+                                className="btn btn-secondary"
+                            >
+                                Cancel
+                            </button>
+                            <button type="submit" form="create-report-form" className="btn btn-primary">
+                                Generate Report
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

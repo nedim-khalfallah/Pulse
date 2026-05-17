@@ -1,0 +1,292 @@
+# =============================================================
+# VetraGuard / Pulse — Docker Compose Stack
+# =============================================================
+# Services:  pulse-db · pulse-broker · pulse-engine · pulse-backend
+#            pulse-admin · pulse-superadmin · pulse-proxy · pulse-certbot
+# Network:   pulse-net (private bridge — only proxy + broker exposed)
+# Volumes:   pulse-db-data · certbot-certs · certbot-www
+#
+# Usage:
+#   docker compose up -d --build    # First run (builds all images)
+#   docker compose up -d            # Subsequent starts
+#   docker compose down             # Stop (data volumes preserved)
+#   docker compose down -v          # Stop AND wipe all volumes (clean slate)
+# =============================================================
+
+name: pulse
+
+# ── Networks ────────────────────────────────────────────────────────────
+networks:
+  pulse-net:
+    driver: bridge
+
+# ── Named Volumes ────────────────────────────────────────────────────────
+volumes:
+  pulse-db-data:      # PostgreSQL data — survives container removal
+  certbot-certs:      # Let's Encrypt certs — shared by proxy + broker
+  certbot-www:        # ACME challenge webroot
+  geoip-data:         # MaxMind GeoLite2 .mmdb files — written by geoipupdate sidecar
+
+# ─────────────────────────────────────────────────────────────────────────
+# SERVICES
+# ─────────────────────────────────────────────────────────────────────────
+services:
+
+  # ── 1. PostgreSQL Database ─────────────────────────────────────────────
+  pulse-db:
+    image: postgres:14-alpine
+    container_name: pulse-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB:       ${POSTGRES_DB}
+    volumes:
+      # Persistent data volume — survives full container removal
+      - pulse-db-data:/var/lib/postgresql/data
+      # Init scripts — only run when the data volume is empty (first start)
+      - ./database/docker-init/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./database/docker-init/sql:/docker-entrypoint-initdb.d/sql:ro
+    networks:
+      - pulse-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ── 2. MQTT Broker ────────────────────────────────────────────────────
+  pulse-broker:
+    image: eclipse-mosquitto:2
+    container_name: pulse-broker
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:rw
+      # Self-signed TLS certs (Task 2.3 — local verification)
+      - ./mosquitto/certs:/mosquitto/certs:ro
+    ports:
+      # DEV: plain MQTT on 1883
+      - "1883:1883"
+      # MQTTS on 8883 (self-signed TLS — Task 2.3)
+      - "8883:8883"
+    networks:
+      - pulse-net
+    healthcheck:
+      # TCP check — mosquitto_sub fails with 'not authorised' when allow_anonymous=false
+      test: ["CMD-SHELL", "nc -z localhost 1883 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ── 3. Detection Engine (Python / ML) ─────────────────────────────────
+  pulse-engine:
+    build:
+      context: ./detection-engine
+      dockerfile: Dockerfile
+    image: ghcr.io/khnediem/pulse-engine:latest
+    container_name: pulse-engine
+    restart: unless-stopped
+    environment:
+      CONFIG_PATH:          /app/config/engine_config.docker.yaml
+      POSTGRES_PASSWORD:    ${POSTGRES_PASSWORD}
+      MQTT_PASSWORD:        ${MQTT_PASSWORD}
+      OTX_API_KEY:          ${OTX_API_KEY:-}
+      MAXMIND_LICENSE_KEY:  ${MAXMIND_LICENSE_KEY:-}
+      GITHUB_TOKEN:         ${GITHUB_TOKEN:-}
+    volumes:
+      # ML model artefacts and source code — read-only bind mount
+      - ./detection-engine/ml_v3:/app/ml_v3:ro
+      # GeoLite2 databases — written by pulse-geoipupdate sidecar
+      - geoip-data:/app/geoip:ro
+    networks:
+      - pulse-net
+    depends_on:
+      pulse-db:
+        condition: service_healthy
+      pulse-broker:
+        condition: service_healthy
+      pulse-geoipupdate:
+        condition: service_started
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ── 3a. GeoIP Update Sidecar ──────────────────────────────────────────
+  # Runs weekly to refresh MaxMind GeoLite2-Country + GeoLite2-ASN databases.
+  # Writes .mmdb files into the geoip-data volume consumed by pulse-engine.
+  # Requires a free MaxMind account: https://www.maxmind.com/en/geolite2/signup
+  pulse-geoipupdate:
+    image: ghcr.io/maxmind/geoipupdate:latest
+    container_name: pulse-geoipupdate
+    restart: unless-stopped
+    environment:
+      GEOIPUPDATE_ACCOUNT_ID:  ${MAXMIND_ACCOUNT_ID:-0}
+      GEOIPUPDATE_LICENSE_KEY: ${MAXMIND_LICENSE_KEY:-000000000000}
+      GEOIPUPDATE_EDITION_IDS: "GeoLite2-Country GeoLite2-ASN"
+      GEOIPUPDATE_FREQUENCY:   168     # hours — weekly refresh
+      GEOIPUPDATE_DB_DIR:      /usr/share/GeoIP
+    volumes:
+      - geoip-data:/usr/share/GeoIP
+    networks:
+      - pulse-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  # ── 4. NestJS Backend API ─────────────────────────────────────────────
+  pulse-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: ghcr.io/khnediem/pulse-backend:latest
+    container_name: pulse-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Override localhost refs with Docker service names
+      DATABASE_HOST: pulse-db
+      MQTT_HOST:     pulse-broker
+      MQTT_PORT:     1883
+      NODE_ENV:      production
+      ML_V3_MODELS_DIR: /app/ml_v3/models
+    volumes:
+      - ./detection-engine/ml_v3/models:/app/ml_v3/models:ro
+    ports:
+      - "3001:3001"
+    networks:
+      - pulse-net
+    depends_on:
+      pulse-db:
+        condition: service_healthy
+      pulse-broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ── 5. Admin Dashboard (Next.js) ──────────────────────────────────────
+  pulse-admin:
+    build:
+      context: ./dashboard-admin/app-src
+      dockerfile: ../../dashboard-admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://localhost
+    image: ghcr.io/khnediem/pulse-admin:latest
+    container_name: pulse-admin
+    restart: unless-stopped
+    environment:
+      NODE_ENV:              production
+      PORT:                  3000
+    networks:
+      - pulse-net
+    depends_on:
+      pulse-backend:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ── 6. Superadmin Dashboard (Next.js) ─────────────────────────────────
+  pulse-superadmin:
+    build:
+      context: ./dashboard-superadmin
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://localhost
+    image: ghcr.io/khnediem/pulse-superadmin:latest
+    container_name: pulse-superadmin
+    restart: unless-stopped
+    environment:
+      NODE_ENV:            production
+      PORT:                3002
+    networks:
+      - pulse-net
+    depends_on:
+      pulse-backend:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ── 7. Nginx Reverse Proxy ────────────────────────────────────────────
+  pulse-proxy:
+    image: nginx:alpine
+    container_name: pulse-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl-params.conf:/etc/nginx/ssl-params.conf:ro
+      # Self-signed dev certs (created by scripts/generate-self-signed-cert.sh)
+      # In production these are replaced by certbot-certs volume
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - certbot-certs:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    networks:
+      - pulse-net
+    depends_on:
+      - pulse-admin
+      - pulse-superadmin
+      - pulse-backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ── 8. Certbot (TLS certificate manager) ─────────────────────────────
+  # Runs as a sidecar — only active when CERTBOT_DOMAIN is set.
+  # For local development, leave CERTBOT_DOMAIN blank in .env.
+  pulse-certbot:
+    image: certbot/certbot
+    container_name: pulse-certbot
+    restart: unless-stopped
+    volumes:
+      - certbot-certs:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    # Renew certificates every 12 hours (checks if renewal needed)
+    entrypoint: >
+      /bin/sh -c "trap exit TERM;
+      while :; do
+        if [ -n '${CERTBOT_DOMAIN}' ]; then
+          certbot renew --webroot --webroot-path=/var/www/certbot --quiet;
+        fi;
+        sleep 12h & wait $${!};
+      done"
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

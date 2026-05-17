@@ -27,6 +27,17 @@ export class CreateClientDto {
 
     @IsOptional()
     @IsNumber()
+    pricingPlanId?: number;
+
+    @IsOptional()
+    @IsString()
+    subscriptionInterval?: string;
+
+    @IsOptional()
+    customPlanOverrides?: Record<string, any>;
+
+    @IsOptional()
+    @IsNumber()
     @Min(1)
     maxUsers?: number;
 

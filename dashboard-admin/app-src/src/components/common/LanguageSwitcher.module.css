@@ -1,90 +1,71 @@
-.languageSwitcher {
-    position: relative;
-}
+/* ═══ LanguageSwitcher — Brand §4 ════════════════════════════════════════ */
+
+.languageSwitcher { position: relative; }
 
 .languageButton {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.875rem;
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-2) 10px;
     background: transparent;
     border: 1px solid var(--border-primary);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     color: var(--text-primary);
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-family: var(--font-sans); font-size: 13px; font-weight: 500;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all var(--transition-fast);
 }
-
 .languageButton:hover {
-    background: var(--bg-elevated);
-    border-color: var(--border-hover);
+    background: rgba(103, 192, 144, 0.06);
+    border-color: var(--color-sage);
 }
-
 .languageButton.active {
-    background: var(--bg-elevated);
-    border-color: var(--accent-primary);
+    background: rgba(103, 192, 144, 0.08);
+    border-color: var(--color-teal);
 }
+[data-theme='dark'] .languageButton.active { border-color: var(--color-sage); }
 
-.currentLocale {
-    font-weight: 600;
-    letter-spacing: 0.05em;
-}
+.currentLocale { font-weight: 700; letter-spacing: 0.05em; }
 
 .languageMenu {
     position: absolute;
-    top: calc(100% + 0.5rem);
-    right: 0;
+    top: calc(100% + 6px); right: 0;
     min-width: 160px;
-    background: var(--bg-elevated);
+    background: var(--modal-bg);
     border: 1px solid var(--border-primary);
-    border-radius: 12px;
-    padding: 0.5rem;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    border-radius: var(--radius-md);
+    padding: var(--space-2);
+    box-shadow: var(--shadow-lg);
     z-index: 1000;
-    animation: slideDown 0.2s ease;
+    animation: dropFade 0.2s ease;
 }
-
-@keyframes slideDown {
-    from {
-        opacity: 0;
-        transform: translateY(-8px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
+[data-theme='dark'] .languageMenu { background: #1A4F72; }
 
 .languageOption {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
+    display: flex; align-items: center; gap: var(--space-3);
     width: 100%;
-    padding: 0.625rem 0.875rem;
-    background: transparent;
-    border: none;
-    border-radius: 8px;
+    padding: var(--space-2) var(--space-3);
+    background: transparent; border: none;
+    border-radius: var(--radius-md);
     color: var(--text-primary);
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-family: var(--font-sans); font-size: 14px; font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all var(--transition-fast);
     text-align: left;
 }
+.languageOption:hover { background: rgba(103, 192, 144, 0.08); }
 
-.languageOption:hover {
-    background: var(--bg-hover);
-}
-
+/* Selected — Mint bg, Teal text */
 .languageOption.selected {
-    background: var(--accent-primary);
-    color: var(--text-on-accent);
+    background: #AAFFC7;
+    color: #215B63;
+}
+[data-theme='dark'] .languageOption.selected {
+    background: #215B63;
+    color: #AAFFC7;
 }
 
-.flag {
-    font-size: 1.25rem;
-    line-height: 1;
+.flag { font-size: 18px; line-height: 1; }
+
+@keyframes dropFade {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
 }

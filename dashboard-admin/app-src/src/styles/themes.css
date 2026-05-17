@@ -1,108 +1,131 @@
-/* Light Theme Variables */
-[data-theme="light"] {
-    /* Background colors */
-    --bg-primary: #ffffff;
-    --bg-secondary: #f8f9fa;
-    --bg-tertiary: #e9ecef;
-    --bg-card: #ffffff;
-    --bg-hover: #f1f3f5;
+/* ═══════════════════════════════════════════════════════════════════════
+   VetraGuard — Brand Theme Variables
+   Palette: Mint #AAFFC7 | Sage #67C090 | Teal #215B63 | Navy #124170
+   ═══════════════════════════════════════════════════════════════════════ */
 
-    /* Text colors */
-    --text-primary: #1a1a1a;
-    --text-secondary: #6c757d;
-    --text-tertiary: #adb5bd;
-    --text-inverse: #ffffff;
+/* ─── Light Theme (default) ────────────────────────────────────────────── */
+[data-theme="light"],
+:root {
+  /* Backgrounds */
+  --bg-primary:   #F7FAFA;
+  --bg-secondary: #FFFFFF;
+  --bg-tertiary:  #EEF5F5;
+  --bg-card:      #FFFFFF;
+  --bg-elevated:  #FFFFFF;
+  --bg-hover:     rgba(103, 192, 144, 0.06);
 
-    /* Border colors */
-    --border-primary: #dee2e6;
-    --border-secondary: #e9ecef;
-    --border-focus: #4a90e2;
+  /* Text */
+  --text-primary:   #124170;
+  --text-secondary: #215B63;
+  --text-tertiary:  rgba(18, 65, 112, 0.5);
+  --text-muted:     rgba(33, 91, 99, 0.7);
+  --text-inverse:   #FFFFFF;
 
-    /* Component backgrounds */
-    --navbar-bg: #ffffff;
-    --sidebar-bg: #f8f9fa;
-    --modal-bg: #ffffff;
-    --input-bg: #ffffff;
-    --button-bg: #4a90e2;
+  /* Borders */
+  --border-primary:   rgba(103, 192, 144, 0.25);
+  --border-secondary: rgba(103, 192, 144, 0.15);
+  --border-focus:     #215B63;
 
-    /* Shadows */
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.07);
-    --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
-    --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.15);
+  /* Components */
+  --navbar-bg:  #FFFFFF;
+  --sidebar-bg: #FFFFFF;
+  --modal-bg:   #FFFFFF;
+  --input-bg:   #FFFFFF;
 
-    /* Status colors - same across themes */
-    --critical: #ef4444;
-    --high: #f59e0b;
-    --medium: #eab308;
-    --low: #3b82f6;
-    --info: #06b6d4;
-    --success: #10b981;
+  /* Nav active state */
+  --nav-active-bg:   #AAFFC7;
+  --nav-active-text: #215B63;
+  --nav-accent:      rgba(103, 192, 144, 0.1);
 
-    /* Chart colors for light theme */
-    --chart-1: #4a90e2;
-    --chart-2: #10b981;
-    --chart-3: #f59e0b;
-    --chart-4: #8b5cf6;
-    --chart-5: #ec4899;
+  /* Shadows */
+  --shadow-sm: 0 2px 12px rgba(18, 65, 112, 0.07);
+  --shadow-md: 0 4px 20px rgba(18, 65, 112, 0.10);
+  --shadow-lg: 0 8px 32px rgba(18, 65, 112, 0.13);
+  --shadow-xl: 0 20px 60px rgba(18, 65, 112, 0.15);
 
-    /* Scrollbar */
-    --scrollbar-track: #f1f3f5;
-    --scrollbar-thumb: #adb5bd;
-    --scrollbar-thumb-hover: #868e96;
+  /* Status colors — always functional */
+  --critical:    #ef4444;
+  --high:        #f59e0b;
+  --medium:      #eab308;
+  --low:         #3b82f6;
+  --info:        #06b6d4;
+  --success:     #10b981;
+  --status-healthy: #10b981;
+  --status-critical: #ef4444;
+  --status-critical-bg: rgba(239, 68, 68, 0.08);
+
+  /* Chart — brand sequence */
+  --chart-1: #67C090;
+  --chart-2: #215B63;
+  --chart-3: #AAFFC7;
+  --chart-4: #124170;
+  --chart-5: rgba(170, 255, 199, 0.5);
+
+  /* Scrollbar */
+  --scrollbar-track:       #EEF5F5;
+  --scrollbar-thumb:       rgba(103, 192, 144, 0.4);
+  --scrollbar-thumb-hover: #67C090;
 }
 
-/* Dark Theme Variables (default) */
-[data-theme="dark"],
-:root {
-    /* Background colors */
-    --bg-primary: #0a0a0a;
-    --bg-secondary: #1a1a1a;
-    --bg-tertiary: #262626;
-    --bg-card: #1a1a1a;
-    --bg-hover: #2a2a2a;
+/* ─── Dark Theme ────────────────────────────────────────────────────────── */
+[data-theme="dark"] {
+  /* Backgrounds */
+  --bg-primary:   #0C2D45;
+  --bg-secondary: #124170;
+  --bg-tertiary:  #163656;
+  --bg-card:      #124170;
+  --bg-elevated:  #1A4F72;
+  --bg-hover:     rgba(103, 192, 144, 0.08);
 
-    /* Text colors */
-    --text-primary: #e5e5e5;
-    --text-secondary: #a3a3a3;
-    --text-tertiary: #737373;
-    --text-inverse: #0a0a0a;
+  /* Text */
+  --text-primary:   #E8F8F1;
+  --text-secondary: rgba(170, 255, 199, 0.85);
+  --text-tertiary:  rgba(170, 255, 199, 0.5);
+  --text-muted:     #67C090;
+  --text-inverse:   #124170;
 
-    /* Border colors */
-    --border-primary: #2a2a2a;
-    --border-secondary: #404040;
-    --border-focus: #4a90e2;
+  /* Borders */
+  --border-primary:   #215B63;
+  --border-secondary: rgba(33, 91, 99, 0.6);
+  --border-focus:     #67C090;
 
-    /* Component backgrounds */
-    --navbar-bg: #0a0a0a;
-    --sidebar-bg: #1a1a1a;
-    --modal-bg: #1a1a1a;
-    --input-bg: #262626;
-    --button-bg: #4a90e2;
+  /* Components */
+  --navbar-bg:  #0C2D45;
+  --sidebar-bg: #0C2D45;
+  --modal-bg:   #1A4F72;
+  --input-bg:   #163656;
 
-    /* Shadows */
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
-    --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.5);
-    --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.6);
+  /* Nav active state */
+  --nav-active-bg:   #215B63;
+  --nav-active-text: #AAFFC7;
+  --nav-accent:      rgba(103, 192, 144, 0.2);
 
-    /* Status colors */
-    --critical: #ef4444;
-    --high: #f59e0b;
-    --medium: #eab308;
-    --low: #3b82f6;
-    --info: #06b6d4;
-    --success: #10b981;
+  /* Shadows */
+  --shadow-sm: 0 2px 16px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.45);
+  --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.55);
 
-    /* Chart colors */
-    --chart-1: #60a5fa;
-    --chart-2: #34d399;
-    --chart-3: #fbbf24;
-    --chart-4: #a78bfa;
-    --chart-5: #f472b6;
+  /* Status colors — always functional */
+  --critical:    #ef4444;
+  --high:        #f59e0b;
+  --medium:      #eab308;
+  --low:         #3b82f6;
+  --info:        #06b6d4;
+  --success:     #10b981;
+  --status-healthy: #10b981;
+  --status-critical: #ef4444;
+  --status-critical-bg: rgba(239, 68, 68, 0.12);
 
-    /* Scrollbar */
-    --scrollbar-track: #1a1a1a;
-    --scrollbar-thumb: #404040;
-    --scrollbar-thumb-hover: #525252;
+  /* Chart — same sequence, different axis/grid */
+  --chart-1: #67C090;
+  --chart-2: #215B63;
+  --chart-3: #AAFFC7;
+  --chart-4: #124170;
+  --chart-5: rgba(170, 255, 199, 0.3);
+
+  /* Scrollbar */
+  --scrollbar-track:       #0C2D45;
+  --scrollbar-thumb:       #215B63;
+  --scrollbar-thumb-hover: #67C090;
 }

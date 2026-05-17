@@ -143,13 +143,13 @@ export default function ClientDetailsModal({ isOpen, onClose, client }: ClientDe
                                         <span className="font-semibold text-text-primary">Sensors</span>
                                     </div>
                                     <div className="flex items-baseline gap-2">
-                                        <span className="text-3xl font-bold text-text-primary">0</span>
+                                        <span className="text-3xl font-bold text-text-primary">{client.sensors?.filter(s => s.status !== 'decommissioned').length || 0}</span>
                                         <span className="text-text-tertiary">/ {client.maxSensors}</span>
                                     </div>
                                     <div className="mt-2 bg-bg-elevated rounded-full h-2 overflow-hidden">
                                         <div
                                             className="h-full bg-primary transition-all"
-                                            style={{ width: '0%' }}
+                                            style={{ width: `${Math.min(((client.sensors?.filter(s => s.status !== 'decommissioned').length || 0) / client.maxSensors) * 100, 100)}%` }}
                                         />
                                     </div>
                                 </div>
@@ -181,11 +181,10 @@ export default function ClientDetailsModal({ isOpen, onClose, client }: ClientDe
                                     )}
                                 </div>
 
-                                {/* API Key Info */}
+                                {/* Credentials Info */}
                                 <div className="mt-6 p-4 bg-bg-tertiary/50 border border-border-medium rounded-xl">
                                     <div className="text-xs font-bold text-text-tertiary uppercase tracking-wider mb-3">Quick Actions</div>
                                     <div className="text-sm text-text-secondary space-y-2">
-                                        <p>✓ API Key: {client.apiKey ? 'Configured' : 'Not Set'}</p>
                                         <p>✓ Credentials: Use table actions to manage</p>
                                     </div>
                                 </div>
