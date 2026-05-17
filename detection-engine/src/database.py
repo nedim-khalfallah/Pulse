@@ -52,10 +52,10 @@ class Database:
     
     def _get_sensor_info(self, sensor_serial: str) -> tuple:
         """
-        Get sensor and client information by serial number, with caching.
+        Get sensor and client information by serial number or hostname fallback, with caching.
         
         Args:
-            sensor_serial: Sensor serial number
+            sensor_serial: Sensor serial number or identifier
             
         Returns:
             Tuple of (sensor_id, client_id) or (None, None) if not found
@@ -70,9 +70,15 @@ class Database:
         
         try:
             cursor = self.conn.cursor()
+            prefixed = f"pulse-agent-{sensor_serial}" if not sensor_serial.startswith("pulse-agent-") else sensor_serial
+            # Tolerant match: exact serial_number, prefixed serial_number, or hostname fallback
             cursor.execute(
-                "SELECT id, client_id FROM sensors WHERE serial_number = %s AND deleted_at IS NULL LIMIT 1",
-                (sensor_serial,)
+                """
+                SELECT id, client_id FROM sensors 
+                WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) 
+                  AND deleted_at IS NULL LIMIT 1
+                """,
+                (sensor_serial, prefixed, sensor_serial.replace("pulse-agent-", ""))
             )
             result = cursor.fetchone()
             cursor.close()
@@ -252,15 +258,23 @@ class Database:
 
         try:
             cursor = self.conn.cursor()
+            prefixed = f"pulse-agent-{sensor_serial}" if not sensor_serial.startswith("pulse-agent-") else sensor_serial
+            clean_serial = sensor_serial.replace("pulse-agent-", "")
             if ip_address:
                 cursor.execute(
-                    "UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active', ip_address = %s WHERE serial_number = %s AND deleted_at IS NULL",
-                    (ip_address, sensor_serial)
+                    """
+                    UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active', ip_address = %s 
+                    WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
+                    """,
+                    (ip_address, sensor_serial, prefixed, clean_serial)
                 )
             else:
                 cursor.execute(
-                    "UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active' WHERE serial_number = %s AND deleted_at IS NULL",
-                    (sensor_serial,)
+                    """
+                    UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active' 
+                    WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
+                    """,
+                    (sensor_serial, prefixed, clean_serial)
                 )
             
             if cursor.rowcount == 0:
@@ -284,9 +298,14 @@ class Database:
 
         try:
             cursor = self.conn.cursor()
+            prefixed = f"pulse-agent-{sensor_serial}" if not sensor_serial.startswith("pulse-agent-") else sensor_serial
+            clean_serial = sensor_serial.replace("pulse-agent-", "")
             cursor.execute(
-                "UPDATE sensors SET status = 'inactive', last_seen_at = NOW() WHERE serial_number = %s AND deleted_at IS NULL",
-                (sensor_serial,)
+                """
+                UPDATE sensors SET status = 'inactive', last_seen_at = NOW() 
+                WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
+                """,
+                (sensor_serial, prefixed, clean_serial)
             )
             
             if cursor.rowcount > 0:
