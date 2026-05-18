@@ -348,7 +348,7 @@ export const metricsService = {
                 lowAlerts: severityCounts.low || 0,
                 activeSensors: sensorCounts.online || 0,
                 totalSensors: totalSensors,
-                eventsToday: 0, // Not available from backend yet
+                eventsToday: sensors.reduce((acc, sensor) => acc + (sensor.eventsToday || 0), 0),
             };
         } catch (error) {
             console.error('Failed to fetch dashboard metrics:', error);

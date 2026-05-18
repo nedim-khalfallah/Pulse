@@ -1,11 +1,12 @@
 import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, MoreThanOrEqual } from 'typeorm';
 import { Sensor } from './entities/sensor.entity';
 import { SensorMetadata } from './entities/sensor-metadata.entity';
 import { RegisterSensorDto } from './dto/register-sensor.dto';
 import { AutoRegisterSensorDto } from './dto/auto-register-sensor.dto';
 import { Client } from '../clients/entities/client.entity';
+import { TelemetryEvent } from '../telemetry/entities/telemetry.entity';
 
 @Injectable()
 export class SensorsService {
@@ -18,6 +19,8 @@ export class SensorsService {
         private metadataRepository: Repository<SensorMetadata>,
         @InjectRepository(Client)
         private clientsRepository: Repository<Client>,
+        @InjectRepository(TelemetryEvent)
+        private telemetryRepository: Repository<TelemetryEvent>,
     ) { }
 
     /**
@@ -83,16 +86,34 @@ export class SensorsService {
     /**
      * Find all sensors for a specific client
      */
-    async findAll(clientId: string, status?: string): Promise<Sensor[]> {
+    async findAll(clientId: string, status?: string): Promise<any[]> {
         const where: any = { clientId, deletedAt: IsNull() };
         if (status) {
             where.status = status;
         }
-        return this.sensorsRepository.find({
+        const sensors = await this.sensorsRepository.find({
             where,
             relations: ['metadata'],
             order: { lastSeenAt: 'DESC' },
         });
+
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+
+        return Promise.all(
+            sensors.map(async (sensor) => {
+                const eventsToday = await this.telemetryRepository.count({
+                    where: {
+                        sensorId: sensor.id,
+                        receivedAt: MoreThanOrEqual(todayStart),
+                    }
+                });
+                return {
+                    ...sensor,
+                    eventsToday,
+                };
+            })
+        );
     }
 
     /**
@@ -128,7 +149,23 @@ export class SensorsService {
             return null;
         }
         const metadata = await this.metadataRepository.findOne({ where: { sensorId: id } });
-        return { ...sensor, metadata: metadata?.metadata };
+
+        // Calculate events today since midnight
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+
+        const eventsToday = await this.telemetryRepository.count({
+            where: {
+                sensorId: id,
+                receivedAt: MoreThanOrEqual(todayStart),
+            }
+        });
+
+        return { 
+            ...sensor, 
+            metadata: metadata?.metadata,
+            eventsToday
+        };
     }
 
     /**
