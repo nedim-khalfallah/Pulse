@@ -222,8 +222,17 @@ static void AgentStartActual() {
     g_mqtt->SetConnectionLostCallback([](const std::string& cause) {
         WindowsService::LogWarning("MQTT connection lost: " + cause);
     });
-    g_mqtt->SetConnectionSuccessCallback([]() {
+    g_mqtt->SetConnectionSuccessCallback([agent_id]() {
         WindowsService::LogInfo("MQTT connected");
+        
+        // Publish ONLINE status immediately on every successful connection/reconnection
+        std::string status_topic = "vetraguard/agents/" + agent_id + "/status";
+        json status;
+        status["online"] = true;
+        status["agent_id"] = agent_id;
+        std::string s = status.dump();
+        std::vector<uint8_t> payload(s.begin(), s.end());
+        g_mqtt->Publish(status_topic, payload, 1);
     });
 
     // 4. Subscribe to command topic before connecting
@@ -233,16 +242,6 @@ static void AgentStartActual() {
     // 5. Connect
     if (!g_mqtt->Connect())
         WindowsService::LogWarning("MQTT initial connect failed — will retry automatically");
-    else {
-        // Publish ONLINE status immediately
-        std::string status_topic = "vetraguard/agents/" + agent_id + "/status";
-        json status;
-        status["online"] = true;
-        status["agent_id"] = agent_id;
-        std::string s = status.dump();
-        std::vector<uint8_t> payload(s.begin(), s.end());
-        g_mqtt->Publish(status_topic, payload, 1);
-    }
 
     // 6. Start host collectors
     auto& hc = g_config.host_collectors;
