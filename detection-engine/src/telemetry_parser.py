@@ -58,17 +58,22 @@ class TelemetryParser:
 
         # Process events
         for process_event in payload.get("process_events", []):
+            exec_path = process_event.get("executable_path")
+            proc_name = process_event.get("process_name")
+            if not proc_name and exec_path:
+                proc_name = exec_path.split('\\')[-1].split('/')[-1]
+
             events.append(
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "host",
-                    "event_type": process_event.get("event_type"),
-                    "timestamp": process_event.get("timestamp_ms"),
-                    "process_name": process_event.get("process_name"),
+                    "event_type": process_event.get("event_type") or process_event.get("type", "process_created"),
+                    "timestamp": process_event.get("timestamp_ms") or process_event.get("timestamp"),
+                    "process_name": proc_name,
                     "process_id": process_event.get("process_id"),
                     "command_line": process_event.get("command_line"),
                     "parent_process_id": process_event.get("parent_process_id"),
-                    "user": process_event.get("user"),
+                    "user": process_event.get("user") or process_event.get("username"),
                     "details": process_event.get("details", ""),
                     "raw_event": process_event,
                 }
@@ -79,12 +84,12 @@ class TelemetryParser:
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "host",
-                    "event_type": file_event.get("event_type"),
-                    "timestamp": file_event.get("timestamp_ms"),
+                    "event_type": file_event.get("event_type") or file_event.get("type", "file_modified"),
+                    "timestamp": file_event.get("timestamp_ms") or file_event.get("timestamp"),
                     "file_path": file_event.get("file_path"),
-                    "operation": file_event.get("operation"),
+                    "operation": file_event.get("operation") or file_event.get("type"),
                     "process_name": file_event.get("process_name"),
-                    "user": file_event.get("user"),
+                    "user": file_event.get("user") or file_event.get("username"),
                     "details": file_event.get("details", ""),
                     "raw_event": file_event,
                 }
@@ -95,12 +100,12 @@ class TelemetryParser:
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "host",
-                    "event_type": network_event.get("event_type"),
-                    "timestamp": network_event.get("timestamp_ms"),
-                    "source_ip": network_event.get("source_ip"),
-                    "destination_ip": network_event.get("destination_ip"),
-                    "source_port": network_event.get("source_port"),
-                    "destination_port": network_event.get("destination_port"),
+                    "event_type": network_event.get("event_type") or network_event.get("type", "connection_established"),
+                    "timestamp": network_event.get("timestamp_ms") or network_event.get("timestamp"),
+                    "source_ip": network_event.get("source_ip") or network_event.get("local_address"),
+                    "destination_ip": network_event.get("destination_ip") or network_event.get("remote_address"),
+                    "source_port": network_event.get("source_port") or network_event.get("local_port"),
+                    "destination_port": network_event.get("destination_port") or network_event.get("remote_port"),
                     "protocol": network_event.get("protocol"),
                     "details": network_event.get("details", ""),
                     "raw_event": network_event,
@@ -121,7 +126,7 @@ class TelemetryParser:
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "network",
-                    "event_type": tcp_event.get("event_type"),
+                    "event_type": tcp_event.get("event_type") or "connection_established",
                     "timestamp": tcp_event.get("timestamp_ms"),
                     "src_ip": tcp_event.get("src_ip"),
                     "dst_ip": tcp_event.get("dst_ip"),
@@ -129,7 +134,7 @@ class TelemetryParser:
                     "dst_port": tcp_event.get("dst_port"),
                     "protocol": "TCP",
                     "tcp_flags": tcp_event.get("tcp_flags"),
-                    "connection_state": tcp_event.get("connection_state"),
+                    "connection_state": tcp_event.get("connection_state") or tcp_event.get("state"),
                     "details": tcp_event.get("details", ""),
                     "raw_event": tcp_event,
                 }
@@ -141,12 +146,12 @@ class TelemetryParser:
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "network",
-                    "event_type": udp_event.get("event_type"),
+                    "event_type": udp_event.get("event_type") or "udp_flow",
                     "timestamp": udp_event.get("timestamp_ms"),
-                    "src_ip": udp_event.get("src_ip"),
-                    "dst_ip": udp_event.get("dst_ip"),
-                    "src_port": udp_event.get("src_port"),
-                    "dst_port": udp_event.get("dst_port"),
+                    "src_ip": udp_event.get("src_ip") or udp_event.get("local_ip"),
+                    "dst_ip": udp_event.get("dst_ip") or udp_event.get("remote_ip"),
+                    "src_port": udp_event.get("src_port") or udp_event.get("local_port"),
+                    "dst_port": udp_event.get("dst_port") or udp_event.get("remote_port"),
                     "protocol": "UDP",
                     "details": udp_event.get("details", ""),
                     "raw_event": udp_event,
@@ -159,7 +164,7 @@ class TelemetryParser:
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "network",
-                    "event_type": http_event.get("event_type"),
+                    "event_type": http_event.get("event_type") or "http_request",
                     "timestamp": http_event.get("timestamp_ms"),
                     "src_ip": http_event.get("src_ip"),
                     "dst_ip": http_event.get("dst_ip"),
@@ -178,7 +183,7 @@ class TelemetryParser:
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "network",
-                    "event_type": dns_event.get("event_type"),
+                    "event_type": dns_event.get("event_type") or "dns_query",
                     "timestamp": dns_event.get("timestamp_ms"),
                     "src_ip": dns_event.get("src_ip"),
                     "dst_ip": dns_event.get("dst_ip"),
