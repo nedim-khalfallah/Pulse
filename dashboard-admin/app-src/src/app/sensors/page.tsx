@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { LayoutGrid, Table as TableIcon, Server, Wifi, Activity, Clock, List, Search, Power, PowerOff, Trash2, RefreshCw, Plus, Copy, Check, X, Terminal, Key, Shield, AlertTriangle, Zap } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
 import { sensorsService } from '@/lib/api-services';
+import apiClient from '@/lib/api-client';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
 import { Sensor } from '@/lib/types';
@@ -36,25 +37,27 @@ export default function SensorsPage() {
         setProvisionDownloadUrl(null);
         setShowAdvanced(false);
         try {
-            const res = await fetch('/api/v1/sensors/provision-token', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${typeof window !== 'undefined' ? (localStorage.getItem('vetraguard_token') || '') : ''}`,
-                },
-            });
-            if (res.ok) {
-                const data = await res.json();
-                const tokenVal = data.token || data.provisionToken || data.provisioning_token;
-                setProvisionToken(tokenVal);
-                setProvisionDownloadUrl(data.downloadUrl || `/api/v1/download/pulse-setup?token=${encodeURIComponent(tokenVal)}`);
-            } else {
-                // Fallback: generate a display token locally for copy
-                const fallbackToken = 'TOKEN-' + Math.random().toString(36).substring(2, 18).toUpperCase();
-                setProvisionToken(fallbackToken);
-                setProvisionDownloadUrl(`/api/v1/download/pulse-setup?token=${encodeURIComponent(fallbackToken)}`);
+            const res = await apiClient.post('/sensors/provision-token');
+            const data = res.data;
+            const tokenVal = data.token || data.provisionToken || data.provisioning_token;
+            setProvisionToken(tokenVal);
+
+            let dlUrl = data.downloadUrl || `/api/v1/download/pulse-setup?token=${encodeURIComponent(tokenVal)}`;
+            
+            // Clean up any internal docker hosts from the returned URL in the client browser
+            if (dlUrl.includes('://backend') || dlUrl.includes('://pulse-backend')) {
+                try {
+                    const urlObj = new URL(dlUrl);
+                    dlUrl = window.location.origin + urlObj.pathname + urlObj.search;
+                } catch {
+                    // Fallback to replacing manually if parsing fails
+                    dlUrl = dlUrl.replace(/https?:\/\/(backend|pulse-backend)(:\d+)?/, window.location.origin);
+                }
             }
-        } catch {
+            
+            setProvisionDownloadUrl(dlUrl);
+        } catch (err) {
+            console.error('Failed to provision token:', err);
             const fallbackToken = 'TOKEN-' + Math.random().toString(36).substring(2, 18).toUpperCase();
             setProvisionToken(fallbackToken);
             setProvisionDownloadUrl(`/api/v1/download/pulse-setup?token=${encodeURIComponent(fallbackToken)}`);
