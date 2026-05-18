@@ -80,8 +80,8 @@ services:
     networks:
       - pulse-net
     healthcheck:
-      # Toolless process check (highly compatible across all minimal Debian/Alpine images)
-      test: ["CMD-SHELL", "ps -ef | grep -v grep | grep mosquitto || exit 1"]
+      # Native Unix proc check (runs on any Linux image, absolutely no tools needed except grep)
+      test: ["CMD-SHELL", "grep -q mosquitto /proc/*/comm || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
