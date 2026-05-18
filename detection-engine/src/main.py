@@ -11,6 +11,7 @@ import signal
 import sys
 import time
 import yaml
+import queue
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -60,6 +61,7 @@ class DetectionEngine:
         self.geoip_enricher = None
         self.threat_intel_enricher = None
         self.sigma_sync = None
+        self.telemetry_queue = queue.Queue(maxsize=5000)
 
     def _load_config(self, config_path: str) -> dict:
         """Load configuration from YAML file, with env var overrides for secrets."""
@@ -237,8 +239,20 @@ class DetectionEngine:
         return f"{size_bytes:.1f} TB"
 
     def _handle_message(self, topic: str, payload: dict):
+        """Enqueue incoming MQTT message, processing heartbeats instantly."""
+        try:
+            if "/agents/" in topic:
+                self._process_message_sync(topic, payload)
+            else:
+                self.telemetry_queue.put_nowait((topic, payload))
+        except queue.Full:
+            logger.warning(f"Telemetry queue full! Dropping message on {topic}")
+        except Exception as e:
+            logger.error(f"Error enqueueing MQTT message: {e}")
+
+    def _process_message_sync(self, topic: str, payload: dict):
         """
-        Handle incoming MQTT message.
+        Handle incoming MQTT message synchronously.
 
         Args:
             topic: MQTT topic
@@ -477,10 +491,17 @@ class DetectionEngine:
         logger.info("Detection engine started successfully")
         logger.info("Waiting for telemetry from sensors...")
 
-        # Main loop
+        # Main loop processes the telemetry queue
         try:
             while self.running:
-                time.sleep(1)
+                try:
+                    topic, payload = self.telemetry_queue.get(timeout=1.0)
+                    self._process_message_sync(topic, payload)
+                    self.telemetry_queue.task_done()
+                except queue.Empty:
+                    pass
+                except Exception as e:
+                    logger.error(f"Error processing queued message: {e}")
         except KeyboardInterrupt:
             logger.info("Received interrupt signal")
 
