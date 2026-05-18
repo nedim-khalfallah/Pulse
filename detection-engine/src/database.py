@@ -70,6 +70,7 @@ class Database:
         
         try:
             cursor = self.conn.cursor()
+            prefixed = f"pulse-agent-{sensor_serial}" if not sensor_serial.startswith("pulse-agent-") else sensor_serial
             clean_serial = sensor_serial.replace("pulse-agent-", "")
             # Tolerant match: exact serial_number, prefixed serial_number, clean serial_number, or hostname fallback
             cursor.execute(
