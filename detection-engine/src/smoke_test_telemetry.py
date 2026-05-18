@@ -164,6 +164,15 @@ def verify_generated_alerts(conn, sensor_id):
     print("[*] Waiting 3 seconds for threat detection engine to process telemetry...")
     time.sleep(3.5)
     
+    print("[*] Diagnostic: Fetching latest alerts for sensor ID...")
+    cursor.execute(
+        "SELECT id, title, detected_at, NOW() FROM alerts WHERE sensor_id = %s ORDER BY id DESC LIMIT 3",
+        (sensor_id,)
+    )
+    rows = cursor.fetchall()
+    for row in rows:
+        print(f"    -> Alert in DB: ID={row[0]}, Title={row[1]}, DetectedAt={row[2]}, DB_Now={row[3]}")
+    
     # Get alerts created in the last 2 minutes for our sensor
     cursor.execute(
         """
