@@ -1,6 +1,6 @@
 'use client';
 
-import { X, Check, XCircle, ShieldAlert } from 'lucide-react';
+import { X, Check, XCircle, ShieldAlert, Trash2 } from 'lucide-react';
 import { useEffect } from 'react';
 import styles from './AlertModal.module.css';
 import { Alert } from '@/lib/types';
@@ -13,6 +13,7 @@ interface AlertModalProps {
     onClose: () => void;
     onAcknowledge?: (alert: Alert) => Promise<void>;
     onDismiss?: (alert: Alert) => Promise<void>;
+    onDelete?: (alert: Alert) => void;
     actionLoading?: string | null;
 }
 
@@ -152,6 +153,17 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                 </div>
 
                 <div className={styles.actions}>
+                    {onDelete && (
+                        <button
+                            className="btn btn-danger"
+                            onClick={() => onDelete(alert)}
+                            style={{ marginRight: 'auto', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            disabled={isActioning}
+                        >
+                            <Trash2 size={15} />
+                            Delete
+                        </button>
+                    )}
                     <button className="btn btn-secondary" onClick={onClose}>Close</button>
                     {onAcknowledge && (
                         <button

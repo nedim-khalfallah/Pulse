@@ -436,6 +436,14 @@ export default function AlertsPage() {
                                 >
                                     <XIcon size={13} />
                                 </button>
+                                <button
+                                    className={`${styles.cardActionBtn} ${styles.actionBtnDelete}`}
+                                    onClick={(e) => handleDelete(alert.id, e)}
+                                    disabled={actionLoading === alert.id}
+                                    title="Delete Alert"
+                                >
+                                    <Trash2 size={13} />
+                                </button>
                             </div>
                         </div>
                     ))}
@@ -455,6 +463,10 @@ export default function AlertsPage() {
                 onClose={() => setSelectedAlert(null)}
                 onAcknowledge={handleAcknowledge}
                 onDismiss={handleDismiss}
+                onDelete={(alert) => {
+                    setSelectedAlert(null);
+                    setConfirmDeleteId(alert.id);
+                }}
                 actionLoading={actionLoading}
             />
 
