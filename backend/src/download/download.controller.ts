@@ -3,13 +3,14 @@ import {
     Get,
     Query,
     Res,
+    Req,
     Logger,
     BadRequestException,
     UnauthorizedException,
     NotFoundException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Response, Request } from 'express';
 import { DownloadService } from './download.service';
 
 @ApiTags('download')
@@ -46,6 +47,7 @@ export class DownloadController {
         @Query('exp')   exp: string,
         @Query('sig')   sig: string,
         @Res()          res: Response,
+        @Req()          req: Request,
     ) {
         if (!token || !exp || !sig) {
             throw new BadRequestException('Missing required query parameters: token, exp, sig');
@@ -57,8 +59,8 @@ export class DownloadController {
         // Validate signature (throws UnauthorizedException if invalid/expired)
         this.downloadService.verifySignature(token, expiresAt, sig);
 
-        // Build the tenant-specific ZIP stream
-        const { stream, filename } = await this.downloadService.buildSetupZip(token);
+        // Build the tenant-specific ZIP stream with dynamic host resolution
+        const { stream, filename } = await this.downloadService.buildSetupZip(token, req.headers.host);
 
         this.logger.log(`Pulse setup download initiated for token prefix: ${token.slice(0, 8)}…`);
 

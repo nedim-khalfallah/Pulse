@@ -55,7 +55,7 @@ export class DownloadService {
     // T3.1 — Build the per-tenant Pulse Setup ZIP
     // ─────────────────────────────────────────────────────────────────────────
 
-    async buildSetupZip(token: string): Promise<{ stream: Readable; filename: string }> {
+    async buildSetupZip(token: string, customHost?: string): Promise<{ stream: Readable; filename: string }> {
         let clientId = '1';
         const isMock = token.startsWith('TOKEN-');
 
@@ -133,6 +133,23 @@ export class DownloadService {
         // 2. Bake in the provision token sidecar
         // The Wizard GUI will read this text file to automatically register without typing
         archive.append(Buffer.from(token + '\n', 'utf8'), { name: 'pulse_token.txt' });
+
+        // 2a. Bake in the server URL sidecar
+        // The Wizard GUI will read this text file to automatically activate against the correct host dynamically
+        let finalServerUrl = this.config.get<string>('API_BASE_URL') ?? 'https://pulse.mediterasec.com';
+
+        if (customHost) {
+            // Ignore internal Docker container hostnames (single-word, no dots)
+            const isDockerInternal = !customHost.includes('.')
+                                  && !customHost.includes('localhost')
+                                  && !customHost.includes('127.0.0.1');
+            if (!isDockerInternal) {
+                const protocol = (customHost.includes('localhost') || customHost.includes('127.0.0.1'))
+                    ? 'http' : 'https';
+                finalServerUrl = `${protocol}://${customHost}`;
+            }
+        }
+        archive.append(Buffer.from(finalServerUrl + '\n', 'utf8'), { name: 'pulse_server.txt' });
 
         // 3. Simple, non-technical instructions
         const readme =
