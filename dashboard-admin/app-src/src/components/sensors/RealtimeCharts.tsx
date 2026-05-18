@@ -14,7 +14,7 @@ export default function RealtimeCharts({ data }: RealtimeChartsProps) {
             <div style={{ marginBottom: '2rem' }}>
                 <h3 style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>Event Volume (Events/s)</h3>
                 <div style={{ height: '240px', width: '100%' }}>
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer minWidth={0} width="100%" height="100%">
                         <AreaChart data={data}>
                             <defs>
                                 <linearGradient id="colorEvent" x1="0" y1="0" x2="0" y2="1">
@@ -61,7 +61,7 @@ export default function RealtimeCharts({ data }: RealtimeChartsProps) {
             <div>
                 <h3 style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>Network Throughput (MB/s)</h3>
                 <div style={{ height: '200px', width: '100%' }}>
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer minWidth={0} width="100%" height="100%">
                         <AreaChart data={data}>
                             <defs>
                                 <linearGradient id="colorNet" x1="0" y1="0" x2="0" y2="1">

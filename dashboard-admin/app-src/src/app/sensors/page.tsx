@@ -521,7 +521,7 @@ export default function SensorsPage() {
                         Status Distribution
                     </div>
                     <div className={styles.chartArea}>
-                        <ResponsiveContainer width="100%" height={160}>
+                        <ResponsiveContainer minWidth={0} width="100%" height={160}>
                             <PieChart>
                                 <Pie
                                     data={[
