@@ -63,11 +63,17 @@ class TelemetryParser:
             if not proc_name and exec_path:
                 proc_name = exec_path.split('\\')[-1].split('/')[-1]
 
+            raw_type = process_event.get("event_type") or process_event.get("type")
+            mapped_type = {
+                "process_create": "process_created",
+                "process_terminate": "process_terminated"
+            }.get(raw_type, raw_type or "process_created")
+
             events.append(
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "host",
-                    "event_type": process_event.get("event_type") or process_event.get("type", "process_created"),
+                    "event_type": mapped_type,
                     "timestamp": process_event.get("timestamp_ms") or process_event.get("timestamp"),
                     "process_name": proc_name,
                     "process_id": process_event.get("process_id"),
@@ -80,11 +86,18 @@ class TelemetryParser:
             )
 
         for file_event in payload.get("file_events", []):
+            raw_type = file_event.get("event_type") or file_event.get("type")
+            mapped_type = {
+                "file_create": "file_created",
+                "file_modify": "file_modified",
+                "file_delete": "file_deleted"
+            }.get(raw_type, raw_type or "file_modified")
+
             events.append(
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "host",
-                    "event_type": file_event.get("event_type") or file_event.get("type", "file_modified"),
+                    "event_type": mapped_type,
                     "timestamp": file_event.get("timestamp_ms") or file_event.get("timestamp"),
                     "file_path": file_event.get("file_path"),
                     "operation": file_event.get("operation") or file_event.get("type"),
@@ -96,11 +109,17 @@ class TelemetryParser:
             )
 
         for network_event in payload.get("network_events", []):
+            raw_type = network_event.get("event_type") or network_event.get("type")
+            mapped_type = {
+                "network_connect": "connection_established",
+                "network_disconnect": "connection_terminated"
+            }.get(raw_type, raw_type or "connection_established")
+
             events.append(
                 {
                     "sensor_id": sensor_id,
                     "sensor_type": "host",
-                    "event_type": network_event.get("event_type") or network_event.get("type", "connection_established"),
+                    "event_type": mapped_type,
                     "timestamp": network_event.get("timestamp_ms") or network_event.get("timestamp"),
                     "source_ip": network_event.get("source_ip") or network_event.get("local_address"),
                     "destination_ip": network_event.get("destination_ip") or network_event.get("remote_address"),
