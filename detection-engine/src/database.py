@@ -70,15 +70,15 @@ class Database:
         
         try:
             cursor = self.conn.cursor()
-            prefixed = f"pulse-agent-{sensor_serial}" if not sensor_serial.startswith("pulse-agent-") else sensor_serial
-            # Tolerant match: exact serial_number, prefixed serial_number, or hostname fallback
+            clean_serial = sensor_serial.replace("pulse-agent-", "")
+            # Tolerant match: exact serial_number, prefixed serial_number, clean serial_number, or hostname fallback
             cursor.execute(
                 """
                 SELECT id, client_id FROM sensors 
-                WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) 
+                WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) 
                   AND deleted_at IS NULL LIMIT 1
                 """,
-                (sensor_serial, prefixed, sensor_serial.replace("pulse-agent-", ""))
+                (sensor_serial, prefixed, clean_serial, clean_serial)
             )
             result = cursor.fetchone()
             cursor.close()
@@ -264,17 +264,17 @@ class Database:
                 cursor.execute(
                     """
                     UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active', ip_address = %s 
-                    WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
+                    WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
                     """,
-                    (ip_address, sensor_serial, prefixed, clean_serial)
+                    (ip_address, sensor_serial, prefixed, clean_serial, clean_serial)
                 )
             else:
                 cursor.execute(
                     """
                     UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active' 
-                    WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
+                    WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
                     """,
-                    (sensor_serial, prefixed, clean_serial)
+                    (sensor_serial, prefixed, clean_serial, clean_serial)
                 )
             
             if cursor.rowcount == 0:
@@ -303,9 +303,9 @@ class Database:
             cursor.execute(
                 """
                 UPDATE sensors SET status = 'inactive', last_seen_at = NOW() 
-                WHERE (serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
+                WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
                 """,
-                (sensor_serial, prefixed, clean_serial)
+                (sensor_serial, prefixed, clean_serial, clean_serial)
             )
             
             if cursor.rowcount > 0:
