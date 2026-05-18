@@ -34,15 +34,18 @@ def get_db_connection():
         password=DB_PASS
     )
 
-def ensure_registered_sensor(conn):
-    """
-    Looks for an active registered sensor in the database.
+def ensure_registered_sensor(conn, target_serial=None):
+    """Ensure that a registered sensor exists in the database. If not, create one.
     If none exists, registers a test client and sensor so the test passes out-of-the-box.
     """
     cursor = conn.cursor()
     print("[*] Querying database for active registered sensors...")
     
-    cursor.execute("SELECT serial_number, id, client_id, hostname FROM sensors WHERE deleted_at IS NULL LIMIT 1")
+    if target_serial:
+        cursor.execute("SELECT serial_number, id, client_id, hostname FROM sensors WHERE serial_number = %s AND deleted_at IS NULL", (target_serial,))
+    else:
+        cursor.execute("SELECT serial_number, id, client_id, hostname FROM sensors WHERE deleted_at IS NULL LIMIT 1")
+        
     row = cursor.fetchone()
     
     if row:
@@ -188,7 +191,8 @@ def main():
         conn = get_db_connection()
         
         # 2. Get or create active sensor
-        serial_number, sensor_id, client_id = ensure_registered_sensor(conn)
+        target_serial = sys.argv[1] if len(sys.argv) > 1 else None
+        serial_number, sensor_id, client_id = ensure_registered_sensor(conn, target_serial)
         print("-" * 60)
         
         # 3. Publish suspicious telemetry batch
