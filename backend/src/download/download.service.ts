@@ -75,7 +75,13 @@ export class DownloadService {
         }
 
         // Look for the GUI wizard and Agent binaries to bundle
-        const binaryDir = this.config.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
+        let binaryDir = this.config.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
+        
+        // Failsafe: Override Windows host paths inside Linux container
+        if (process.platform === 'linux' && (binaryDir.includes('\\') || /^[a-zA-Z]:/.test(binaryDir))) {
+            binaryDir = path.join(process.cwd(), 'dist-binaries');
+        }
+
         const agentExe  = path.join(binaryDir, 'PulseAgent.exe');
         const wizardExe = path.join(binaryDir, 'PulseWizard.exe');
 
@@ -141,7 +147,13 @@ export class DownloadService {
     // ─────────────────────────────────────────────────────────────────────────
 
     async streamAgentBinary(storagePath: string): Promise<{ stream: Readable; filename: string }> {
-        const baseDir  = this.config.get<string>('PULSE_BINARY_DIR') ?? '/opt/pulse/dist';
+        let baseDir  = this.config.get<string>('PULSE_BINARY_DIR') ?? '/opt/pulse/dist';
+        
+        // Failsafe: Override Windows host paths inside Linux container
+        if (process.platform === 'linux' && (baseDir.includes('\\') || /^[a-zA-Z]:/.test(baseDir))) {
+            baseDir = path.join(process.cwd(), 'dist-binaries');
+        }
+
         const resolved = path.resolve(baseDir, storagePath);
 
         if (!resolved.startsWith(path.resolve(baseDir))) {
