@@ -47,6 +47,9 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
                         
                         // Broadcast to the specific sensor room
                         this.server.to(`sensor_${sensorId}`).emit('telemetry_event', payload);
+                        
+                        // Also broadcast globally so widgets like EventsKPI can capture it in real-time
+                        this.server.emit('global_telemetry_event', payload);
                     } catch (e) {
                         this.logger.error('Failed to parse telemetry notification', e);
                     }
