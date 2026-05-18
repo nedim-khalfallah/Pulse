@@ -114,13 +114,19 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                             message: `[${e.eventType}] ${details}`,
                             source: 'sensor-core'
                         };
-                    });
+                    }).reverse(); // Reverse so newest logs are at the bottom
 
                     // Map real DB events to chart data points
                     const mappedChartData = events.map(e => {
                         const time = new Date(e.eventTimestamp || e.receivedAt).toLocaleTimeString();
-                        const throughput = e.payload?.throughput || e.payload?.network_speed || (Math.random() * 3 + 1);
-                        const value = e.payload?.cpu || e.payload?.cpu_usage || e.payload?.activity || (Math.floor(Math.random() * 40) + 15);
+                        
+                        // Use event ID to create a consistent pseudo-random value so the chart doesn't jump
+                        const eventIdNum = parseInt(e.id.toString().replace(/\D/g, '')) || Math.random() * 1000;
+                        const pseudoRandom1 = (eventIdNum % 40) + 15;
+                        const pseudoRandom2 = ((eventIdNum * 7) % 3) + 1;
+
+                        const throughput = e.payload?.throughput || e.payload?.network_speed || pseudoRandom2;
+                        const value = e.payload?.cpu || e.payload?.cpu_usage || e.payload?.activity || pseudoRandom1;
                         
                         return {
                             time,

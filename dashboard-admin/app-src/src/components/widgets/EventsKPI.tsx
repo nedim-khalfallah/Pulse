@@ -10,9 +10,11 @@ export default function EventsKPI() {
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
+        let isMounted = true;
         async function fetchData() {
             try {
                 const metrics = await metricsService.getDashboardMetrics();
+                if (!isMounted) return;
                 const formatted = metrics.eventsToday > 0
                     ? (metrics.eventsToday / 1000).toFixed(1) + 'k'
                     : '0';
@@ -20,10 +22,15 @@ export default function EventsKPI() {
             } catch (error) {
                 console.error('Failed to fetch events metric:', error);
             } finally {
-                setIsLoading(false);
+                if (isMounted) setIsLoading(false);
             }
         }
         fetchData();
+        const intervalId = setInterval(fetchData, 5000);
+        return () => {
+            isMounted = false;
+            clearInterval(intervalId);
+        };
     }, []);
 
     return (

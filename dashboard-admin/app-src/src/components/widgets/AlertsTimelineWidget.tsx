@@ -7,6 +7,7 @@ export default function AlertsTimelineWidget() {
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
+        let isMounted = true;
         async function fetchAlerts() {
             try {
                 const { alertsService } = await import('@/lib/api-services');
@@ -15,14 +16,19 @@ export default function AlertsTimelineWidget() {
                     page: 1,
                     pageSize: 5
                 });
-                setAlerts(response.alerts.slice(0, 5));
+                if (isMounted) setAlerts(response.alerts.slice(0, 5));
             } catch (error) {
                 console.error('Failed to fetch timeline alerts:', error);
             } finally {
-                setIsLoading(false);
+                if (isMounted) setIsLoading(false);
             }
         }
         fetchAlerts();
+        const intervalId = setInterval(fetchAlerts, 5000);
+        return () => {
+            isMounted = false;
+            clearInterval(intervalId);
+        };
     }, []);
 
     const getIcon = (severity: string) => {
