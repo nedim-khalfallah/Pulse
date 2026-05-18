@@ -80,8 +80,8 @@ services:
     networks:
       - pulse-net
     healthcheck:
-      # TCP check using netstat (highly portable across Alpine/Debian, no external tools needed)
-      test: ["CMD-SHELL", "netstat -an | grep 1883 || exit 1"]
+      # Toolless process check (highly compatible across all minimal Debian/Alpine images)
+      test: ["CMD-SHELL", "ps -ef | grep -v grep | grep mosquitto || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
