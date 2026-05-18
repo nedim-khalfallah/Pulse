@@ -80,8 +80,8 @@ services:
     networks:
       - pulse-net
     healthcheck:
-      # TCP check — mosquitto_sub fails with 'not authorised' when allow_anonymous=false
-      test: ["CMD-SHELL", "nc -z localhost 1883 || exit 1"]
+      # TCP check using netstat (highly portable across Alpine/Debian, no external tools needed)
+      test: ["CMD-SHELL", "netstat -an | grep 1883 || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
