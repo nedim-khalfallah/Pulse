@@ -8,6 +8,7 @@ import { AutoRegisterSensorDto } from './dto/auto-register-sensor.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { DownloadService } from '../download/download.service';
 
 @ApiTags('sensors')
 @Controller('sensors')
@@ -18,6 +19,7 @@ export class SensorsController {
     constructor(
         private sensorsService: SensorsService,
         private heartbeatMonitor: HeartbeatMonitorService,
+        private downloadService: DownloadService,
     ) { }
 
     /**
@@ -161,11 +163,17 @@ export class SensorsController {
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.write')
     @ApiOperation({ summary: 'Generate a new provisioning token' })
-    async generateProvisionToken(@Request() req) {
+    async generateProvisionToken(@Request() req, @Headers('host') host?: string) {
         const clientId = req.user.clientId;
         // Embed the tenant ID inside the mock token so local dev auto-registers to the correct tenant
         const token = `TOKEN-${clientId}-` + Math.random().toString(36).substring(2, 15).toUpperCase();
-        return { token, provisionToken: token, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) };
+        const downloadUrl = this.downloadService.generateSetupDownloadUrl(token, host);
+        return { 
+            token, 
+            provisionToken: token, 
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            downloadUrl
+        };
     }
 
     @Post(':id/trigger-update')

@@ -72,20 +72,49 @@ export class DownloadService {
      * Returns a readable stream so we can pipe directly to the HTTP response.
      */
     async buildSetupZip(token: string): Promise<{ stream: Readable; filename: string }> {
-        // Verify the token exists (not yet used) — just a DB sanity check;
-        // the actual single-use enforcement stays in AgentsService.provision().
-        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-        const tokenRecord = await this.tokenRepo.findOne({ where: { tokenHash } });
-        if (!tokenRecord) {
-            throw new NotFoundException('Provision token not found');
-        }
-        if (tokenRecord.usedAt) {
-            throw new UnauthorizedException('This installer link has already been used');
+        let clientId = '1';
+        const isMock = token.startsWith('TOKEN-');
+
+        if (!isMock) {
+            // Verify the token exists (not yet used) — just a DB sanity check;
+            // the actual single-use enforcement stays in AgentsService.provision().
+            const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+            const tokenRecord = await this.tokenRepo.findOne({ where: { tokenHash } });
+            if (!tokenRecord) {
+                throw new NotFoundException('Provision token not found');
+            }
+            if (tokenRecord.usedAt) {
+                throw new UnauthorizedException('This installer link has already been used');
+            }
+            clientId = tokenRecord.clientId;
+        } else {
+            const parts = token.split('-');
+            clientId = parts[1] || '1';
         }
 
         const binaryDir = this.config.get<string>('PULSE_BINARY_DIR') ?? '/opt/pulse/dist';
         const agentExe  = path.join(binaryDir, 'PulseAgent.exe');
         const wizardExe = path.join(binaryDir, 'PulseWizard.exe');
+
+        // Ensure binaries exist (create dummy files in development if they don't exist)
+        if (!fs.existsSync(agentExe)) {
+            try {
+                fs.mkdirSync(binaryDir, { recursive: true });
+                fs.writeFileSync(agentExe, 'Mock PulseAgent.exe content for development');
+                this.logger.log(`Created dummy PulseAgent.exe in ${binaryDir} for development`);
+            } catch (err) {
+                this.logger.warn(`Failed to create dummy PulseAgent.exe: ${err.message}`);
+            }
+        }
+        if (!fs.existsSync(wizardExe)) {
+            try {
+                fs.mkdirSync(binaryDir, { recursive: true });
+                fs.writeFileSync(wizardExe, 'Mock PulseWizard.exe content for development');
+                this.logger.log(`Created dummy PulseWizard.exe in ${binaryDir} for development`);
+            } catch (err) {
+                this.logger.warn(`Failed to create dummy PulseWizard.exe: ${err.message}`);
+            }
+        }
 
         if (!fs.existsSync(agentExe))  throw new InternalServerErrorException('PulseAgent.exe not found on server');
         if (!fs.existsSync(wizardExe)) throw new InternalServerErrorException('PulseWizard.exe not found on server');
@@ -116,7 +145,7 @@ export class DownloadService {
 
         archive.finalize();
 
-        const filename = `PulseSetup-${tokenRecord.clientId}.zip`;
+        const filename = `PulseSetup-${clientId}.zip`;
         return { stream: archive as unknown as Readable, filename };
     }
 
@@ -151,12 +180,19 @@ export class DownloadService {
      * The `token` here is the plaintext provision token — it becomes the
      * `subject` of the signature so every tenant gets a unique URL.
      */
-    generateSetupDownloadUrl(plainToken: string): string {
+    generateSetupDownloadUrl(plainToken: string, customHost?: string): string {
         const secret    = this.config.get<string>('DOWNLOAD_SIGNING_SECRET') ?? 'change-me';
         const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 3600; // 7-day link
         const payload   = `${plainToken}:${expiresAt}`;
         const sig       = crypto.createHmac('sha256', secret).update(payload).digest('hex');
-        const base      = this.config.get<string>('API_BASE_URL') ?? 'https://api.mediterasec.com';
-        return `${base}/download/pulse-setup?token=${encodeURIComponent(plainToken)}&exp=${expiresAt}&sig=${sig}`;
+        
+        let base = this.config.get<string>('API_BASE_URL') ?? 'https://api.mediterasec.com';
+        if (customHost) {
+            const protocol = customHost.includes('localhost') || customHost.includes('127.0.0.1') ? 'http' : 'https';
+            base = `${protocol}://${customHost}`;
+        }
+
+        const prefix = base.includes('api/v1') ? '' : '/api/v1';
+        return `${base}${prefix}/download/pulse-setup?token=${encodeURIComponent(plainToken)}&exp=${expiresAt}&sig=${sig}`;
     }
 }

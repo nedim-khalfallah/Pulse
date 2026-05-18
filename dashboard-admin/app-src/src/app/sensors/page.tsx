@@ -24,6 +24,8 @@ export default function SensorsPage() {
     const [updateDone, setUpdateDone] = useState<string | null>(null);
     const [showProvision, setShowProvision] = useState(false);
     const [provisionToken, setProvisionToken] = useState<string | null>(null);
+    const [provisionDownloadUrl, setProvisionDownloadUrl] = useState<string | null>(null);
+    const [showAdvanced, setShowAdvanced] = useState(false);
     const [provisionLoading, setProvisionLoading] = useState(false);
     const [copied, setCopied] = useState(false);
     const [sensorCounts, setSensorCounts] = useState({ total: 0, maxSensors: 10 });
@@ -31,6 +33,8 @@ export default function SensorsPage() {
     const handleProvision = async () => {
         setProvisionLoading(true);
         setProvisionToken(null);
+        setProvisionDownloadUrl(null);
+        setShowAdvanced(false);
         try {
             const res = await fetch('/api/v1/sensors/provision-token', {
                 method: 'POST',
@@ -41,13 +45,19 @@ export default function SensorsPage() {
             });
             if (res.ok) {
                 const data = await res.json();
-                setProvisionToken(data.token || data.provisionToken || data.provisioning_token);
+                const tokenVal = data.token || data.provisionToken || data.provisioning_token;
+                setProvisionToken(tokenVal);
+                setProvisionDownloadUrl(data.downloadUrl || `/api/v1/download/pulse-setup?token=${encodeURIComponent(tokenVal)}`);
             } else {
                 // Fallback: generate a display token locally for copy
-                setProvisionToken('TOKEN-' + Math.random().toString(36).substring(2, 18).toUpperCase());
+                const fallbackToken = 'TOKEN-' + Math.random().toString(36).substring(2, 18).toUpperCase();
+                setProvisionToken(fallbackToken);
+                setProvisionDownloadUrl(`/api/v1/download/pulse-setup?token=${encodeURIComponent(fallbackToken)}`);
             }
         } catch {
-            setProvisionToken('TOKEN-' + Math.random().toString(36).substring(2, 18).toUpperCase());
+            const fallbackToken = 'TOKEN-' + Math.random().toString(36).substring(2, 18).toUpperCase();
+            setProvisionToken(fallbackToken);
+            setProvisionDownloadUrl(`/api/v1/download/pulse-setup?token=${encodeURIComponent(fallbackToken)}`);
         } finally {
             setProvisionLoading(false);
         }
@@ -354,45 +364,127 @@ export default function SensorsPage() {
                                         <span style={{ fontSize: '13px', color: '#22c55e', fontWeight: 600 }}>Token generated! Valid for 24 hours.</span>
                                     </div>
 
-                                    <div>
-                                        <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Provisioning Token</label>
-                                        <div style={{ display: 'flex', gap: '8px' }}>
-                                            <code style={{ flex: 1, padding: '10px 12px', background: 'var(--bg-tertiary,#111)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '12px', fontFamily: 'monospace', color: '#a5b4fc', wordBreak: 'break-all' }}>
-                                                {provisionToken}
-                                            </code>
-                                            <button onClick={() => copyToClipboard(provisionToken)} style={{ padding: '0 12px', background: 'var(--bg-tertiary,#111)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', cursor: 'pointer', color: copied ? '#22c55e' : 'var(--text-secondary,#aaa)', flexShrink: 0 }}>
-                                                {copied ? <Check size={15} /> : <Copy size={15} />}
-                                            </button>
+                                    {/* One-Click Automatic Download Card */}
+                                    <div style={{
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        gap: '12px',
+                                        padding: '24px 20px',
+                                        background: 'rgba(103,192,144,0.05)',
+                                        border: '1px dashed rgba(103,192,144,0.25)',
+                                        borderRadius: '10px',
+                                        textAlign: 'center',
+                                        margin: '4px 0'
+                                    }}>
+                                        <div style={{
+                                            width: '48px',
+                                            height: '48px',
+                                            borderRadius: '50%',
+                                            background: 'rgba(103,192,144,0.1)',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            marginBottom: '4px'
+                                        }}>
+                                            <Zap size={22} style={{ color: '#67C090' }} />
+                                        </div>
+                                        <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-primary, #fff)' }}>One-Click Automatic Installer</h4>
+                                        <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-tertiary, #888)', lineHeight: '1.5', maxWidth: '380px' }}>
+                                            Download the pre-configured Pulse Security Agent package. It contains the installer and the baked-in provisioning token.
+                                        </p>
+                                        <a
+                                            href={provisionDownloadUrl || '#'}
+                                            style={{
+                                                background: '#67C090',
+                                                color: '#124170',
+                                                textDecoration: 'none',
+                                                borderRadius: '8px',
+                                                padding: '12px 28px',
+                                                fontSize: '13px',
+                                                fontWeight: 600,
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '8px',
+                                                marginTop: '8px',
+                                                cursor: 'pointer',
+                                                boxShadow: '0 4px 14px rgba(103,192,144,0.2)',
+                                                transition: 'all 0.2s ease',
+                                            }}
+                                        >
+                                            <Zap size={16} />
+                                            Download Pulse Installer
+                                        </a>
+                                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary, #888)', marginTop: '4px' }}>
+                                            Format: ZIP containing PulseWizard.exe & PulseAgent.exe
                                         </div>
                                     </div>
 
-                                    <div>
-                                        <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Option A — Setup Wizard (local dev)</label>
-                                        <div style={{ position: 'relative' }}>
-                                            <pre style={{ margin: 0, padding: '12px 16px', background: '#0d0d1a', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', color: '#94a3b8', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
-                                                {`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`}
-                                            </pre>
-                                            <button
-                                                onClick={() => copyToClipboard(`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`)}
-                                                style={{ position: 'absolute', top: '8px', right: '8px', padding: '4px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '4px', cursor: 'pointer', color: 'var(--text-tertiary,#888)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                                            >
-                                                <Copy size={11} /> Copy
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Option B — PowerShell (remote install)</label>
-                                        <div style={{ position: 'relative' }}>
-                                            <pre style={{ margin: 0, padding: '12px 16px', background: '#0d0d1a', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', color: '#94a3b8', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
-                                                {`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`}
-                                            </pre>
-                                            <button
-                                                onClick={() => copyToClipboard(`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`)}
-                                                style={{ position: 'absolute', top: '8px', right: '8px', padding: '4px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '4px', cursor: 'pointer', color: 'var(--text-tertiary,#888)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                                            >
-                                                <Copy size={11} /> Copy
-                                            </button>
-                                        </div>
+                                    {/* Advanced Manual Setup Section */}
+                                    <div style={{ borderTop: '1px solid var(--border-subtle, #222240)', paddingTop: '12px', marginTop: '4px' }}>
+                                        <button
+                                            onClick={() => setShowAdvanced(!showAdvanced)}
+                                            style={{
+                                                background: 'none',
+                                                border: 'none',
+                                                color: '#67C090',
+                                                fontSize: '12px',
+                                                fontWeight: 600,
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '4px',
+                                                padding: 0
+                                            }}
+                                        >
+                                            {showAdvanced ? 'Hide advanced setup options' : 'Show advanced manual setup options'}
+                                        </button>
+                                        
+                                        {showAdvanced && (
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                                                <div>
+                                                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Provisioning Token</label>
+                                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                                        <code style={{ flex: 1, padding: '10px 12px', background: 'var(--bg-tertiary,#111)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '12px', fontFamily: 'monospace', color: '#a5b4fc', wordBreak: 'break-all' }}>
+                                                            {provisionToken}
+                                                        </code>
+                                                        <button onClick={() => copyToClipboard(provisionToken)} style={{ padding: '0 12px', background: 'var(--bg-tertiary,#111)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', cursor: 'pointer', color: copied ? '#22c55e' : 'var(--text-secondary,#aaa)', flexShrink: 0 }}>
+                                                             {copied ? <Check size={15} /> : <Copy size={15} />}
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Option A — Setup Wizard (local dev)</label>
+                                                    <div style={{ position: 'relative' }}>
+                                                        <pre style={{ margin: 0, padding: '12px 16px', background: '#0d0d1a', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', color: '#94a3b8', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                                                            {`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`}
+                                                        </pre>
+                                                        <button
+                                                            onClick={() => copyToClipboard(`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`)}
+                                                            style={{ position: 'absolute', top: '8px', right: '8px', padding: '4px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '4px', cursor: 'pointer', color: 'var(--text-tertiary,#888)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                        >
+                                                            <Copy size={11} /> Copy
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Option B — PowerShell (remote install)</label>
+                                                    <div style={{ position: 'relative' }}>
+                                                        <pre style={{ margin: 0, padding: '12px 16px', background: '#0d0d1a', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', color: '#94a3b8', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                                                             {`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`}
+                                                        </pre>
+                                                        <button
+                                                            onClick={() => copyToClipboard(`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`)}
+                                                            style={{ position: 'absolute', top: '8px', right: '8px', padding: '4px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '4px', cursor: 'pointer', color: 'var(--text-tertiary,#888)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                        >
+                                                            <Copy size={11} /> Copy
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                         )}
                                     </div>
 
                                     <button 
@@ -405,7 +497,8 @@ export default function SensorsPage() {
                                             fontSize: '12px', 
                                             color: '#215B63', 
                                             cursor: 'pointer',
-                                            fontWeight: 600
+                                            fontWeight: 600,
+                                            marginTop: '8px'
                                         }}
                                     >
                                         Generate New Token
