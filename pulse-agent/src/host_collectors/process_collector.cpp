@@ -33,6 +33,61 @@ struct EtwContext {
     ProcessCollector* collector;
 };
 
+static std::wstring GetEventPropertyWString(PEVENT_RECORD record, const std::wstring& propName) {
+    PROPERTY_DATA_DESCRIPTOR desc{};
+    desc.PropertyName = reinterpret_cast<ULONGLONG>(propName.c_str());
+    desc.ArrayIndex = ULONG_MAX;
+
+    DWORD size = 0;
+    ULONG status = TdhGetPropertySize(record, 0, nullptr, 1, &desc, &size);
+    if (status != ERROR_SUCCESS || size == 0) return L"";
+
+    std::vector<BYTE> buffer(size);
+    status = TdhGetProperty(record, 0, nullptr, 1, &desc, size, buffer.data());
+    if (status != ERROR_SUCCESS) return L"";
+
+    size_t charCount = size / sizeof(wchar_t);
+    if (charCount == 0) return L"";
+    
+    const wchar_t* wstr = reinterpret_cast<const wchar_t*>(buffer.data());
+    if (wstr[charCount - 1] == L'\0') {
+        return std::wstring(wstr);
+    } else {
+        return std::wstring(wstr, charCount);
+    }
+}
+
+static uint32_t GetEventPropertyUint32(PEVENT_RECORD record, const std::wstring& propName) {
+    PROPERTY_DATA_DESCRIPTOR desc{};
+    desc.PropertyName = reinterpret_cast<ULONGLONG>(propName.c_str());
+    desc.ArrayIndex = ULONG_MAX;
+
+    DWORD size = 0;
+    ULONG status = TdhGetPropertySize(record, 0, nullptr, 1, &desc, &size);
+    if (status != ERROR_SUCCESS || size == 0) return 0;
+
+    std::vector<BYTE> buffer(size);
+    status = TdhGetProperty(record, 0, nullptr, 1, &desc, size, buffer.data());
+    if (status != ERROR_SUCCESS) return 0;
+
+    if (size == 4) {
+        return *reinterpret_cast<const uint32_t*>(buffer.data());
+    } else if (size == 8) {
+        return static_cast<uint32_t>(*reinterpret_cast<const uint64_t*>(buffer.data()));
+    } else if (size == 2) {
+        return static_cast<uint32_t>(*reinterpret_cast<const uint16_t*>(buffer.data()));
+    }
+    return 0;
+}
+
+static std::string WStringToString(const std::wstring& wstr) {
+    if (wstr.empty()) return "";
+    int sz = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string str(sz - 1, 0);
+    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &str[0], sz, nullptr, nullptr);
+    return str;
+}
+
 static VOID WINAPI EtwEventCallback(PEVENT_RECORD record) {
     if (!record || !record->UserContext) return;
     auto* ctx = static_cast<EtwContext*>(record->UserContext);
@@ -46,13 +101,24 @@ static VOID WINAPI EtwEventCallback(PEVENT_RECORD record) {
     ev.type      = (id == 4688) ? HostEventType::PROCESS_CREATE
                                 : HostEventType::PROCESS_TERMINATE;
 
-    // Extract PID from EventHeader
-    ev.process_id = record->EventHeader.ProcessId;
+    if (id == 4688) {
+        std::wstring wExePath = GetEventPropertyWString(record, L"NewProcessName");
+        std::wstring wCmdLine = GetEventPropertyWString(record, L"CommandLine");
+        std::wstring wUsername = GetEventPropertyWString(record, L"SubjectUserName");
 
-    // Parse TDH properties for command line, user, etc.
-    // (Full TDH property walk omitted for brevity — production code uses
-    //  TdhFormatProperty for SubjectLogonId, NewProcessName, CommandLine, etc.)
-    // For now, emit the event with what we have from the header.
+        ev.executable_path = WStringToString(wExePath);
+        ev.command_line = WStringToString(wCmdLine);
+        ev.username = WStringToString(wUsername);
+        ev.process_id = GetEventPropertyUint32(record, L"NewProcessId");
+        ev.parent_process_id = GetEventPropertyUint32(record, L"ProcessId");
+    } else if (id == 4689) {
+        std::wstring wExePath = GetEventPropertyWString(record, L"ProcessName");
+        std::wstring wUsername = GetEventPropertyWString(record, L"SubjectUserName");
+
+        ev.executable_path = WStringToString(wExePath);
+        ev.username = WStringToString(wUsername);
+        ev.process_id = GetEventPropertyUint32(record, L"ProcessId");
+    }
 
     ctx->collector->OnProcessEvent(ev);
 }
