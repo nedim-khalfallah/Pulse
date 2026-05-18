@@ -162,7 +162,9 @@ export class AgentsService {
         return {
             agent_id: agentId,
             tenant_id: tokenRecord.clientId,
-            mqtt_host: this.configService.get<string>('MQTT_HOST') ?? 'mqtt.mediterasec.com',
+            mqtt_host: this.configService.get<string>('MQTT_PUBLIC_HOST') ?? 
+                       this.configService.get<string>('SERVER_DOMAIN') ?? 
+                       'api.mediterasec.com',
             mqtt_port: 443,
             mqtt_username: mqttUsername,
             mqtt_password: mqttPassword,
