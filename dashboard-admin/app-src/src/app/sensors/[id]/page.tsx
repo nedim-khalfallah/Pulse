@@ -17,32 +17,10 @@ import {
 import { getSensors } from '@/lib/mock-data';
 import { Sensor } from '@/lib/types'; // Assuming this exists or using mock types
 import Badge from '@/components/ui/Badge';
-import TerminalView, { LogEntry } from '@/components/sensors/TerminalView';
+import TerminalView from '@/components/sensors/TerminalView';
 import RealtimeCharts from '@/components/sensors/RealtimeCharts';
+import { useSensorTelemetry } from '@/hooks/useSensorTelemetry';
 import styles from './sensor-detail.module.css';
-
-// Generate mock logs
-const generateLog = (): LogEntry => {
-    const levels: LogEntry['level'][] = ['info', 'info', 'info', 'debug', 'success'];
-    if (Math.random() > 0.95) levels.push('warn');
-
-    const actions = [
-        'Packet batch compressed (lz4)',
-        'Heartbeat sent -> Broker',
-        'Telemetry payload size: 245b',
-        'Watching interface eth0',
-        'DNA Query observed: google.com',
-        'TCP Handshake detected: 192.168.1.104 -> 10.0.0.5'
-    ];
-
-    return {
-        id: Math.random().toString(36),
-        timestamp: new Date().toISOString(),
-        level: levels[Math.floor(Math.random() * levels.length)],
-        message: actions[Math.floor(Math.random() * actions.length)],
-        source: 'sensor-core'
-    };
-};
 
 export default function SensorDetailPage(props: { params: Promise<{ id: string }> }) {
     const params = use(props.params); // Unwrap params
@@ -53,8 +31,9 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
     const [allSensors, setAllSensors] = useState<Sensor[]>([]);
     const [activeTab, setActiveTab] = useState<'terminal' | 'charts'>('charts');
     const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
-    const [logs, setLogs] = useState<LogEntry[]>([]);
-    const [chartData, setChartData] = useState<any[]>([]);
+
+    // Use our custom real-time telemetry hook
+    const { logs, chartData } = useSensorTelemetry(sensorId);
 
     useEffect(() => {
         // Fetch sensor by ID and all sensors for switcher
@@ -78,121 +57,6 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
             }
         }
         fetchData();
-    }, [sensorId]);
-
-    // Fetch Realtime Data Stream from Backend Telemetry
-    useEffect(() => {
-        let isMounted = true;
-
-        async function fetchTelemetry() {
-            try {
-                const { telemetryService } = await import('@/lib/api-services');
-                const events = await telemetryService.getTelemetryEvents({
-                    sensorId: parseInt(sensorId, 10),
-                    limit: 50
-                });
-
-                if (!isMounted) return;
-
-                if (events && events.length > 0) {
-                    // Map real DB events to log entries
-                    const mappedLogs: LogEntry[] = events.map(e => {
-                        let level: LogEntry['level'] = 'info';
-                        const typeLower = e.eventType?.toLowerCase() || '';
-                        if (typeLower.includes('error') || typeLower.includes('critical') || typeLower.includes('warn')) {
-                            level = 'warn';
-                        } else if (typeLower.includes('success') || typeLower.includes('ok') || typeLower.includes('active')) {
-                            level = 'success';
-                        }
-
-                        const details = e.payload?.message || e.payload?.description || e.payload?.details || JSON.stringify(e.payload);
-
-                        return {
-                            id: e.id.toString(),
-                            timestamp: e.eventTimestamp || e.receivedAt || new Date().toISOString(),
-                            level,
-                            message: `[${e.eventType}] ${details}`,
-                            source: 'sensor-core'
-                        };
-                    }).reverse(); // Reverse so newest logs are at the bottom
-
-                    // Map real DB events to chart data points
-                    const mappedChartData = events.map(e => {
-                        const time = new Date(e.eventTimestamp || e.receivedAt).toLocaleTimeString();
-                        
-                        // Use event ID to create a consistent pseudo-random value so the chart doesn't jump
-                        const eventIdNum = parseInt(e.id.toString().replace(/\D/g, '')) || Math.random() * 1000;
-                        const pseudoRandom1 = (eventIdNum % 40) + 15;
-                        const pseudoRandom2 = ((eventIdNum * 7) % 3) + 1;
-
-                        const throughput = e.payload?.throughput || e.payload?.network_speed || pseudoRandom2;
-                        const value = e.payload?.cpu || e.payload?.cpu_usage || e.payload?.activity || pseudoRandom1;
-                        
-                        return {
-                            time,
-                            value,
-                            throughput
-                        };
-                    }).reverse(); // Order from oldest to newest for chart progression
-
-                    setLogs(mappedLogs);
-                    setChartData(mappedChartData);
-                } else {
-                    // Fallback to generating mock data dynamically to keep UI alive and beautiful for new sensors
-                    const now = new Date();
-                    const timeStr = now.toLocaleTimeString();
-
-                    setLogs(prev => {
-                        const newLog = generateLog();
-                        const updated = [...prev, newLog];
-                        return updated.slice(-100);
-                    });
-
-                    setChartData(prev => {
-                        const newPoint = {
-                            time: timeStr,
-                            value: Math.floor(Math.random() * 50) + 20,
-                            throughput: Math.random() * 5 + 1
-                        };
-                        const updated = [...prev, newPoint];
-                        return updated.slice(-30);
-                    });
-                }
-            } catch (err) {
-                console.error('Failed to fetch real telemetry, falling back to simulation:', err);
-                if (!isMounted) return;
-
-                // Fallback simulation on error
-                const now = new Date();
-                const timeStr = now.toLocaleTimeString();
-
-                setLogs(prev => {
-                    const newLog = generateLog();
-                    const updated = [...prev, newLog];
-                    return updated.slice(-100);
-                });
-
-                setChartData(prev => {
-                    const newPoint = {
-                        time: timeStr,
-                        value: Math.floor(Math.random() * 50) + 20,
-                        throughput: Math.random() * 5 + 1
-                    };
-                    const updated = [...prev, newPoint];
-                    return updated.slice(-30);
-                });
-            }
-        }
-
-        // Poll every 2 seconds
-        const interval = setInterval(fetchTelemetry, 2000);
-        // Run immediately on mount
-        fetchTelemetry();
-
-        return () => {
-            isMounted = false;
-            clearInterval(interval);
-        };
     }, [sensorId]);
 
     if (!sensor) return <div className="p-8">Loading sensor context...</div>;
