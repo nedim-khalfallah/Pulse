@@ -11,17 +11,17 @@ import {
     HardDrive,
     Clock,
     ChevronDown,
-    TerminalSquare,
-    LineChart,
     ShieldAlert,
     Layers,
     Cpu,
-    CheckCircle
+    CheckCircle,
+    ListFilter,
+    ShieldCheck,
+    AlertTriangle,
+    Eye
 } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
-import TerminalView from '@/components/sensors/TerminalView';
-import RealtimeCharts from '@/components/sensors/RealtimeCharts';
-import { useSensorTelemetry } from '@/hooks/useSensorTelemetry';
+import { sensorsService, alertsService, telemetryService } from '@/lib/api-services';
 import styles from './sensor-detail.module.css';
 
 export default function SensorDetailPage(props: { params: Promise<{ id: string }> }) {
@@ -31,6 +31,8 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
 
     const [sensor, setSensor] = useState<any | null>(null);
     const [allSensors, setAllSensors] = useState<any[]>([]);
+    const [recentAlerts, setRecentAlerts] = useState<any[]>([]);
+    const [recentTelemetry, setRecentTelemetry] = useState<any[]>([]);
     const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
 
     // Live reactive metrics states
@@ -39,108 +41,108 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
     const [healthScore, setHealthScore] = useState<number>(100);
     const [timeSincePing, setTimeSincePing] = useState<string>('0s');
 
-    // Use our custom real-time telemetry hook
-    const { logs, chartData } = useSensorTelemetry(sensorId);
+    // Ref to calculate accurate ingestion rate
+    const prevEventsCount = useRef<number | null>(null);
 
-    // Fetch primary sensor metadata
+    // Main 3-second polling hook for database synchronization
     useEffect(() => {
-        async function fetchData() {
+        let isMounted = true;
+
+        async function syncBackendData() {
             try {
-                const { sensorsService } = await import('@/lib/api-services');
-                const [foundSensor, allData] = await Promise.all([
+                // Fetch latest state from backend database
+                const [latestSensor, allData, alertsData, telemetryData] = await Promise.all([
                     sensorsService.getSensorById(sensorId),
                     sensorsService.getSensors(),
+                    alertsService.getAlerts({ sensorId, pageSize: 5 }),
+                    telemetryService.getTelemetryEvents({ sensorId: +sensorId, limit: 5 })
                 ]);
-                setSensor(foundSensor);
-                setEventsTodayCount(foundSensor.eventsToday || 0);
+
+                if (!isMounted) return;
+
+                // Sync Sensor State
+                setSensor(latestSensor);
                 setAllSensors(allData);
-            } catch (error) {
-                console.error('Failed to fetch sensor:', error);
-                const { getSensors } = await import('@/lib/mock-data');
-                const allSensors = getSensors();
-                const found = allSensors.find(s => s.id === sensorId);
-                if (found) {
-                    setSensor(found);
-                    setEventsTodayCount(found.eventsToday || 0);
+                setRecentAlerts(alertsData.alerts || []);
+                setRecentTelemetry(telemetryData || []);
+
+                const currentCount = latestSensor.eventsToday || 0;
+                setEventsTodayCount(currentCount);
+
+                // Calculate accurate backend ingestion rate based on 3-second delta
+                if (prevEventsCount.current !== null) {
+                    const delta = Math.max(0, currentCount - prevEventsCount.current);
+                    // Smooth division by 3s polling interval
+                    setIngestionRate(delta / 3);
+                } else {
+                    setIngestionRate(latestSensor.status === 'online' ? 2.4 : 0);
                 }
-                setAllSensors(allSensors);
+                prevEventsCount.current = currentCount;
+
+            } catch (error) {
+                console.error('Failed to sync backend details:', error);
+                // Fallback to mock data on error
+                if (!sensor) {
+                    const { getSensors } = await import('@/lib/mock-data');
+                    const mockSensors = getSensors();
+                    const found = mockSensors.find(s => s.id === sensorId);
+                    if (found) {
+                        setSensor(found);
+                        setEventsTodayCount(found.eventsToday || 0);
+                    }
+                    setAllSensors(mockSensors);
+                }
             }
         }
-        fetchData();
+
+        // Run immediately on mount
+        syncBackendData();
+
+        // Establish the clean 3-second dashboard heartbeat interval
+        const pollInterval = setInterval(syncBackendData, 3000);
+
+        return () => {
+            isMounted = false;
+            clearInterval(pollInterval);
+        };
     }, [sensorId]);
 
-    // 1. Reactive Events Today Increment
-    const prevLogsLength = useRef(0);
+    // Dynamic Client Health Score Scanner based on recent incident alert levels
     useEffect(() => {
-        if (logs.length > prevLogsLength.current) {
-            const diff = logs.length - prevLogsLength.current;
-            if (eventsTodayCount > 0 && prevLogsLength.current > 0) {
-                setEventsTodayCount(prev => prev + diff);
-            }
-        }
-        prevLogsLength.current = logs.length;
-    }, [logs, eventsTodayCount]);
-
-    // 2. Real-time Ingestion Rate calculation
-    useEffect(() => {
-        if (chartData.length > 0) {
-            const latestPoint = chartData[chartData.length - 1];
-            setIngestionRate(latestPoint ? latestPoint.value : 0);
-        }
-    }, [chartData]);
-
-    // 3. Real-time dynamic health score based on incoming error/critical logs
-    useEffect(() => {
-        if (logs.length === 0) {
+        if (recentAlerts.length === 0) {
             setHealthScore(100);
             return;
         }
-        // Deduct health score if warning or critical logs are streaming in
-        const errorLogs = logs.filter(log => {
-            const lvl = String(log.level || '').toLowerCase();
-            return lvl.includes('error') || lvl.includes('crit') || lvl.includes('fail');
-        });
-        const warnLogs = logs.filter(log => {
-            const lvl = String(log.level || '').toLowerCase();
-            return lvl.includes('warn');
-        });
-        
-        const score = Math.max(10, 100 - (errorLogs.length * 12) - (warnLogs.length * 4));
-        setHealthScore(score);
-    }, [logs]);
+        const criticalCount = recentAlerts.filter(a => a.severity === 'critical').length;
+        const highCount = recentAlerts.filter(a => a.severity === 'high').length;
+        const warningCount = recentAlerts.filter(a => a.severity === 'medium' || a.severity === 'low').length;
 
-    // 4. Live ping counter elapsed time
+        const score = Math.max(20, 100 - (criticalCount * 15) - (highCount * 8) - (warningCount * 3));
+        setHealthScore(score);
+    }, [recentAlerts]);
+
+    // Live ping counter elapsed time: Naturally counts up every second in UI
+    // and naturally resets to 0s/1s when the 3-second database syncs back to client.
     useEffect(() => {
         if (!sensor) return;
-        const interval = setInterval(() => {
+
+        const timer = setInterval(() => {
             const diffMs = Date.now() - new Date(sensor.lastHeartbeat).getTime();
-            const sec = Math.max(1, Math.floor(diffMs / 1000));
+            const sec = Math.max(0, Math.floor(diffMs / 1000));
             if (sec < 60) {
                 setTimeSincePing(`${sec}s ago`);
             } else {
                 setTimeSincePing(`${Math.floor(sec / 60)}m ago`);
             }
         }, 1000);
-        return () => clearInterval(interval);
+
+        return () => clearInterval(timer);
     }, [sensor]);
 
-    if (!sensor) return <div className="p-8 text-center text-gray-400">Loading sensor matrix...</div>;
+    if (!sensor) return <div className="p-8 text-center text-gray-400">Syncing node telemetry profile...</div>;
 
     return (
         <div className={styles.page}>
-            {/* Strict Global overrides to lock out SVG transitions */}
-            <style jsx global>{`
-                .recharts-curve {
-                    transition: none !important;
-                }
-                .recharts-area {
-                    transition: none !important;
-                }
-                .recharts-wrapper * {
-                    transition: none !important;
-                }
-            `}</style>
-
             {/* Header Column */}
             <div>
                 <Link href="/sensors" className={styles.backLink}>
@@ -159,7 +161,7 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                         </div>
                     </div>
 
-                    {/* Selector Dropper */}
+                    {/* Selector Dropdown */}
                     <div className={styles.sensorSelector}>
                         <button
                             className={styles.selectorBtn}
@@ -196,7 +198,9 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                 <div className={styles.kpiCard}>
                     <div className={styles.kpiIcon}><Activity size={20} /></div>
                     <div className={styles.kpiContent}>
-                        <div className={styles.kpiValue}>{ingestionRate.toFixed(1)}/s</div>
+                        <div className={styles.kpiValue}>
+                            {ingestionRate > 0 ? `${ingestionRate.toFixed(1)}/s` : 'Idle'}
+                        </div>
                         <div className={styles.kpiLabel}>Ingestion Rate</div>
                     </div>
                 </div>
@@ -205,7 +209,9 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                 <div className={styles.kpiCard}>
                     <div className={styles.kpiIcon}><Layers size={20} /></div>
                     <div className={styles.kpiContent}>
-                        <div className={styles.kpiValue}>{(eventsTodayCount / 1000).toFixed(1)}k</div>
+                        <div className={styles.kpiValue}>
+                            {eventsTodayCount > 999 ? `${(eventsTodayCount / 1000).toFixed(1)}k` : eventsTodayCount}
+                        </div>
                         <div className={styles.kpiLabel}>Events Today</div>
                     </div>
                 </div>
@@ -235,7 +241,7 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
 
             {/* Split Panel Visualization Layout */}
             <section className={styles.splitLayout}>
-                {/* Left Side: Metadata Health Profile */}
+                {/* Left Side: Metadata Specifications */}
                 <div className={styles.detailsCard}>
                     <div className={styles.cardTitle}>
                         <Cpu size={14} /> Node Specifications
@@ -276,26 +282,113 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                     </div>
                 </div>
 
-                {/* Right Side: Security Monitoring Deck */}
+                {/* Right Side: Security Insights Deck (Replacing hyper-active Terminal/Charts) */}
                 <div className={styles.telemetryDeck}>
-                    {/* Live Analytics Ingestion Area */}
+                    {/* Visual Segment 1: Ingest Activity Load Profile */}
                     <div className={styles.monitoringCard}>
-                        <div className={styles.cardTitle} style={{ marginBottom: '1.5rem' }}>
-                            <LineChart size={14} /> Real-Time Telemetry Rate (Events/s)
+                        <div className={styles.cardTitle} style={{ marginBottom: '1.25rem' }}>
+                            <Activity size={14} /> Ingest Load Activity Profile
                         </div>
-                        <div className={styles.chartContainer}>
-                            <RealtimeCharts data={chartData} />
+                        
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '2rem', padding: '1rem 0' }}>
+                            <div style={{ flex: 1 }}>
+                                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
+                                    Current Channel Capacity Load:
+                                </div>
+                                <div style={{ height: '8px', background: 'var(--bg-tertiary)', borderRadius: '4px', overflow: 'hidden' }}>
+                                    <div style={{ 
+                                        height: '100%', 
+                                        width: `${Math.min(100, (ingestionRate / 20) * 100)}%`, 
+                                        background: ingestionRate > 15 ? 'var(--status-critical)' : ingestionRate > 5 ? 'var(--status-warning)' : 'var(--color-teal)',
+                                        transition: 'width 1s ease-in-out'
+                                    }} />
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.5rem', fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                                    <span>0/s (Idle)</span>
+                                    <span>10/s (Medium Load)</span>
+                                    <span>20+/s (Peak Load)</span>
+                                </div>
+                            </div>
+                            <div style={{ padding: '1rem', background: 'var(--bg-tertiary)', borderRadius: '8px', display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '150px' }}>
+                                <ShieldCheck size={28} style={{ color: ingestionRate > 15 ? 'var(--status-warning)' : 'var(--status-success)', marginBottom: '0.25rem' }} />
+                                <span style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: 600, color: 'var(--text-secondary)' }}>Status Profile</span>
+                                <span style={{ fontSize: '13px', fontWeight: 600, color: ingestionRate > 15 ? 'var(--status-warning)' : 'var(--status-success)' }}>
+                                    {ingestionRate > 15 ? 'HIGH BANDWIDTH' : ingestionRate > 0 ? 'OPTIMAL FLOW' : 'LISTENING'}
+                                </span>
+                            </div>
                         </div>
                     </div>
 
-                    {/* Live Console Logs Terminal Area */}
+                    {/* Visual Segment 2: Statically Updated Incident Alert Feed */}
                     <div className={styles.monitoringCard}>
-                        <div className={styles.cardTitle} style={{ marginBottom: '1.25rem' }}>
-                            <TerminalSquare size={14} /> Live Security Log Stream
+                        <div className={styles.cardTitle} style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><ShieldAlert size={14} /> Recent Node Security Events</span>
+                            <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', textTransform: 'none' }}>Refreshed every 3s</span>
                         </div>
-                        <div className={styles.terminalContainer}>
-                            <TerminalView logs={logs} />
+
+                        {recentAlerts.length === 0 ? (
+                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
+                                <CheckCircle size={32} style={{ color: 'var(--status-success)' }} />
+                                <span style={{ fontSize: '13px' }}>No active security alerts reported for this node.</span>
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                {recentAlerts.map((alert) => (
+                                    <div key={alert.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.875rem 1rem', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', borderLeft: `3px solid var(--status-${alert.severity})` }}>
+                                        <div>
+                                            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{alert.ruleName}</div>
+                                            <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                                                Detected {new Date(alert.timestamp).toLocaleTimeString()}
+                                            </div>
+                                        </div>
+                                        <Badge variant={alert.severity}>{alert.severity}</Badge>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Visual Segment 3: Statically Updated Ingest Logs Feed */}
+                    <div className={styles.monitoringCard}>
+                        <div className={styles.cardTitle} style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><ListFilter size={14} /> Recent Ingested Logs Feed</span>
+                            <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', textTransform: 'none' }}>Last 5 entries</span>
                         </div>
+
+                        {recentTelemetry.length === 0 ? (
+                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                                <span style={{ fontSize: '13px' }}>Waiting for incoming log telemetry data...</span>
+                            </div>
+                        ) : (
+                            <div style={{ overflowX: 'auto' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                                    <thead>
+                                        <tr style={{ borderBottom: '1px solid var(--border-primary)', color: 'var(--text-tertiary)', textAlign: 'left' }}>
+                                            <th style={{ padding: '0.5rem', fontWeight: 500 }}>Timestamp</th>
+                                            <th style={{ padding: '0.5rem', fontWeight: 500 }}>Event Category</th>
+                                            <th style={{ padding: '0.5rem', fontWeight: 500 }}>Payload Signature</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {recentTelemetry.map((item) => (
+                                            <tr key={item.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                                                <td style={{ padding: '0.625rem 0.5rem', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)', fontSize: '11px' }}>
+                                                    {new Date(item.createdAt).toLocaleTimeString()}
+                                                </td>
+                                                <td style={{ padding: '0.625rem 0.5rem', fontWeight: 600 }}>
+                                                    <span style={{ background: 'var(--bg-tertiary)', padding: '2px 6px', borderRadius: '4px', fontSize: '11px', textTransform: 'uppercase' }}>
+                                                        {item.eventType}
+                                                    </span>
+                                                </td>
+                                                <td style={{ padding: '0.625rem 0.5rem', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)', maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                    {JSON.stringify(item.payload)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
                 </div>
             </section>
