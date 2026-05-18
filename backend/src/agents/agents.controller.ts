@@ -12,6 +12,7 @@ import {
     HttpStatus,
     Ip,
     Headers,
+    UnauthorizedException,
 } from '@nestjs/common';
 import {
     ApiTags,
@@ -107,7 +108,9 @@ export class AgentsController {
                     metadata: { 
                         os_version: dto.os_version,
                         lastProvisioned: new Date().toISOString(),
-                        provisionedFromIp: ip
+                        provisionedFromIp: ip,
+                        mqtt_username: 'sensor-user',
+                        mqtt_password: 'sensor-password'
                     }
                 });
             } else {
@@ -122,7 +125,9 @@ export class AgentsController {
                     metadata: { 
                         description: 'Auto-provisioned Pulse Agent',
                         os_version: dto.os_version,
-                        provisionedAt: new Date().toISOString()
+                        provisionedAt: new Date().toISOString(),
+                        mqtt_username: 'sensor-user',
+                        mqtt_password: 'sensor-password'
                     }
                 });
             }
@@ -197,5 +202,59 @@ export class AgentsController {
     @ApiQuery({ name: 'clientId', required: true })
     async listTokens(@Query('clientId') clientId: string) {
         return this.agentsService.listTokensForClient(clientId);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Mosquitto Go Auth - Dynamic Webhook Authentication (Pattern 1)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Post('mqtt/getuser')
+    @SkipThrottle()
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Mosquitto Go Auth: Authenticate MQTT user' })
+    async mqttGetUser(@Body() body: any) {
+        const username = body.username;
+        const password = body.password;
+
+        const isOk = await this.agentsService.verifyMqttCredentials(username, password);
+        if (isOk) {
+            return { ok: true };
+        } else {
+            throw new UnauthorizedException('Invalid credentials');
+        }
+    }
+
+    @Post('mqtt/superuser')
+    @SkipThrottle()
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Mosquitto Go Auth: Check if superuser' })
+    async mqttSuperuser(@Body() body: any) {
+        const username = body.username;
+        
+        const isSuper = username === 'engine';
+        if (isSuper) {
+            return { ok: true };
+        } else {
+            // Returns 200 with ok: false to indicate not a superuser (no need to throw 401)
+            return { ok: false };
+        }
+    }
+
+    @Post('mqtt/acl')
+    @SkipThrottle()
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Mosquitto Go Auth: Check ACL authorization' })
+    async mqttAcl(@Body() body: any) {
+        const username = body.username;
+        const topic = body.topic;
+        const clientid = body.clientid;
+        const acc = Number(body.acc); // 1 = read/sub, 2 = write/pub
+
+        const isAllowed = await this.agentsService.checkMqttAcl(username, topic, clientid, acc);
+        if (isAllowed) {
+            return { ok: true };
+        } else {
+            throw new UnauthorizedException('ACL denied');
+        }
     }
 }

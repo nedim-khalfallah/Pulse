@@ -13,6 +13,7 @@ import * as semver from 'semver';
 import { ProvisionToken } from './entities/provision-token.entity';
 import { AgentVersionConfig } from './entities/agent-version-config.entity';
 import { Sensor } from '../sensors/entities/sensor.entity';
+import { SensorMetadata } from '../sensors/entities/sensor-metadata.entity';
 import { ProvisionAgentDto } from './dto/provision-agent.dto';
 import { GenerateTokenDto } from './dto/generate-token.dto';
 
@@ -128,6 +129,19 @@ export class AgentsService {
             // agent_version starts null — set on first heartbeat
         });
         const savedSensor = await this.sensorRepo.save(sensorRecord);
+
+        // Save MQTT credentials in metadata dynamically
+        const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+        const metaRecord = metadataRepo.create({
+            sensorId: savedSensor.id,
+            metadata: {
+                mqtt_username: mqttUsername,
+                mqtt_password: mqttPassword,
+                description: 'Auto-provisioned Pulse Agent',
+                provisionedAt: new Date().toISOString()
+            }
+        });
+        await metadataRepo.save(metaRecord);
 
         // 5. Mark token as used (atomically after sensor creation)
         tokenRecord.usedAt = new Date();
@@ -279,6 +293,96 @@ export class AgentsService {
             where: { clientId },
             order: { createdAt: 'DESC' },
         });
+    }
+
+    async verifyMqttCredentials(username: string, password?: string): Promise<boolean> {
+        if (!username || !password) return false;
+
+        // 1. Check if engine user
+        const enginePass = this.configService.get<string>('MQTT_PASSWORD') ?? 'engine-dev-password';
+        if (username === 'engine') {
+            return password === enginePass;
+        }
+
+        // 2. Query SensorMetadata JSONB for the username and password match
+        try {
+            const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+            const metadataRecord = await metadataRepo.createQueryBuilder('sm')
+                .where("sm.metadata->>'mqtt_username' = :username", { username })
+                .getOne();
+
+            if (!metadataRecord) {
+                this.logger.warn(`MQTT Auth: User not found: ${username}`);
+                return false;
+            }
+
+            const meta = metadataRecord.metadata || {};
+            const isMatch = meta.mqtt_password === password;
+            if (!isMatch) {
+                this.logger.warn(`MQTT Auth: Password mismatch for user: ${username}`);
+            }
+            return isMatch;
+        } catch (e) {
+            this.logger.error(`Failed to verify MQTT credentials: ${e}`);
+            return false;
+        }
+    }
+
+    async checkMqttAcl(username: string, topic: string, clientid: string, acc: number): Promise<boolean> {
+        // 1. Engine user is superuser and can access everything
+        if (username === 'engine') {
+            return true;
+        }
+
+        // 2. Mock / Dev agent username fallback
+        if (username === 'sensor-user') {
+            if (topic.startsWith('vetraguard/telemetry/')) {
+                return true;
+            }
+            if (topic.startsWith('vetraguard/agents/')) {
+                return true;
+            }
+            return false;
+        }
+
+        // 3. For real agents, check if global telemetry topics (write-only)
+        if (topic === 'vetraguard/telemetry/host' || topic === 'vetraguard/telemetry/network') {
+            return acc === 2; // Write-only
+        }
+
+        // 4. Resolve agent ID to check agent-specific topics (vetraguard/agents/<agent_id>/#)
+        try {
+            const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+            const metadataRecord = await metadataRepo.createQueryBuilder('sm')
+                .where("sm.metadata->>'mqtt_username' = :username", { username })
+                .leftJoinAndSelect('sm.sensor', 'sensor')
+                .getOne();
+
+            if (!metadataRecord || !metadataRecord.sensor) {
+                this.logger.warn(`MQTT ACL: Sensor not found for user: ${username}`);
+                return false;
+            }
+
+            const sensor = metadataRecord.sensor;
+            const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+
+            const expectedHeartbeat = `vetraguard/agents/${agentId}/heartbeat`;
+            const expectedStatus = `vetraguard/agents/${agentId}/status`;
+            const expectedCommands = `vetraguard/agents/${agentId}/commands`;
+
+            if (topic === expectedHeartbeat || topic === expectedStatus) {
+                return acc === 2; // Write-only
+            }
+            if (topic === expectedCommands) {
+                return acc === 1; // Read-only
+            }
+
+            this.logger.warn(`MQTT ACL: Denied access for user ${username} to topic ${topic}`);
+            return false;
+        } catch (e) {
+            this.logger.error(`Failed to verify MQTT ACL: ${e}`);
+            return false;
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -100,28 +100,46 @@ public sealed class InstallService
 
     private static string FindAgentBinary()
     {
-        // Inno Setup places PulseAgent.exe next to PulseWizard.exe
-        string? exeDir = Path.GetDirectoryName(
-            System.Reflection.Assembly.GetEntryAssembly()?.Location
-            ?? AppContext.BaseDirectory);
+        string baseDir = AppContext.BaseDirectory;
+        string? mainModuleDir = null;
+        try
+        {
+            var mainModulePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+            if (!string.IsNullOrEmpty(mainModulePath))
+            {
+                mainModuleDir = Path.GetDirectoryName(mainModulePath);
+            }
+        }
+        catch { }
 
-        string[] candidates = exeDir is not null
-            ? new[] {
-                @"C:\VetraGuard\pulse-agent\dist\PulseAgent.exe",
-                Path.Combine(exeDir, AgentExeName),
-                Path.Combine(InstallDir, AgentExeName)
-              }
-            : new[] {
-                @"C:\VetraGuard\pulse-agent\dist\PulseAgent.exe",
-                Path.Combine(InstallDir, AgentExeName)
-              };
+        string[] candidates = new[] {
+            Path.Combine(baseDir, AgentExeName),
+            !string.IsNullOrEmpty(mainModuleDir) ? Path.Combine(mainModuleDir, AgentExeName) : "",
+            @"C:\VetraGuard\pulse-agent\dist\PulseAgent.exe",
+            Path.Combine(InstallDir, AgentExeName)
+        };
 
         foreach (var c in candidates)
-            if (File.Exists(c)) return c;
+        {
+            if (!string.IsNullOrEmpty(c) && File.Exists(c))
+                return c;
+        }
+
+        // Detailed error message listing all searched paths for debugging
+        var searchedPaths = "";
+        foreach (var c in candidates)
+        {
+            if (!string.IsNullOrEmpty(c))
+            {
+                searchedPaths += $"  - {c}\n";
+            }
+        }
 
         throw new InstallException(
-            "The Pulse agent binary could not be found. " +
-            "Please re-download the installer from your Pulse portal.");
+            "The Pulse agent binary could not be found.\n\n" +
+            "Please ensure you have fully extracted the ZIP installer (Right-click -> Extract All...) " +
+            "before running the wizard, and that PulseAgent.exe is in the same folder.\n\n" +
+            "Searched locations:\n" + searchedPaths);
     }
 
     private static async Task StopExistingServiceAsync(CancellationToken ct)

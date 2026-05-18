@@ -63,7 +63,7 @@ services:
 
   # ── 2. MQTT Broker ────────────────────────────────────────────────────
   pulse-broker:
-    image: eclipse-mosquitto:2
+    image: iegomez/mosquitto-go-auth:latest
     container_name: pulse-broker
     restart: unless-stopped
     volumes:

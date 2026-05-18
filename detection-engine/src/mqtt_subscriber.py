@@ -102,6 +102,13 @@ class MQTTSubscriber:
             self.client.on_disconnect = self.on_disconnect
             self.client.on_message = self.on_message
 
+            # Set credentials if configured (required for non-anonymous brokers)
+            username = self.config.get("username")
+            password = self.config.get("password")
+            if username:
+                logger.info(f"Setting MQTT credentials for user: {username}")
+                self.client.username_pw_set(username, password)
+
             # Connect to broker
             broker_host = self.config.get("broker_host", "localhost")
             broker_port = self.config.get("broker_port", 1883)
