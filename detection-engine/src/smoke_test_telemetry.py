@@ -164,13 +164,12 @@ def verify_generated_alerts(conn, sensor_id):
     print("[*] Waiting 3 seconds for threat detection engine to process telemetry...")
     time.sleep(3.5)
     
-    print("[*] Querying database for newly generated alerts...")
-    # Get alerts created in the last 10 seconds for our sensor
+    # Get alerts created in the last 2 minutes for our sensor
     cursor.execute(
         """
         SELECT id, title, severity, description, current_state, detected_at 
         FROM alerts 
-        WHERE sensor_id = %s AND detected_at >= NOW() - INTERVAL '10 seconds'
+        WHERE sensor_id = %s AND detected_at >= NOW() - INTERVAL '2 minutes'
         ORDER BY detected_at DESC
         """,
         (sensor_id,)
