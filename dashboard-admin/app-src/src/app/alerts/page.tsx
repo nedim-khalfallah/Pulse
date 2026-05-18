@@ -114,6 +114,26 @@ export default function AlertsPage() {
         }
     };
 
+    // Bulk delete all selected alerts
+    const handleBulkDelete = async () => {
+        if (isBulkLoading || selectedIds.size === 0) return;
+        if (!window.confirm(`Are you sure you want to permanently delete the ${selectedIds.size} selected alerts?`)) return;
+        setIsBulkLoading(true);
+        const ids = Array.from(selectedIds);
+        try {
+            await Promise.all(
+                ids.map(id => alertsService.deleteAlert(id))
+            );
+            setAlerts(prev => prev.filter(a => !selectedIds.has(a.id)));
+            setTotal(prev => Math.max(0, prev - selectedIds.size));
+            setSelectedIds(new Set());
+        } catch (error) {
+            console.error('Bulk delete failed:', error);
+        } finally {
+            setIsBulkLoading(false);
+        }
+    };
+
     const toggleSelect = (id: string) => {
         setSelectedIds(prev => {
             const next = new Set(prev);
@@ -352,6 +372,15 @@ export default function AlertsPage() {
                     >
                         <Check size={14} />
                         {isBulkLoading ? 'Acknowledging...' : 'Acknowledge Selected'}
+                    </button>
+                    <button
+                        className={styles.bulkAckBtn}
+                        onClick={handleBulkDelete}
+                        disabled={isBulkLoading}
+                        style={{ background: '#ef4444', color: '#fff', border: '1px solid #ef4444' }}
+                    >
+                        <Trash2 size={14} />
+                        {isBulkLoading ? 'Deleting...' : 'Delete Selected'}
                     </button>
                     <button
                         className={styles.bulkClearBtn}
