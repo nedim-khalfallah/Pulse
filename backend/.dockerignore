@@ -10,3 +10,4 @@ reports
 .git
 .gitignore
 README.md
+dist-binaries
