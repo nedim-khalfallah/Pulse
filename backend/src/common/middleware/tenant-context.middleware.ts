@@ -1,6 +1,7 @@
 import { Injectable, NestMiddleware, Logger } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { DataSource } from 'typeorm';
+import { TenantContextStore } from '../logger/tenant-context.store';
 
 /**
  * TenantContextMiddleware
@@ -35,55 +36,81 @@ export class TenantContextMiddleware implements NestMiddleware {
     constructor(private readonly dataSource: DataSource) {}
 
     async use(req: Request, res: Response, next: NextFunction) {
+        let clientId: number | null = null;
+        
+        // 1. Try to read clientId from decoded token in req.user
         const user = (req as any).user;
-
-        // Only set tenant context for authenticated requests with a clientId.
-        // Unauthenticated routes (login, health) and superadmin routes skip this.
         if (user?.clientId) {
-            try {
-                // Use a raw query runner to set the session variable.
-                // SET LOCAL is transaction-scoped — automatically cleared when
-                // the connection is released back to the TypeORM pool.
-                const queryRunner = this.dataSource.createQueryRunner();
-                await queryRunner.connect();
+            clientId = Number(user.clientId);
+        }
 
+        // 2. Fallback: Parse the JWT token directly from Authorization header
+        if (!clientId) {
+            const authHeader = req.headers.authorization;
+            if (authHeader && authHeader.startsWith('Bearer ')) {
+                const token = authHeader.substring(7);
                 try {
-                    await queryRunner.startTransaction();
-                    await queryRunner.query(
-                        `SET LOCAL app.current_client_id = $1`,
-                        [user.clientId.toString()]
-                    );
-
-                    // Attach the query runner to the request so controllers
-                    // can use it for transactional operations if needed.
-                    (req as any).tenantQueryRunner = queryRunner;
-
-                    // Ensure the transaction is committed and runner released
-                    // when the response finishes.
-                    res.on('finish', async () => {
-                        try {
-                            if (!queryRunner.isReleased) {
-                                if (queryRunner.isTransactionActive) {
-                                    await queryRunner.commitTransaction();
-                                }
-                                await queryRunner.release();
-                            }
-                        } catch (releaseErr) {
-                            this.logger.warn(`QueryRunner release error: ${releaseErr.message}`);
+                    const parts = token.split('.');
+                    if (parts.length === 3) {
+                        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'));
+                        if (payload && payload.clientId) {
+                            clientId = Number(payload.clientId);
                         }
-                    });
-                } catch (queryErr) {
-                    await queryRunner.release();
-                    throw queryErr;
+                    }
+                } catch (err) {
+                    // Safe decoding fallback
                 }
-            } catch (err) {
-                // Non-fatal: log the error but let the request continue.
-                // TypeORM's own connection will still work; RLS just won't
-                // be applied for this request (fail-open for now).
-                this.logger.error(`Failed to set tenant context: ${err.message}`);
             }
         }
 
-        next();
+        // Wrap execution in TenantContextStore so DbLogger can capture clientId
+        if (clientId) {
+            await TenantContextStore.run(clientId, async () => {
+                try {
+                    // Use a raw query runner to set the session variable.
+                    // SET LOCAL is transaction-scoped — automatically cleared when
+                    // the connection is released back to the TypeORM pool.
+                    const queryRunner = this.dataSource.createQueryRunner();
+                    await queryRunner.connect();
+
+                    try {
+                        await queryRunner.startTransaction();
+                        await queryRunner.query(
+                            `SET LOCAL app.current_client_id = $1`,
+                            [clientId!.toString()]
+                        );
+
+                        // Attach the query runner to the request so controllers
+                        // can use it for transactional operations if needed.
+                        (req as any).tenantQueryRunner = queryRunner;
+
+                        // Ensure the transaction is committed and runner released
+                        // when the response finishes.
+                        res.on('finish', async () => {
+                            try {
+                                if (!queryRunner.isReleased) {
+                                    if (queryRunner.isTransactionActive) {
+                                        await queryRunner.commitTransaction();
+                                    }
+                                    await queryRunner.release();
+                                }
+                            } catch (releaseErr) {
+                                this.logger.warn(`QueryRunner release error: ${releaseErr.message}`);
+                            }
+                        });
+                    } catch (queryErr) {
+                        await queryRunner.release();
+                        throw queryErr;
+                    }
+                } catch (err) {
+                    // Non-fatal: log the error but let the request continue.
+                    this.logger.error(`Failed to set tenant context: ${err.message}`);
+                }
+
+                next();
+            });
+        } else {
+            next();
+        }
     }
 }
