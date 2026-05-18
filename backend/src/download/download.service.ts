@@ -77,9 +77,12 @@ export class DownloadService {
         // Look for the GUI wizard and Agent binaries to bundle
         let binaryDir = this.config.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
         
-        // Failsafe: Override Windows host paths inside Linux container
-        if (process.platform === 'linux' && (binaryDir.includes('\\') || /^[a-zA-Z]:/.test(binaryDir))) {
-            binaryDir = path.join(process.cwd(), 'dist-binaries');
+        // Failsafe: Override Windows host paths or unwritable paths inside Linux container
+        // to use /tmp/dist-binaries (which is globally writable by the non-root pulse user).
+        if (process.platform === 'linux') {
+            if (binaryDir.includes('\\') || /^[a-zA-Z]:/.test(binaryDir) || binaryDir.startsWith(process.cwd())) {
+                binaryDir = '/tmp/dist-binaries';
+            }
         }
 
         const agentExe  = path.join(binaryDir, 'PulseAgent.exe');
@@ -149,9 +152,12 @@ export class DownloadService {
     async streamAgentBinary(storagePath: string): Promise<{ stream: Readable; filename: string }> {
         let baseDir  = this.config.get<string>('PULSE_BINARY_DIR') ?? '/opt/pulse/dist';
         
-        // Failsafe: Override Windows host paths inside Linux container
-        if (process.platform === 'linux' && (baseDir.includes('\\') || /^[a-zA-Z]:/.test(baseDir))) {
-            baseDir = path.join(process.cwd(), 'dist-binaries');
+        // Failsafe: Override Windows host paths or unwritable paths inside Linux container
+        // to use /tmp/dist-binaries (which is globally writable by the non-root pulse user).
+        if (process.platform === 'linux') {
+            if (baseDir.includes('\\') || /^[a-zA-Z]:/.test(baseDir) || baseDir.startsWith(process.cwd())) {
+                baseDir = '/tmp/dist-binaries';
+            }
         }
 
         const resolved = path.resolve(baseDir, storagePath);
