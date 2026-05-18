@@ -45,8 +45,38 @@ public sealed class InstallService
         // 3. Register via PulseAgent.exe --install
         await RunAgentCommandAsync(agentExeDest, "--install", ct);
 
+        // 3.5 Configure automatic service recovery options on failure
+        await ConfigureServiceRecoveryAsync(ct);
+
         // 4. Start service
         await StartServiceAsync(ct);
+    }
+
+    /// <summary>
+    /// Configures the PulseAgent Windows Service to automatically restart after 60 seconds
+    /// on first, second, and subsequent failures, resetting the fail count daily.
+    /// </summary>
+    private static async Task ConfigureServiceRecoveryAsync(CancellationToken ct)
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName               = "sc.exe",
+                Arguments              = "failure PulseAgent reset= 86400 actions= restart/60000/restart/60000/restart/60000",
+                UseShellExecute        = false,
+                CreateNoWindow         = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError  = true,
+            };
+
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc != null)
+            {
+                await proc.WaitForExitAsync(ct);
+            }
+        }
+        catch { /* ignore recovery configuration errors */ }
     }
 
     /// <summary>
