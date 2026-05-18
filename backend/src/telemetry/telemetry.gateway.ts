@@ -18,10 +18,16 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
     private pgClient: Client;
 
     constructor() {
-        const dbUrl = process.env.DATABASE_URL || 'postgresql://postgres:vg_db_secure_pass_3892_KdaLxW@localhost:5432/vetraguard';
-        // Need to change 'pulse-db' to 'localhost' if running outside Docker, or use DATABASE_URL directly.
-        // Assuming backend runs in Docker or process.env has the right URL.
-        const url = process.env.DATABASE_URL ? process.env.DATABASE_URL : 'postgresql://postgres:vg_db_secure_pass_3892_KdaLxW@localhost:5432/vetraguard';
+        // Construct DB URL from individual environment variables standard in our Docker setup
+        const dbUser = process.env.POSTGRES_USER || process.env.DATABASE_USER || 'postgres';
+        const dbPass = process.env.POSTGRES_PASSWORD || process.env.DATABASE_PASSWORD || 'vg_db_secure_pass_3892_KdaLxW';
+        const dbHost = process.env.DATABASE_HOST || 'localhost';
+        const dbPort = process.env.DATABASE_PORT || '5432';
+        const dbName = process.env.POSTGRES_DB || process.env.DATABASE_NAME || 'vetraguard';
+
+        const defaultUrl = `postgresql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
+        const url = process.env.DATABASE_URL || defaultUrl;
+        
         this.pgClient = new Client({
             connectionString: url,
         });
