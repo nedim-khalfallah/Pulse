@@ -263,6 +263,13 @@ class MLDetector:
             classes: List[str]       = self._net_metadata["label_encoder_classes"]
             benign_idx: int          = classes.index("Benign") if "Benign" in classes else 0
 
+            # Sanity check: lightweight unified agent events lack deep packet inspection features.
+            # If the event is missing the vast majority of required ML features, skip inference
+            # to prevent it from evaluating as an all-zeros vector (which triggers false positive DoS).
+            present_features = sum(1 for f in feature_names if f in event)
+            if present_features < len(feature_names) // 2:
+                return None
+
             # Build feature vector — simple dict lookup by canonical name
             x = np.array(
                 [float(event.get(f, 0.0)) for f in feature_names],
