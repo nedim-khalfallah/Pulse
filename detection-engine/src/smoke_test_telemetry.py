@@ -39,10 +39,20 @@ def ensure_registered_sensor(conn, target_serial=None):
     If none exists, registers a test client and sensor so the test passes out-of-the-box.
     """
     cursor = conn.cursor()
+    print(f"[*] Target serial passed: {target_serial}")
     print("[*] Querying database for active registered sensors...")
     
     if target_serial:
-        cursor.execute("SELECT serial_number, id, client_id, hostname FROM sensors WHERE serial_number = %s AND deleted_at IS NULL", (target_serial,))
+        prefixed = f"pulse-agent-{target_serial}" if not target_serial.startswith("pulse-agent-") else target_serial
+        clean_serial = target_serial.replace("pulse-agent-", "")
+        cursor.execute(
+            """
+            SELECT serial_number, id, client_id, hostname FROM sensors 
+            WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) 
+              AND deleted_at IS NULL LIMIT 1
+            """,
+            (target_serial, prefixed, clean_serial, clean_serial)
+        )
     else:
         cursor.execute("SELECT serial_number, id, client_id, hostname FROM sensors WHERE deleted_at IS NULL LIMIT 1")
         
