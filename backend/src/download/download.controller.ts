@@ -69,6 +69,7 @@ export class DownloadController {
             'Content-Disposition': `attachment; filename="${filename}"`,
             'Cache-Control':       'no-store',
             'X-Content-Type-Options': 'nosniff',
+            'X-Accel-Buffering':   'no', // Prevent Nginx from buffering and truncating the stream
         });
 
         stream.pipe(res);
