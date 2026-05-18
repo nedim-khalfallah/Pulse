@@ -206,10 +206,11 @@ class CorrelationEngine:
     def _parse_timestamp(self, ts: Any) -> datetime:
         """Parse timestamp from various formats."""
         if isinstance(ts, datetime):
-            return ts
+            return ts.replace(tzinfo=None)
         if isinstance(ts, str):
             try:
-                return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                return dt.replace(tzinfo=None)
             except ValueError:
                 pass
         return datetime.now()
