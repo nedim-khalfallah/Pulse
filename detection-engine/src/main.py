@@ -299,6 +299,10 @@ class DetectionEngine:
             for event in events:
                 event["sensor_id"] = sensor_id  # Ensure sensor_id is in event for correlation
 
+                # Save raw telemetry event to the database
+                if self.database:
+                    self.database.insert_telemetry_event(sensor_id, batch_id, event)
+
                 # ── Enrichment layer (runs before rule engine and ML) ────────
                 if self.geoip_enricher:
                     event = self.geoip_enricher.enrich(event)

@@ -318,6 +318,75 @@ class Database:
             logger.error(f"Failed to mark sensor {sensor_serial} as offline: {e}")
             self.conn.rollback()
 
+    def insert_telemetry_event(self, sensor_serial: str, batch_id: int, event: dict):
+        """
+        Insert a raw telemetry event into the telemetry_events database table.
+        """
+        if not self.conn:
+            return
+
+        try:
+            from datetime import datetime, timezone
+
+            # Resolve sensor_id and client_id from serial number
+            sensor_id, client_id = self._get_sensor_info(sensor_serial)
+            if sensor_id is None:
+                logger.warning(f"Telemetry event dropped: sensor {sensor_serial} not found in database.")
+                return
+
+            cursor = self.conn.cursor()
+            
+            event_type = event.get("event_type", event.get("type", "unknown"))
+            if not event_type:
+                event_type = "unknown"
+
+            # Sanitize payload to store clean telemetry details
+            payload = event.copy()
+            payload.pop("event_type", None)
+            payload.pop("type", None)
+            payload.pop("sensor_id", None)
+            payload.pop("timestamp", None)
+            payload.pop("timestamp_ms", None)
+
+            # Resolve event timestamp
+            event_timestamp = event.get("timestamp")
+            if event_timestamp:
+                try:
+                    if isinstance(event_timestamp, (int, float)):
+                        # If timestamp is ms epoch
+                        event_timestamp = datetime.fromtimestamp(event_timestamp / 1000.0, tz=timezone.utc)
+                    elif isinstance(event_timestamp, str):
+                        # Try parsing ISO format
+                        event_timestamp = datetime.fromisoformat(event_timestamp.replace('Z', '+00:00'))
+                except Exception:
+                    event_timestamp = datetime.now(timezone.utc)
+            else:
+                event_timestamp = datetime.now(timezone.utc)
+
+            cursor.execute(
+                """
+                INSERT INTO telemetry_events (
+                    batch_id, sensor_id, event_type, payload, event_timestamp, received_at, created_at
+                ) VALUES (
+                    %(batch_id)s, %(sensor_id)s, %(event_type)s, %(payload)s, %(event_timestamp)s, NOW(), NOW()
+                )
+                """,
+                {
+                    "batch_id": batch_id,
+                    "sensor_id": sensor_id,
+                    "event_type": event_type,
+                    "payload": Json(payload),
+                    "event_timestamp": event_timestamp
+                }
+            )
+            self.conn.commit()
+            cursor.close()
+            logger.debug(f"Successfully inserted telemetry event {event_type} for sensor {sensor_id}")
+        except Exception as e:
+            logger.error(f"Failed to insert telemetry event: {e}")
+            if self.conn:
+                self.conn.rollback()
+
     def close(self):
         """Close database connection."""
         if self.conn:
