@@ -165,7 +165,7 @@ export class AgentsService {
             mqtt_host: this.configService.get<string>('MQTT_PUBLIC_HOST') ?? 
                        this.configService.get<string>('SERVER_DOMAIN') ?? 
                        'api.mediterasec.com',
-            mqtt_port: 443,
+            mqtt_port: this.configService.get<number>('MQTT_PUBLIC_PORT') ?? 8883,
             mqtt_username: mqttUsername,
             mqtt_password: mqttPassword,
             mqtt_tls: true,
