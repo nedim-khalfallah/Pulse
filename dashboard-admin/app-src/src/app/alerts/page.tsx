@@ -99,10 +99,16 @@ export default function AlertsPage() {
         if (isBulkLoading || selectedIds.size === 0) return;
         setIsBulkLoading(true);
         const ids = Array.from(selectedIds);
+        const idsToAck = ids.filter(id => {
+            const a = alerts.find(x => x.id === id);
+            return a && a.status === 'new';
+        });
         try {
-            await Promise.all(
-                ids.map(id => alertsService.updateAlertStatus(id, 'acknowledged'))
-            );
+            if (idsToAck.length > 0) {
+                await Promise.all(
+                    idsToAck.map(id => alertsService.updateAlertStatus(id, 'acknowledged'))
+                );
+            }
             setAlerts(prev =>
                 prev.map(a => selectedIds.has(a.id) ? { ...a, status: 'acknowledged' as const } : a)
             );
@@ -204,7 +210,7 @@ export default function AlertsPage() {
         );
     });
 
-    const selectableAlerts = filteredAlerts.filter(a => a.status !== 'acknowledged' && a.status !== 'dismissed');
+    const selectableAlerts = filteredAlerts;
     const allSelected = selectableAlerts.length > 0 && selectableAlerts.every(a => selectedIds.has(a.id));
 
     const toggleSelectAll = () => {
@@ -410,7 +416,7 @@ export default function AlertsPage() {
                                     onChange={toggleSelectAll}
                                     className={styles.checkbox}
                                 />
-                                Select all actionable ({selectableAlerts.length})
+                                Select all ({selectableAlerts.length})
                             </label>
                         </div>
                     )}
@@ -421,16 +427,14 @@ export default function AlertsPage() {
                             onClick={() => setSelectedAlert(alert)}
                         >
                             <div className={styles.alertHeader}>
-                                {/* Checkbox for selectable alerts */}
-                                {alert.status !== 'acknowledged' && alert.status !== 'dismissed' && (
-                                    <input
-                                        type="checkbox"
-                                        className={styles.checkbox}
-                                        checked={selectedIds.has(alert.id)}
-                                        onChange={() => toggleSelect(alert.id)}
-                                        onClick={(e) => e.stopPropagation()}
-                                    />
-                                )}
+                                {/* Checkbox for selecting alerts */}
+                                <input
+                                    type="checkbox"
+                                    className={styles.checkbox}
+                                    checked={selectedIds.has(alert.id)}
+                                    onChange={() => toggleSelect(alert.id)}
+                                    onClick={(e) => e.stopPropagation()}
+                                />
                                 <Badge variant={alert.severity}>{alert.severity}</Badge>
                                 <div className={styles.alertTime}>
                                     <Clock size={12} />
