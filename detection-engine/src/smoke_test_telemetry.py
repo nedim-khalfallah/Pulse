@@ -20,6 +20,8 @@ DB_PASS = os.getenv("POSTGRES_PASSWORD", "vetraguard_dev_2026")
 
 MQTT_HOST = os.getenv("MQTT_HOST", "pulse-broker")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_USER = "engine"
+MQTT_PASS = os.getenv("MQTT_PASSWORD", "vetraguard_dev_2026")
 
 def get_db_connection():
     """Connect to PostgreSQL database."""
@@ -86,6 +88,8 @@ def send_telemetry_batch(serial_number):
     client = mqtt.Client(client_id="vetraguard_smoke_tester")
     
     try:
+        if MQTT_USER and MQTT_PASS:
+            client.username_pw_set(MQTT_USER, MQTT_PASS)
         client.connect(MQTT_HOST, MQTT_PORT, 60)
     except Exception as e:
         print(f"[ERROR] Failed to connect to MQTT broker: {e}")
