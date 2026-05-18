@@ -43,7 +43,8 @@ public:
 
             if (config_.tls) {
                 mqtt::ssl_options ssl;
-                ssl.set_verify(true);
+                ssl.set_verify(false);
+                ssl.set_enable_server_cert_auth(false);
                 opts.set_ssl(ssl);
             }
 
