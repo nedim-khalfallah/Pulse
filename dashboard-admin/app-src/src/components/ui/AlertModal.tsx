@@ -17,7 +17,7 @@ interface AlertModalProps {
     actionLoading?: string | null;
 }
 
-export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDismiss, actionLoading }: AlertModalProps) {
+export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDismiss, onDelete, actionLoading }: AlertModalProps) {
     useEffect(() => {
         if (isOpen) {
             document.body.style.overflow = 'hidden';
