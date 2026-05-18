@@ -118,9 +118,17 @@ export class DownloadService {
         });
         archive.on('error', (err) => { throw err; });
 
-        // 1. Bundle the Executables
-        archive.file(agentExe,  { name: 'PulseAgent.exe' });
-        archive.file(wizardExe, { name: 'PulseWizard.exe' });
+        // 1. Bundle all executables and WPF dependency DLLs dynamically
+        const files = fs.readdirSync(binaryDir);
+        for (const file of files) {
+            const filePath = path.join(binaryDir, file);
+            if (fs.statSync(filePath).isFile()) {
+                // Skip debug symbols (.pdb) and text instruction sidecars (.txt)
+                if (!file.endsWith('.pdb') && !file.endsWith('.txt')) {
+                    archive.file(filePath, { name: file });
+                }
+            }
+        }
 
         // 2. Bake in the provision token sidecar
         // The Wizard GUI will read this text file to automatically register without typing
