@@ -77,11 +77,12 @@ export class DownloadService {
         // Look for the GUI wizard and Agent binaries to bundle
         let binaryDir = this.config.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
         
-        // Failsafe: Override Windows host paths or unwritable paths inside Linux container
-        // to use /tmp/dist-binaries (which is globally writable by the non-root pulse user).
+        // Failsafe: Override host paths inside the Linux Docker container
+        // to use the mounted /tmp/dist-binaries directory.
         if (process.platform === 'linux') {
-            if (binaryDir.includes('\\') || /^[a-zA-Z]:/.test(binaryDir) || binaryDir.startsWith(process.cwd())) {
-                binaryDir = '/tmp/dist-binaries';
+            const containerDefaultDir = '/tmp/dist-binaries';
+            if (fs.existsSync(containerDefaultDir)) {
+                binaryDir = containerDefaultDir;
             }
         }
 
