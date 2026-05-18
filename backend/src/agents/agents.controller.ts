@@ -14,6 +14,8 @@ import {
     Headers,
     UnauthorizedException,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
+
 import {
     ApiTags,
     ApiOperation,
@@ -95,10 +97,17 @@ export class AgentsController {
             }
 
             let agentId: string;
+            let mqttUsername: string;
+            let mqttPassword: string;
+
             if (existing) {
                 this.logger.log(`Found existing sensor record: ${existing.hostname} (ID: ${existing.id}). Reusing identity.`);
                 agentId = existing.serialNumber;
                 
+                const existingMeta = existing.metadata?.metadata || {};
+                mqttUsername = existingMeta.mqtt_username || `agent_${agentId.replace(/-/g, '').slice(0, 16)}`;
+                mqttPassword = existingMeta.mqtt_password || crypto.randomBytes(24).toString('hex');
+
                 await this.sensorsService.register(clientId, {
                     hostname: hostname, // Update to current hostname if it changed
                     sensorType: SensorType.HOST_SENSOR,
@@ -109,13 +118,16 @@ export class AgentsController {
                         os_version: dto.os_version,
                         lastProvisioned: new Date().toISOString(),
                         provisionedFromIp: ip,
-                        mqtt_username: 'sensor-user',
-                        mqtt_password: 'sensor-password'
+                        mqtt_username: mqttUsername,
+                        mqtt_password: mqttPassword
                     }
                 });
             } else {
                 this.logger.log(`No existing sensor found for ${hostname}. Creating new identity.`);
                 agentId = 'agent-' + Math.random().toString(36).substring(2, 10);
+                mqttUsername = `agent_${agentId.replace(/-/g, '').slice(0, 16)}`;
+                mqttPassword = crypto.randomBytes(24).toString('hex');
+
                 await this.sensorsService.register(clientId, {
                     hostname: hostname,
                     sensorType: SensorType.HOST_SENSOR,
@@ -126,23 +138,25 @@ export class AgentsController {
                         description: 'Auto-provisioned Pulse Agent',
                         os_version: dto.os_version,
                         provisionedAt: new Date().toISOString(),
-                        mqtt_username: 'sensor-user',
-                        mqtt_password: 'sensor-password'
+                        mqtt_username: mqttUsername,
+                        mqtt_password: mqttPassword
                     }
                 });
             }
 
             const isLocal = ip === '127.0.0.1' || ip === '::1' || ip.includes('localhost') || ip.includes('::ffff:127.0.0.1') || host?.includes('localhost') || host?.includes('127.0.0.1') || host?.includes('3001');
             const mqttHost = isLocal ? '127.0.0.1' : 'pulse.mediterasec.com';
+            const mqttPort = isLocal ? 1883 : 8883;
+            const mqttTls = !isLocal;
 
             return {
                 agent_id: agentId,
                 tenant_id: `tenant-${clientId}`,
                 mqtt_host: mqttHost,
-                mqtt_port: 1883,
-                mqtt_username: 'sensor-user',
-                mqtt_password: 'sensor-password',
-                mqtt_tls: false
+                mqtt_port: mqttPort,
+                mqtt_username: mqttUsername,
+                mqtt_password: mqttPassword,
+                mqtt_tls: mqttTls
             };
         }
 
