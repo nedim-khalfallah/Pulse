@@ -92,7 +92,7 @@ export class DownloadService {
             clientId = parts[1] || '1';
         }
 
-        const binaryDir = this.config.get<string>('PULSE_BINARY_DIR') ?? '/opt/pulse/dist';
+        const binaryDir = this.config.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
         const agentExe  = path.join(binaryDir, 'PulseAgent.exe');
         const wizardExe = path.join(binaryDir, 'PulseWizard.exe');
 
