@@ -53,6 +53,10 @@ V3_HOST_FEATURE_NAMES: List[str] = [
     # 9. Target identity
     "target_is_browser", "target_is_winlogon",
     "target_is_explorer", "target_is_svchost",
+    # 10. Tier 3.2: CredentialDumping features
+    "parent_is_cmd", "parent_is_shell", "parent_child_mismatch", "ancestry_depth",
+    # 11. Tier 3.3: LateralMovement features
+    "has_remote_ip_in_cmdline", "is_remote_tool",
 ]
 
 # ── Constants ──────────────────────────────────────────────────────────────────
@@ -67,7 +71,15 @@ _BROWSER_NAMES  = frozenset({
 })
 
 _IP_RE  = re.compile(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b")
+_UNC_RE = re.compile(r"\\\\[a-zA-Z0-9_.-]+\\", re.IGNORECASE)
 _URL_RE = re.compile(r"https?://", re.IGNORECASE)
+
+_SHELL_NAMES = frozenset({"cmd.exe", "powershell.exe", "pwsh.exe",
+                          "wscript.exe", "cscript.exe", "mshta.exe"})
+_REMOTE_TOOLS = frozenset({"psexec.exe", "psexec64.exe", "wmic.exe",
+                           "winrs.exe", "winrm.cmd", "sc.exe",
+                           "net.exe", "net1.exe", "at.exe",
+                           "schtasks.exe", "reg.exe", "regsvr32.exe"})
 
 
 # ── Hashing helpers ────────────────────────────────────────────────────────────
@@ -176,6 +188,30 @@ def build_host_feature_vector_v3(
     target_is_explorer = int(tgt_base == "explorer.exe")
     target_is_svchost  = int(tgt_base == "svchost.exe")
 
+    # ── Tier 3.2: CredentialDumping features ─────────────────────────────
+    parent_base = _basename(parent_image)
+    is_shell = int(parent_base in _SHELL_NAMES)
+    parent_is_cmd = int(parent_base == "cmd.exe")
+    parent_is_shell = is_shell
+    
+    proc_base = _basename(process_image)
+    parent_child_mismatch = int(
+        is_shell == 1 and is_lsass_target == 1 and proc_base != "lsass.exe"
+    )
+    
+    cl_lower = cmdline.lower()
+    ancestry_depth = (
+        cl_lower.count("|") + cl_lower.count(";") + cl_lower.count("&&") + cl_lower.count("invoke-")
+    )
+
+    # ── Tier 3.3: LateralMovement features ──────────────────────────────
+    has_remote_ip_in_cmdline = int(
+        bool(_IP_RE.search(cmdline)) or bool(_UNC_RE.search(cmdline))
+    )
+    is_remote_tool = int(
+        proc_base in _REMOTE_TOOLS or parent_base in _REMOTE_TOOLS
+    )
+
     # ── Assemble ──────────────────────────────────────────────────────────────
     feat_map: Dict[str, float] = {
         "event_id":            float(event_id),
@@ -206,6 +242,12 @@ def build_host_feature_vector_v3(
         "target_is_winlogon":  float(target_is_winlogon),
         "target_is_explorer":  float(target_is_explorer),
         "target_is_svchost":   float(target_is_svchost),
+        "parent_is_cmd":            float(parent_is_cmd),
+        "parent_is_shell":          float(parent_is_shell),
+        "parent_child_mismatch":    float(parent_child_mismatch),
+        "ancestry_depth":           float(ancestry_depth),
+        "has_remote_ip_in_cmdline": float(has_remote_ip_in_cmdline),
+        "is_remote_tool":           float(is_remote_tool),
     }
 
     return np.array([feat_map.get(f, 0.0) for f in feature_names], dtype=np.float32)

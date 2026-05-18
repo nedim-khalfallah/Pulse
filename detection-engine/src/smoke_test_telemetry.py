@@ -125,7 +125,7 @@ def send_telemetry_batch(serial_number):
         ]
     }
     
-    topic = f"Pulse/{serial_number}/telemetry/host"
+    topic = "vetraguard/telemetry/host"
     print(f"[*] Publishing telemetry batch to MQTT topic: {topic}...")
     
     # Start background loop to process network events and handle QoS 1 PUBACK packets
