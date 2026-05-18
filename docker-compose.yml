@@ -169,6 +169,7 @@ services:
       ML_V3_MODELS_DIR: /app/ml_v3/models
     volumes:
       - ./detection-engine/ml_v3/models:/app/ml_v3/models:ro
+      - ./backend/dist-binaries:/tmp/dist-binaries:ro
     ports:
       - "3001:3001"
     networks:
