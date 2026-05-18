@@ -4,6 +4,7 @@ import { Repository, IsNull } from 'typeorm';
 import { Sensor } from '../../sensors/entities/sensor.entity';
 import { SensorMetadata } from '../../sensors/entities/sensor-metadata.entity';
 import { RegisterSensorDto } from '../../sensors/dto/register-sensor.dto';
+import { TelemetryEvent } from '../../telemetry/entities/telemetry.entity';
 
 @Injectable()
 export class SuperAdminSensorsService {
@@ -12,6 +13,8 @@ export class SuperAdminSensorsService {
         private sensorsRepository: Repository<Sensor>,
         @InjectRepository(SensorMetadata)
         private metadataRepository: Repository<SensorMetadata>,
+        @InjectRepository(TelemetryEvent)
+        private telemetryRepository: Repository<TelemetryEvent>,
     ) { }
 
     /**
@@ -117,16 +120,21 @@ export class SuperAdminSensorsService {
     }
 
     /**
-     * Get sensor-specific logs (placeholder - needs system logs implementation)
+     * Get sensor-specific logs from TelemetryEvent repository
      */
     async getSensorLogs(sensorId: number, limit: number) {
-        // This would query system_logs table filtered by sensorId
-        // For now, return placeholder
-        return {
-            sensorId,
-            logs: [],
-            message: 'System logs integration pending',
-        };
+        const events = await this.telemetryRepository.find({
+            where: { sensorId },
+            order: { receivedAt: 'DESC' },
+            take: limit,
+        });
+
+        return events.map(e => ({
+            id: Number(e.id),
+            eventType: e.eventType,
+            timestamp: e.eventTimestamp || e.receivedAt || new Date().toISOString(),
+            payload: e.payload,
+        }));
     }
 
     /**
