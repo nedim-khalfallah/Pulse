@@ -766,7 +766,7 @@ export default function SensorsPage() {
                         const isActive = sensor.status === 'online';
                         const isProcessing = actionLoading === sensor.id;
                         return (
-                            <div key={sensor.id} className={styles.sensorListItem} onClick={() => handleSensorClick(sensor.id)}>
+                            <div key={sensor.id} className={`${styles.sensorListItem} ${styles[sensor.status]}`} onClick={() => handleSensorClick(sensor.id)}>
                                 <div className={`${styles.statusDot} ${styles[sensor.status]}`} />
 
                                 <div className={styles.listIcon}>

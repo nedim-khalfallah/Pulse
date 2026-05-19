@@ -30,11 +30,13 @@
 }
 
 .count {
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
     color: var(--text-secondary);
     background: var(--bg-tertiary);
     padding: 0.5rem 1rem;
     border-radius: var(--radius-full);
+    border: 1px solid var(--border-secondary);
 }
 
 .viewToggle {
@@ -43,6 +45,7 @@
     background: var(--bg-tertiary);
     border-radius: var(--radius-md);
     padding: 0.25rem;
+    border: 1px solid var(--border-secondary);
 }
 
 .toggleBtn {
@@ -55,6 +58,7 @@
     font-weight: var(--font-medium);
     color: var(--text-secondary);
     transition: all var(--transition-fast);
+    cursor: pointer;
 }
 
 .toggleBtn.active {
@@ -64,54 +68,63 @@
 
 .filterBar {
     display: flex;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-    background: var(--bg-secondary);
-    padding: 0.75rem;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border-subtle);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+    gap: 0.875rem;
     align-items: center;
     flex-wrap: wrap;
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 1rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-primary);
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 1.5rem;
 }
 
 .searchWrapper {
     position: relative;
     flex: 1;
     min-width: 250px;
+    display: flex;
+    align-items: center;
 }
 
 .searchIcon {
     position: absolute;
     left: 1rem;
-    top: 50%;
-    transform: translateY(-50%);
     color: var(--text-tertiary);
     pointer-events: none;
+    transition: color 0.2s ease;
 }
 
 .searchInput {
     width: 100%;
-    padding: 0.625rem 1rem 0.625rem 2.75rem;
-    background: var(--bg-primary);
-    border: 1px solid var(--border-medium);
+    padding: 0.625rem 1rem 0.625rem 2.5rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-secondary);
     border-radius: var(--radius-md);
     color: var(--text-primary);
+    font-family: var(--font-sans);
     font-size: 0.875rem;
-    transition: all var(--transition-fast);
+    transition: all 0.2s ease;
 }
 
 .searchInput:focus {
     outline: none;
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.1);
+    border-color: var(--color-sage);
+    background: var(--bg-secondary);
+    box-shadow: 0 0 0 3px rgba(103, 192, 144, 0.15);
+}
+
+.searchInput:focus + .searchIcon {
+    color: var(--color-sage);
 }
 
 /* Tabs */
 .tabs {
     display: flex;
-    gap: 0;
-    border-bottom: 1px solid var(--border-subtle);
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--border-secondary);
     margin-bottom: 1.5rem;
 }
 
@@ -119,22 +132,23 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.75rem 1.25rem;
+    padding: 0.875rem 1.5rem;
     font-size: 0.875rem;
-    font-weight: var(--font-medium);
+    font-weight: 600;
     color: var(--text-secondary);
     border-bottom: 2px solid transparent;
     transition: all var(--transition-fast);
     margin-bottom: -1px;
+    cursor: pointer;
 }
 
 .tab:hover {
-    color: var(--text-primary);
+    color: var(--color-mint);
 }
 
 .tabActive {
-    color: var(--text-primary);
-    border-bottom-color: var(--text-primary);
+    color: var(--color-mint);
+    border-bottom-color: var(--color-mint);
 }
 
 /* Expand button in list view */
@@ -143,14 +157,15 @@
     align-items: center;
     gap: 0.25rem;
     font-size: 0.75rem;
-    color: var(--text-tertiary);
-    margin-top: 0.375rem;
+    color: var(--color-sage);
+    margin-top: 0.5rem;
     cursor: pointer;
     transition: color var(--transition-fast);
+    font-weight: 700;
 }
 
 .expandBtn:hover {
-    color: var(--text-primary);
+    color: var(--color-mint);
 }
 
 /* Loading / empty states */
@@ -163,34 +178,53 @@
 }
 
 .filter {
-    padding: 0.625rem 1rem;
+    padding: 0.625rem 2.25rem 0.625rem 1rem;
     background: var(--bg-tertiary);
-    border: 1px solid var(--border-medium);
+    border: 1px solid var(--border-secondary);
     border-radius: var(--radius-md);
     color: var(--text-primary);
     font-size: 0.875rem;
-    min-width: 160px;
+    min-width: 180px;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2367C090'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+    transition: all 0.2s ease;
+}
+
+.filter:hover {
+    border-color: var(--color-sage);
+}
+
+.filter:focus {
+    outline: none;
+    border-color: var(--color-sage);
+    background-color: var(--bg-secondary);
 }
 
 .timestamp {
     font-family: var(--font-mono);
-    color: var(--text-secondary);
+    color: var(--text-tertiary);
     font-size: 0.8125rem;
 }
 
 .component {
     font-family: var(--font-mono);
     font-size: 0.8125rem;
-    color: var(--text-primary);
-    background: var(--bg-tertiary);
+    color: var(--color-mint);
+    background: rgba(103,192,144,0.15);
+    border: 1px solid rgba(103,192,144,0.3);
     padding: 0.25rem 0.5rem;
     border-radius: var(--radius-sm);
+    font-weight: 600;
 }
 
 .messageContent {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.5rem;
 }
 
 .messageText {
@@ -198,10 +232,19 @@
     font-size: 0.875rem;
 }
 
+/* Code Editor Wrapper vibe for Details */
 .messageDetails {
-    color: var(--text-secondary);
+    color: #e2e8f0;
     font-family: var(--font-mono);
     font-size: 0.75rem;
+    background: #091a27;
+    border: 1px solid #14324a;
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    max-height: 180px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    line-height: 1.5;
 }
 
 .actions {
@@ -227,29 +270,31 @@
     color: var(--text-primary);
 }
 
-/* List View Styles */
+/* List View timeline layout */
 .logsList {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 1.25rem; /* 1.25rem Margin gaps */
 }
 
 .logItem {
     display: flex;
     align-items: flex-start;
-    gap: 1rem;
-    padding: 1rem;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-subtle);
+    gap: 1.25rem;
+    padding: 1.25rem;
+    background: var(--card-bg);
+    border: 1px solid var(--border-primary);
     border-radius: var(--radius-lg);
-    transition: all var(--transition-fast);
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     cursor: pointer;
+    position: relative;
 }
 
 .logItem:hover {
-    border-color: var(--border-medium);
-    background: var(--bg-elevated);
+    border-color: var(--color-sage);
+    background: var(--bg-hover);
     transform: translateX(4px);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
 }
 
 .logStatus {
@@ -264,6 +309,8 @@
     height: 8px;
     border-radius: 50%;
     position: relative;
+    margin-top: 6px;
+    flex-shrink: 0;
 }
 
 .pulseDot::after {
@@ -278,41 +325,40 @@
 
 .pulseDot.error {
     background: var(--status-critical);
-    color: var(--status-critical);
 }
 
 .pulseDot.warn {
     background: var(--status-warning);
-    color: var(--status-warning);
 }
 
 .pulseDot.info {
-    background: var(--text-tertiary);
-    color: var(--text-tertiary);
+    background: var(--status-info);
 }
 
 .pulseDot.default {
     background: var(--text-tertiary);
-    color: var(--text-tertiary);
 }
 
 .logContent {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
 }
 
 .logHeader {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.125rem;
 }
 
 .logComponent {
     font-size: 0.75rem;
-    font-weight: var(--font-bold);
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-primary);
+    letter-spacing: 0.08em;
+    color: var(--color-sage);
 }
 
 .logTime {
@@ -327,14 +373,19 @@
     line-height: 1.5;
 }
 
+/* High Fidelity Code Editor style for Details inside list */
 .logDetails {
     font-family: var(--font-mono);
     font-size: 0.75rem;
-    color: var(--text-secondary);
-    background: var(--bg-tertiary);
-    padding: 0.5rem;
+    color: #e2e8f0;
+    background: #091a27;
+    border: 1px solid #14324a;
+    padding: 12px 16px;
     border-radius: var(--radius-md);
-    margin-top: 0.5rem;
+    margin-top: 0.75rem;
+    white-space: pre-wrap;
+    line-height: 1.5;
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 /* Audit Log Specialized List View */
@@ -353,12 +404,13 @@
 }
 
 .auditUser {
-    font-weight: var(--font-medium);
-    color: var(--text-primary);
+    font-weight: var(--font-semibold);
+    color: var(--color-mint);
 }
 
 .auditIp {
     font-family: var(--font-mono);
+    color: var(--text-tertiary);
 }
 
 .separator {
@@ -370,12 +422,10 @@
         transform: scale(1);
         opacity: 0.4;
     }
-
     50% {
-        transform: scale(1.5);
+        transform: scale(1.6);
         opacity: 0;
     }
-
     100% {
         transform: scale(1);
         opacity: 0;
@@ -389,7 +439,7 @@
     justify-content: space-between;
     padding-top: 1.5rem;
     margin-top: 1.5rem;
-    border-top: 1px solid var(--border-subtle);
+    border-top: 1px solid var(--border-secondary);
 }
 
 .pageInfo {
@@ -406,23 +456,23 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    border: 1px solid var(--border-medium);
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border-primary);
     border-radius: var(--radius-md);
-    background: var(--bg-primary);
+    background: var(--bg-tertiary);
     color: var(--text-secondary);
     cursor: pointer;
     transition: all var(--transition-fast);
 }
 
 .pageBtn:hover:not(:disabled) {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-    border-color: var(--border-strong);
+    background: var(--bg-hover);
+    color: var(--color-mint);
+    border-color: var(--color-sage);
 }
 
 .pageBtn:disabled {
-    opacity: 0.5;
+    opacity: 0.4;
     cursor: not-allowed;
 }
