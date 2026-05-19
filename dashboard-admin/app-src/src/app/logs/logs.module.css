@@ -147,7 +147,7 @@
 }
 
 [data-theme='dark'] .tab:hover {
-    color: var(--color-mint);
+    color: var(--text-primary);
 }
 
 .tabActive {
@@ -156,8 +156,8 @@
 }
 
 [data-theme='dark'] .tabActive {
-    color: var(--color-mint);
-    border-bottom-color: var(--color-mint);
+    color: var(--color-sage);
+    border-bottom-color: var(--color-sage);
 }
 
 /* Expand button in list view */
@@ -182,7 +182,7 @@
 }
 
 [data-theme='dark'] .expandBtn:hover {
-    color: var(--color-mint);
+    color: var(--text-primary);
 }
 
 /* Loading / empty states */
@@ -239,9 +239,9 @@
 }
 
 [data-theme='dark'] .component {
-    color: var(--color-mint);
-    background: rgba(103, 192, 144, 0.08);
-    border-color: rgba(103, 192, 144, 0.2);
+    color: var(--color-sage);
+    background: rgba(103, 192, 144, 0.1);
+    border-color: rgba(103, 192, 144, 0.3);
 }
 
 .messageContent {
@@ -436,7 +436,7 @@
 }
 
 [data-theme='dark'] .auditUser {
-    color: var(--color-mint);
+    color: var(--color-sage);
 }
 
 .auditIp {
@@ -504,7 +504,7 @@
 }
 
 [data-theme='dark'] .pageBtn:hover:not(:disabled) {
-    color: var(--color-mint);
+    color: var(--text-primary);
 }
 
 .pageBtn:disabled {

@@ -1,0 +1,508 @@
+.page {
+    padding: var(--page-padding);
+    max-width: 1000px;
+    margin: 0 auto;
+    animation: fadeIn 0.4s var(--transition-normal) both;
+}
+
+.header {
+    margin-bottom: 2.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-secondary);
+}
+
+.title {
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 400;
+    margin-bottom: 0.5rem;
+    color: var(--color-teal);
+}
+
+[data-theme='dark'] .title {
+    color: var(--text-primary);
+}
+
+.subtitle {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--text-secondary);
+    max-width: 600px;
+}
+
+.content {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+}
+
+/* Glassmorphic Section Cards */
+.section {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.section:hover {
+    border-color: var(--border-focus);
+    box-shadow: var(--shadow-md);
+}
+
+.sectionTitle {
+    font-family: var(--font-data);
+    font-size: 1.125rem;
+    font-weight: 500;
+    color: var(--color-teal);
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+[data-theme='dark'] .sectionTitle {
+    color: var(--text-primary);
+}
+
+/* Active Plan Header Summary */
+.planHeader {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2rem;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.planInfoBlock {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.planIconWrapper {
+    background: rgba(103, 192, 144, 0.1);
+    border: 1px solid rgba(103, 192, 144, 0.25);
+    border-radius: var(--radius-lg);
+    padding: 1rem;
+    color: var(--color-sage);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.planName {
+    font-family: var(--font-data);
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.badgeGroup {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.badgeCustom {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    color: #f59e0b;
+    padding: 0.4rem 0.8rem;
+    border-radius: var(--radius-pill);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.badgeActive {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    color: #10b981;
+    padding: 0.4rem 0.8rem;
+    border-radius: var(--radius-pill);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.badgeSuspended {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    color: #ef4444;
+    padding: 0.4rem 0.8rem;
+    border-radius: var(--radius-pill);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Quota / License Deck */
+.quotaGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+    .quotaGrid {
+        grid-template-columns: 1fr 1fr;
+        gap: 2rem;
+    }
+}
+
+.quotaCard {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-secondary);
+    padding: 1.5rem;
+    border-radius: var(--radius-lg);
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.quotaCard:hover {
+    border-color: var(--border-primary);
+    background: var(--bg-hover);
+}
+
+.quotaHeader {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+    font-size: 0.875rem;
+}
+
+.quotaLabel {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 0.5px;
+}
+
+.quotaValue {
+    font-family: var(--font-data);
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.progressBar {
+    width: 100%;
+    height: 8px;
+    background: var(--border-secondary);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+}
+
+.progressFill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--color-teal) 0%, var(--color-sage) 100%);
+    border-radius: var(--radius-pill);
+    transition: width 0.5s ease-out;
+}
+
+.quotaDesc {
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+/* Capabilities Grid */
+.capabilityGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1rem;
+}
+
+.capabilityCard {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-secondary);
+    padding: 1.25rem;
+    border-radius: var(--radius-lg);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.capabilityCard:hover {
+    border-color: var(--border-primary);
+    background: var(--bg-hover);
+    transform: translateY(-2px);
+}
+
+.capabilityIcon {
+    padding: 0.5rem;
+    border-radius: var(--radius-pill);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.iconEnabled {
+    background: rgba(16, 185, 129, 0.1);
+    color: #10b981;
+}
+
+.iconDisabled {
+    background: rgba(239, 68, 68, 0.1);
+    color: #ef4444;
+}
+
+.iconNeutral {
+    background: rgba(33, 91, 99, 0.1);
+    color: var(--color-teal);
+}
+
+[data-theme='dark'] .iconNeutral {
+    background: rgba(103, 192, 144, 0.15);
+    color: var(--color-sage);
+}
+
+.capabilityText {
+    display: flex;
+    flex-direction: column;
+}
+
+.capabilityLabel {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.capabilityDesc {
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+/* Pricing Grid */
+.billingGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+}
+
+@media (min-width: 992px) {
+    .billingGrid {
+        grid-template-columns: 1.25fr 0.75fr;
+    }
+}
+
+.costItems {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.infoRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-secondary);
+}
+
+.infoRow.basePlan {
+    background: rgba(33, 91, 99, 0.03);
+    border: 1px dashed var(--border-primary);
+}
+
+[data-theme='dark'] .infoRow.basePlan {
+    background: rgba(103, 192, 144, 0.03);
+}
+
+.infoRow.discountRow {
+    background: rgba(16, 185, 129, 0.05);
+    border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.discountText {
+    color: #10b981;
+    font-weight: 700;
+}
+
+.infoLabelRow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.infoValueRow {
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.addonsSectionTitle {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    display: block;
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+}
+
+.addonsList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-left: 0.5rem;
+}
+
+.addonCard {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-secondary);
+}
+
+.addonTitle {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: block;
+}
+
+.addonDesc {
+    font-size: 10px;
+    color: var(--text-secondary);
+}
+
+.addonValue {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.noAddonsText {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+    margin-top: 0.5rem;
+}
+
+/* Aggregated Totals Card */
+.totalsCard {
+    background: linear-gradient(135deg, rgba(33, 91, 99, 0.05) 0%, rgba(103, 192, 144, 0.05) 100%);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: var(--shadow-sm);
+    min-height: 280px;
+}
+
+.totalsHeader {
+    display: flex;
+    flex-direction: column;
+}
+
+.totalsTitle {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.totalsFrequency {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
+}
+
+.totalsBody {
+    margin-top: 1.5rem;
+}
+
+.totalsLabel {
+    font-size: 10px;
+    color: var(--text-secondary);
+    font-weight: 700;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 0.25rem;
+}
+
+.totalsValue {
+    font-family: var(--font-data);
+    font-size: 2.25rem;
+    font-weight: 550;
+    color: var(--color-teal);
+    display: block;
+    line-height: 1;
+}
+
+[data-theme='dark'] .totalsValue {
+    color: var(--color-sage);
+}
+
+.totalsValueSpan {
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.totalsFooter {
+    border-top: 1px solid var(--border-secondary);
+    padding-top: 1.25rem;
+    margin-top: 1.5rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.totalsFooter svg {
+    color: var(--color-teal);
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+[data-theme='dark'] .totalsFooter svg {
+    color: var(--color-sage);
+}
+
+/* Alert Boxes */
+.alertError {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: var(--radius-md);
+    color: #ef4444;
+    font-size: 0.875rem;
+}

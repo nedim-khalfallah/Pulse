@@ -106,8 +106,8 @@
 
   /* Text */
   --text-primary: #E8F8F1;
-  --text-secondary: rgba(170, 255, 199, 0.85);
-  --text-tertiary: rgba(170, 255, 199, 0.5);
+  --text-secondary: rgba(232, 248, 241, 0.75);
+  --text-tertiary: rgba(232, 248, 241, 0.45);
   --text-inverse: #124170;
   --text-muted: #67C090;
 
@@ -260,7 +260,7 @@ h4, h5, h6 {
 /* Dark mode heading overrides */
 [data-theme='dark'] h1,
 [data-theme='dark'] h2 {
-  color: var(--color-mint);
+  color: var(--text-primary);
 }
 
 /* ─── Links & Buttons Reset ────────────────────────────────────────────── */
@@ -347,7 +347,7 @@ textarea:focus {
 }
 
 [data-theme='dark'] .btn-secondary {
-  color: var(--color-mint);
+  color: var(--text-primary);
   border-color: #67C090;
 }
 [data-theme='dark'] .btn-secondary:hover {
