@@ -1,13 +1,14 @@
 #include "host_collectors/process_collector.h"
 #include "service.h"
 #include <iostream>
+#include <vector>
+#include <string>
+#include <chrono>
 
-// ETW headers
-#include <tdh.h>
-#include <evntrace.h>
-#include <evntcons.h>
+#include <windows.h>
+#include <winevt.h>
 
-#pragma comment(lib, "tdh.lib")
+#pragma comment(lib, "wevtapi.lib")
 
 #ifdef PROCESS_CREATE
 #undef PROCESS_CREATE
@@ -18,185 +19,163 @@
 
 namespace pulse {
 
-// ETW session name for this collector
-static constexpr LPCWSTR ETW_SESSION_NAME = L"PulseAgentProcessCollector";
-
-// Microsoft-Windows-Security-Auditing GUID (for 4688 / 4689)
-static const GUID SECURITY_AUDITING_GUID =
-    { 0x54849625, 0x5478, 0x4994,
-      { 0xa5, 0xba, 0x3e, 0x3b, 0x03, 0x28, 0xc3, 0x0d } };
-
-// ── Thread-local callback shim ────────────────────────────────────────────────
-// ETW callbacks must be free functions; we use the UserContext pointer.
-
-struct EtwContext {
-    ProcessCollector* collector;
-};
-
-static std::wstring GetEventPropertyWString(PEVENT_RECORD record, const std::wstring& propName) {
-    PROPERTY_DATA_DESCRIPTOR desc{};
-    desc.PropertyName = reinterpret_cast<ULONGLONG>(propName.c_str());
-    desc.ArrayIndex = ULONG_MAX;
-
-    DWORD size = 0;
-    ULONG status = TdhGetPropertySize(record, 0, nullptr, 1, &desc, &size);
-    if (status != ERROR_SUCCESS || size == 0) return L"";
-
-    std::vector<BYTE> buffer(size);
-    status = TdhGetProperty(record, 0, nullptr, 1, &desc, size, buffer.data());
-    if (status != ERROR_SUCCESS) return L"";
-
-    size_t charCount = size / sizeof(wchar_t);
-    if (charCount == 0) return L"";
-    
-    const wchar_t* wstr = reinterpret_cast<const wchar_t*>(buffer.data());
-    if (wstr[charCount - 1] == L'\0') {
-        return std::wstring(wstr);
-    } else {
-        return std::wstring(wstr, charCount);
-    }
-}
-
-static uint32_t GetEventPropertyUint32(PEVENT_RECORD record, const std::wstring& propName) {
-    PROPERTY_DATA_DESCRIPTOR desc{};
-    desc.PropertyName = reinterpret_cast<ULONGLONG>(propName.c_str());
-    desc.ArrayIndex = ULONG_MAX;
-
-    DWORD size = 0;
-    ULONG status = TdhGetPropertySize(record, 0, nullptr, 1, &desc, &size);
-    if (status != ERROR_SUCCESS || size == 0) return 0;
-
-    std::vector<BYTE> buffer(size);
-    status = TdhGetProperty(record, 0, nullptr, 1, &desc, size, buffer.data());
-    if (status != ERROR_SUCCESS) return 0;
-
-    if (size == 4) {
-        return *reinterpret_cast<const uint32_t*>(buffer.data());
-    } else if (size == 8) {
-        return static_cast<uint32_t>(*reinterpret_cast<const uint64_t*>(buffer.data()));
-    } else if (size == 2) {
-        return static_cast<uint32_t>(*reinterpret_cast<const uint16_t*>(buffer.data()));
-    }
-    return 0;
-}
-
 static std::string WStringToString(const std::wstring& wstr) {
     if (wstr.empty()) return "";
     int sz = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (sz <= 1) return "";
     std::string str(sz - 1, 0);
     WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &str[0], sz, nullptr, nullptr);
     return str;
 }
 
-static VOID WINAPI EtwEventCallback(PEVENT_RECORD record) {
-    if (!record || !record->UserContext) return;
-    auto* ctx = static_cast<EtwContext*>(record->UserContext);
-
-    // Event IDs 4688 = process create, 4689 = process terminate
-    USHORT id = record->EventHeader.EventDescriptor.Id;
-    if (id != 4688 && id != 4689) return;
-
-    ProcessEvent ev{};
-    ev.timestamp = std::chrono::system_clock::now();
-    ev.type      = (id == 4688) ? HostEventType::PROCESS_CREATE
-                                : HostEventType::PROCESS_TERMINATE;
-
-    if (id == 4688) {
-        std::wstring wExePath = GetEventPropertyWString(record, L"NewProcessName");
-        std::wstring wCmdLine = GetEventPropertyWString(record, L"CommandLine");
-        std::wstring wUsername = GetEventPropertyWString(record, L"SubjectUserName");
-
-        ev.executable_path = WStringToString(wExePath);
-        ev.command_line = WStringToString(wCmdLine);
-        ev.username = WStringToString(wUsername);
-        ev.process_id = GetEventPropertyUint32(record, L"NewProcessId");
-        ev.parent_process_id = GetEventPropertyUint32(record, L"ProcessId");
-    } else if (id == 4689) {
-        std::wstring wExePath = GetEventPropertyWString(record, L"ProcessName");
-        std::wstring wUsername = GetEventPropertyWString(record, L"SubjectUserName");
-
-        ev.executable_path = WStringToString(wExePath);
-        ev.username = WStringToString(wUsername);
-        ev.process_id = GetEventPropertyUint32(record, L"ProcessId");
+static std::wstring GetStringVal(const EVT_VARIANT& var) {
+    if (var.Type == EvtVarTypeString && var.StringVal != nullptr) {
+        return var.StringVal;
     }
-
-    ctx->collector->OnProcessEvent(ev);
+    return L"";
 }
 
-// ── ProcessCollector ─────────────────────────────────────────────────────────
+static uint32_t GetHexVal(const EVT_VARIANT& var) {
+    if (var.Type == EvtVarTypeString && var.StringVal != nullptr) {
+        try {
+            return static_cast<uint32_t>(std::wcstoul(var.StringVal, nullptr, 16));
+        } catch (...) {
+            return 0;
+        }
+    }
+    if (var.Type == EvtVarTypeSizeT) return static_cast<uint32_t>(var.SizeTVal);
+    if (var.Type == EvtVarTypeUInt32) return var.UInt32Val;
+    if (var.Type == EvtVarTypeUInt64) return static_cast<uint32_t>(var.UInt64Val);
+    return 0;
+}
+
+static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEvent) {
+    EVT_HANDLE hContext = NULL;
+    DWORD dwBufferSize = 0;
+    DWORD dwBufferUsed = 0;
+    DWORD dwPropertyCount = 0;
+
+    LPCWSTR ppPaths[] = {
+        L"Event/System/EventID",                         // 0
+        L"Event/EventData/Data[@Name='NewProcessName']", // 1
+        L"Event/EventData/Data[@Name='CommandLine']",    // 2
+        L"Event/EventData/Data[@Name='SubjectUserName']",// 3
+        L"Event/EventData/Data[@Name='NewProcessId']",   // 4
+        L"Event/EventData/Data[@Name='ProcessId']",      // 5
+        L"Event/EventData/Data[@Name='ProcessName']"     // 6
+    };
+
+    hContext = EvtCreateRenderContext(7, ppPaths, EvtRenderContextValues);
+    if (!hContext) {
+        WindowsService::LogError("[ProcessCollector] EvtCreateRenderContext failed");
+        return;
+    }
+
+    EvtRender(hContext, hEvent, EvtRenderEventValues, 0, NULL, &dwBufferUsed, &dwPropertyCount);
+    if (GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
+        std::vector<BYTE> buffer(dwBufferUsed);
+        if (EvtRender(hContext, hEvent, EvtRenderEventValues, (DWORD)buffer.size(), buffer.data(), &dwBufferUsed, &dwPropertyCount)) {
+            PEVT_VARIANT pRenderedValues = reinterpret_cast<PEVT_VARIANT>(buffer.data());
+            
+            uint16_t eventId = 0;
+            if (dwPropertyCount > 0) {
+                if (pRenderedValues[0].Type == EvtVarTypeUInt16) {
+                    eventId = pRenderedValues[0].UInt16Val;
+                } else if (pRenderedValues[0].Type == EvtVarTypeUInt32) {
+                    eventId = static_cast<uint16_t>(pRenderedValues[0].UInt32Val);
+                } else if (pRenderedValues[0].Type == EvtVarTypeInt32) {
+                    eventId = static_cast<uint16_t>(pRenderedValues[0].Int32Val);
+                } else {
+                    WindowsService::LogWarning("[ProcessCollector] Unexpected EventID Type: " + std::to_string(pRenderedValues[0].Type));
+                }
+            }
+
+            WindowsService::LogInfo("[ProcessCollector] Received event ID: " + std::to_string(eventId));
+
+            if (eventId == 4688 || eventId == 4689) {
+                ProcessEvent ev{};
+                ev.timestamp = std::chrono::system_clock::now();
+                ev.type = (eventId == 4688) ? HostEventType::PROCESS_CREATE : HostEventType::PROCESS_TERMINATE;
+
+                if (eventId == 4688) {
+                    std::wstring wExePath = GetStringVal(pRenderedValues[1]);
+                    std::wstring wCmdLine = GetStringVal(pRenderedValues[2]);
+                    std::wstring wUsername = GetStringVal(pRenderedValues[3]);
+                    
+                    ev.executable_path = WStringToString(wExePath);
+                    ev.command_line = WStringToString(wCmdLine);
+                    ev.username = WStringToString(wUsername);
+                    ev.process_id = GetHexVal(pRenderedValues[4]);
+                    ev.parent_process_id = GetHexVal(pRenderedValues[5]);
+                    
+                    WindowsService::LogInfo("[ProcessCollector] Process Create: " + ev.executable_path + " cmd: " + ev.command_line);
+                } else if (eventId == 4689) {
+                    std::wstring wExePath = GetStringVal(pRenderedValues[6]);
+                    std::wstring wUsername = GetStringVal(pRenderedValues[3]);
+
+                    ev.executable_path = WStringToString(wExePath);
+                    ev.username = WStringToString(wUsername);
+                    ev.process_id = GetHexVal(pRenderedValues[5]);
+                    
+                    WindowsService::LogInfo("[ProcessCollector] Process Terminate: " + ev.executable_path);
+                }
+
+                collector->OnProcessEvent(ev);
+            }
+        } else {
+            WindowsService::LogError("[ProcessCollector] EvtRender failed: " + std::to_string(GetLastError()));
+        }
+    } else {
+        WindowsService::LogError("[ProcessCollector] EvtRender size query failed: " + std::to_string(GetLastError()));
+    }
+
+    if (hContext) EvtClose(hContext);
+}
 
 ProcessCollector::ProcessCollector() = default;
 ProcessCollector::~ProcessCollector() { Stop(); }
 
 void ProcessCollector::Start() {
     if (running_) return;
+
+    subscription_ = EvtSubscribe(
+        NULL,
+        NULL,
+        L"Security",
+        L"Event/System[EventID=4688 or EventID=4689]",
+        NULL,
+        this,
+        [](EVT_SUBSCRIBE_NOTIFY_ACTION action, PVOID pContext, EVT_HANDLE hEvent) -> DWORD {
+            if (action == EvtSubscribeActionDeliver) {
+                auto* collector = static_cast<ProcessCollector*>(pContext);
+                HandleSubscriptionEvent(collector, hEvent);
+            }
+            return ERROR_SUCCESS;
+        },
+        EvtSubscribeToFutureEvents
+    );
+
+    if (!subscription_) {
+        WindowsService::LogError("[ProcessCollector] EvtSubscribe failed: " + std::to_string(GetLastError()));
+        return;
+    }
+
     running_ = true;
-    etw_thread_ = std::make_unique<std::thread>(&ProcessCollector::EtwLoop, this);
 }
 
 void ProcessCollector::Stop() {
     if (!running_) return;
     running_ = false;
-    // Stop the ETW trace session so ProcessTrace() unblocks
-    EVENT_TRACE_PROPERTIES* props = nullptr;
-    DWORD sz = sizeof(EVENT_TRACE_PROPERTIES) + sizeof(WCHAR) * 1024;
-    props = reinterpret_cast<EVENT_TRACE_PROPERTIES*>(new BYTE[sz]{});
-    props->Wnode.BufferSize = sz;
-    ControlTraceW(0, ETW_SESSION_NAME, props, EVENT_TRACE_CONTROL_STOP);
-    delete[] reinterpret_cast<BYTE*>(props);
-    if (etw_thread_ && etw_thread_->joinable()) etw_thread_->join();
+
+    if (subscription_) {
+        EvtClose(static_cast<EVT_HANDLE>(subscription_));
+        subscription_ = nullptr;
+    }
 }
 
 std::vector<ProcessEvent> ProcessCollector::GetEvents() {
     std::lock_guard<std::mutex> lk(events_mutex_);
     return std::exchange(pending_events_, {});
-}
-
-void ProcessCollector::EtwLoop() {
-    // Allocate session properties
-    const DWORD props_sz = sizeof(EVENT_TRACE_PROPERTIES) + sizeof(WCHAR) * 1024;
-    auto* props = reinterpret_cast<EVENT_TRACE_PROPERTIES*>(new BYTE[props_sz]{});
-    props->Wnode.BufferSize = props_sz;
-    props->Wnode.Flags      = WNODE_FLAG_TRACED_GUID;
-    props->LogFileMode      = EVENT_TRACE_REAL_TIME_MODE;
-    props->LoggerNameOffset = sizeof(EVENT_TRACE_PROPERTIES);
-
-    TRACEHANDLE session = 0;
-    ULONG rc = StartTraceW(&session, ETW_SESSION_NAME, props);
-    if (rc == ERROR_ALREADY_EXISTS) {
-        ControlTraceW(0, ETW_SESSION_NAME, props, EVENT_TRACE_CONTROL_STOP);
-        rc = StartTraceW(&session, ETW_SESSION_NAME, props);
-    }
-    if (rc != ERROR_SUCCESS) {
-        WindowsService::LogError("[ProcessCollector] StartTrace failed: " + std::to_string(rc));
-        delete[] reinterpret_cast<BYTE*>(props);
-        return;
-    }
-
-    // Enable Security-Auditing provider, requesting process events
-    EnableTraceEx2(session, &SECURITY_AUDITING_GUID,
-                   EVENT_CONTROL_CODE_ENABLE_PROVIDER,
-                   TRACE_LEVEL_INFORMATION, 0x10, 0, 0, nullptr);
-
-    delete[] reinterpret_cast<BYTE*>(props);
-
-    // Open real-time consumer
-    EtwContext ctx{ this };
-    EVENT_TRACE_LOGFILEW logfile{};
-    logfile.LoggerName        = const_cast<LPWSTR>(ETW_SESSION_NAME);
-    logfile.ProcessTraceMode  = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD;
-    logfile.EventRecordCallback = EtwEventCallback;
-    logfile.Context             = &ctx;
-
-    TRACEHANDLE consumer = OpenTraceW(&logfile);
-    if (consumer == INVALID_PROCESSTRACE_HANDLE) {
-        WindowsService::LogError("[ProcessCollector] OpenTrace failed");
-        return;
-    }
-
-    // Blocks until the session is stopped (by Stop() calling ControlTrace STOP)
-    ProcessTrace(&consumer, 1, nullptr, nullptr);
-    CloseTrace(consumer);
 }
 
 void ProcessCollector::OnProcessEvent(const ProcessEvent& ev) {

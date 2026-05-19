@@ -209,7 +209,7 @@ static void AgentStartActual() {
 
     // 2. Init core components
     g_batcher    = new PulseBatcher(
-                       "pulse-agent-" + agent_id,
+                       agent_id,
                        g_config.batching.interval_seconds,
                        g_config.batching.max_events_per_batch);
     g_compressor = std::make_unique<Compressor>(g_config.compression.level);

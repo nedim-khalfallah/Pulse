@@ -34,15 +34,15 @@ std::string TimeUtils::NowIso8601() {
 
 static std::string HostEventTypeStr(HostEventType t) {
     switch (t) {
-    case HostEventType::PROCESS_CREATE:    return "process_create";
-    case HostEventType::PROCESS_TERMINATE: return "process_terminate";
-    case HostEventType::FILE_CREATE:       return "file_create";
-    case HostEventType::FILE_MODIFY:       return "file_modify";
-    case HostEventType::FILE_DELETE:       return "file_delete";
-    case HostEventType::NETWORK_CONNECT:   return "network_connect";
-    case HostEventType::NETWORK_DISCONNECT:return "network_disconnect";
-    case HostEventType::USER_LOGON:        return "user_logon";
-    case HostEventType::USER_LOGOFF:       return "user_logoff";
+    case HostEventType::PROCESS_CREATE:    return "process_created";
+    case HostEventType::PROCESS_TERMINATE: return "process_terminated";
+    case HostEventType::FILE_CREATE:       return "file_created";
+    case HostEventType::FILE_MODIFY:       return "file_modified";
+    case HostEventType::FILE_DELETE:       return "file_deleted";
+    case HostEventType::NETWORK_CONNECT:   return "connection_established";
+    case HostEventType::NETWORK_DISCONNECT:return "connection_terminated";
+    case HostEventType::USER_LOGON:        return "user_logged_in";
+    case HostEventType::USER_LOGOFF:       return "user_logged_out";
     default:                               return "unknown";
     }
 }
@@ -55,23 +55,53 @@ std::vector<uint8_t> HostBatch::Serialize() const {
 
     json proc_arr = json::array();
     for (const auto& e : process_events) {
-        json ev;
-        ev["type"]             = HostEventTypeStr(e.type);
-        ev["timestamp"]        = TimeUtils::TimestampToIso8601(e.timestamp);
-        ev["process_id"]       = e.process_id;
-        ev["parent_process_id"]= e.parent_process_id;
-        ev["executable_path"]  = e.executable_path;
-        ev["command_line"]     = e.command_line;
-        ev["username"]         = e.username;
-        ev["session_id"]       = e.session_id;
-        proc_arr.push_back(ev);
+        std::string proc_name;
+        auto pos = e.executable_path.find_last_of("\\/");
+        if (pos != std::string::npos) {
+            proc_name = e.executable_path.substr(pos + 1);
+        } else {
+            proc_name = e.executable_path;
+        }
+        std::transform(proc_name.begin(), proc_name.end(), proc_name.begin(),
+                       [](unsigned char c){ return std::tolower(c); });
+
+        // Event format 1 (past tense)
+        json ev1;
+        std::string type_str_past = HostEventTypeStr(e.type); // "process_created"
+        ev1["type"]             = type_str_past;
+        ev1["event_type"]       = type_str_past; 
+        ev1["timestamp"]        = TimeUtils::TimestampToIso8601(e.timestamp);
+        ev1["process_id"]       = e.process_id;
+        ev1["parent_process_id"]= e.parent_process_id;
+        ev1["executable_path"]  = e.executable_path;
+        ev1["command_line"]     = e.command_line;
+        ev1["username"]         = e.username;
+        ev1["session_id"]       = e.session_id;
+        ev1["process_name"]     = proc_name;
+        // Aliases for Sigma rules
+        ev1["CommandLine"]      = e.command_line;
+        ev1["Image"]            = e.executable_path;
+        proc_arr.push_back(ev1);
+
+        // Event format 2 (present tense) for older DB rules
+        json ev2 = ev1;
+        std::string type_str_present;
+        if (e.type == HostEventType::PROCESS_CREATE) type_str_present = "process_create";
+        else if (e.type == HostEventType::PROCESS_TERMINATE) type_str_present = "process_terminate";
+        else type_str_present = type_str_past;
+        
+        ev2["type"]       = type_str_present;
+        ev2["event_type"] = type_str_present;
+        proc_arr.push_back(ev2);
     }
     j["process_events"] = proc_arr;
 
     json file_arr = json::array();
     for (const auto& e : file_events) {
         json ev;
-        ev["type"]         = HostEventTypeStr(e.type);
+        std::string type_str = HostEventTypeStr(e.type);
+        ev["type"]         = type_str;
+        ev["event_type"]   = type_str;
         ev["timestamp"]    = TimeUtils::TimestampToIso8601(e.timestamp);
         ev["file_path"]    = e.file_path;
         ev["process_id"]   = e.process_id;

@@ -8,6 +8,7 @@ using json = nlohmann::json;
 namespace pulse {
 
 bool ConfigManager::LoadConfig(const std::string& path, AgentConfig& out) {
+    SetDefaults(out);
     try {
         std::ifstream f(path);
         if (!f.is_open()) {
@@ -161,6 +162,30 @@ void ConfigManager::SetDefaults(AgentConfig& c) {
 
     c.host_collectors.process_monitoring.enabled = true;
     c.host_collectors.file_monitoring.enabled    = true;
+    c.host_collectors.file_monitoring.monitored_directories = {
+        "C:\\Windows\\System32",
+        "C:\\Program Files",
+        "C:\\Users"
+    };
+    c.host_collectors.file_monitoring.exclude_patterns = {
+        "*.tmp",
+        "*.log",
+        "*~",
+        "*.evtx",
+        "*.etl",
+        "*.dat",
+        "*.chk",
+        "*.vhdx",
+        "*.pb",
+        "rtbackup",
+        "winevt",
+        "wbem",
+        "sru",
+        "antigravity",
+        "AppData\\\\Local\\\\Temp",
+        "AppData\\\\Local\\\\Google",
+        "index-dir"
+    };
     c.host_collectors.network_monitoring.enabled = true;
     c.host_collectors.network_monitoring.polling_interval_seconds = 5;
 

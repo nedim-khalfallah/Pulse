@@ -28,12 +28,10 @@ public:
 
 private:
     std::atomic<bool>         running_{ false };
-    std::unique_ptr<std::thread> etw_thread_;
+    void*                     subscription_{ nullptr };
 
     mutable std::mutex        events_mutex_;
     std::vector<ProcessEvent> pending_events_;
-
-    void EtwLoop();
 };
 
 } // namespace pulse

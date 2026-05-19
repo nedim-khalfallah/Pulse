@@ -199,7 +199,7 @@ class RuleEngine:
         # Operator: contains
         if operator == "contains":
             if isinstance(event_value, str):
-                return value in event_value
+                return value.lower() in event_value.lower()
             return False
 
         # Operator: regex

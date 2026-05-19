@@ -14,6 +14,11 @@ void FileCollector::Start(const std::vector<std::string>& dirs,
     monitored_dirs_  = dirs;
     exclude_patterns_ = excludes;
 
+    std::string ex_str = "[FileCollector] Excludes loaded: ";
+    for (const auto& e : exclude_patterns_) ex_str += e + ", ";
+    WindowsService::LogInfo(ex_str);
+
+
     // Default: monitor common sensitive paths if none specified
     if (monitored_dirs_.empty()) {
         monitored_dirs_ = {
@@ -129,7 +134,19 @@ bool FileCollector::IsExcluded(const std::string& path) const {
     for (const auto& pat : exclude_patterns_) {
         std::string lp = pat;
         std::transform(lp.begin(), lp.end(), lp.begin(), ::tolower);
-        if (lower.find(lp) != std::string::npos) return true;
+        
+        // Basic glob support for "*.ext"
+        if (lp.size() > 2 && lp[0] == '*' && lp[1] == '.') {
+            std::string ext = lp.substr(1); // gets ".ext"
+            if (lower.size() >= ext.size() && 
+                lower.compare(lower.size() - ext.size(), ext.size(), ext) == 0) {
+                return true;
+            }
+        } 
+        // Substring match for normal words without wildcards
+        else if (lp.find('*') == std::string::npos) {
+            if (lower.find(lp) != std::string::npos) return true;
+        }
     }
     return false;
 }
