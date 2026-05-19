@@ -14,11 +14,14 @@ import styles from './sensors.module.css';
 
 export default function SensorsPage() {
     const router = useRouter();
-    const [viewMode, setViewMode] = useState<'card' | 'table' | 'list'>('card');
+    const [viewMode, setViewMode] = useState<'card' | 'table' | 'list'>('list');
     const [sensors, setSensors] = useState<Sensor[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [typeFilter, setTypeFilter] = useState('all');
+    const [sortKey, setSortKey] = useState<'hostname' | 'status' | 'type' | 'eventsToday'>('hostname');
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<Sensor | null>(null);
     const [updateLoading, setUpdateLoading] = useState<string | null>(null);
@@ -108,17 +111,32 @@ export default function SensorsPage() {
     }
 
     const filteredSensors = useMemo(() => {
-        return sensors.filter((s) => {
+        const result = sensors.filter((s) => {
             const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
+            const matchesType = typeFilter === 'all' || s.type === typeFilter;
             const q = search.toLowerCase();
             const matchesSearch = !q ||
                 s.hostname.toLowerCase().includes(q) ||
                 s.id.toLowerCase().includes(q) ||
                 (s.ipAddress || '').toLowerCase().includes(q) ||
                 (s.os || '').toLowerCase().includes(q);
-            return matchesStatus && matchesSearch;
+            return matchesStatus && matchesType && matchesSearch;
         });
-    }, [sensors, search, statusFilter]);
+
+        return result.sort((a, b) => {
+            let valA = a[sortKey];
+            let valB = b[sortKey];
+
+            if (typeof valA === 'string') {
+                valA = valA.toLowerCase();
+                valB = (valB || '').toLowerCase();
+            }
+
+            if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
+            if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
+            return 0;
+        });
+    }, [sensors, search, statusFilter, typeFilter, sortKey, sortOrder]);
 
     const handleSensorClick = (id: string) => {
         router.push(`/sensors/${id}`);
@@ -607,6 +625,7 @@ export default function SensorsPage() {
                         onChange={(e) => setSearch(e.target.value)}
                     />
                 </div>
+                
                 <select
                     className={styles.filterSelect}
                     value={statusFilter}
@@ -617,6 +636,34 @@ export default function SensorsPage() {
                     <option value="degraded">Degraded</option>
                     <option value="offline">Offline</option>
                 </select>
+
+                <select
+                    className={styles.filterSelect}
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value)}
+                >
+                    <option value="all">All Types</option>
+                    <option value="host">Host Probe</option>
+                    <option value="network">Network Probe</option>
+                </select>
+
+                <select
+                    className={styles.filterSelect}
+                    value={`${sortKey}-${sortOrder}`}
+                    onChange={(e) => {
+                        const [key, order] = e.target.value.split('-');
+                        setSortKey(key as any);
+                        setSortOrder(order as any);
+                    }}
+                >
+                    <option value="hostname-asc">Sort: Hostname (A-Z)</option>
+                    <option value="hostname-desc">Sort: Hostname (Z-A)</option>
+                    <option value="eventsToday-desc">Sort: Events Today (High-Low)</option>
+                    <option value="eventsToday-asc">Sort: Events Today (Low-High)</option>
+                    <option value="status-asc">Sort: Status (Online First)</option>
+                    <option value="status-desc">Sort: Status (Offline First)</option>
+                </select>
+
                 <span className={styles.filterCount}>
                     {filteredSensors.length} of {sensors.length} sensors
                 </span>

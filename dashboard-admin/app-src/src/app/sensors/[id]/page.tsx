@@ -21,6 +21,7 @@ import {
     Eye
 } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
+import AlertModal from '@/components/ui/AlertModal';
 import { sensorsService, alertsService, telemetryService } from '@/lib/api-services';
 import styles from './sensor-detail.module.css';
 
@@ -34,6 +35,48 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
     const [recentAlerts, setRecentAlerts] = useState<any[]>([]);
     const [recentTelemetry, setRecentTelemetry] = useState<any[]>([]);
     const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
+    const [selectedAlert, setSelectedAlert] = useState<any | null>(null);
+    const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+    // Acknowledge a single alert
+    const handleAcknowledge = async (alert: any, e?: React.MouseEvent) => {
+        e?.stopPropagation();
+        if (actionLoading || alert.status === 'acknowledged') return;
+        setActionLoading(alert.id);
+        try {
+            await alertsService.updateAlertStatus(alert.id, 'acknowledged');
+            setRecentAlerts(prev =>
+                prev.map(a => a.id === alert.id ? { ...a, status: 'acknowledged' as const } : a)
+            );
+            if (selectedAlert?.id === alert.id) {
+                setSelectedAlert(prev => prev ? { ...prev, status: 'acknowledged' as const } : null);
+            }
+        } catch (error) {
+            console.error('Failed to acknowledge alert:', error);
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
+    // Dismiss a single alert
+    const handleDismiss = async (alert: any, e?: React.MouseEvent) => {
+        e?.stopPropagation();
+        if (actionLoading || alert.status === 'dismissed') return;
+        setActionLoading(alert.id);
+        try {
+            await alertsService.updateAlertStatus(alert.id, 'false_positive');
+            setRecentAlerts(prev =>
+                prev.map(a => a.id === alert.id ? { ...a, status: 'dismissed' as const } : a)
+            );
+            if (selectedAlert?.id === alert.id) {
+                setSelectedAlert(prev => prev ? { ...prev, status: 'dismissed' as const } : null);
+            }
+        } catch (error) {
+            console.error('Failed to dismiss alert:', error);
+        } finally {
+            setActionLoading(null);
+        }
+    };
 
     // Live reactive metrics states
     const [eventsTodayCount, setEventsTodayCount] = useState<number>(0);
@@ -334,7 +377,21 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                 {recentAlerts.map((alert) => (
-                                    <div key={alert.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.875rem 1rem', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', borderLeft: `3px solid var(--status-${alert.severity})` }}>
+                                    <div 
+                                        key={alert.id} 
+                                        onClick={() => setSelectedAlert(alert)}
+                                        className={styles.alertItemHover}
+                                        style={{ 
+                                            display: 'flex', 
+                                            justifyContent: 'space-between', 
+                                            alignItems: 'center', 
+                                            padding: '0.875rem 1rem', 
+                                            background: 'var(--bg-tertiary)', 
+                                            borderRadius: 'var(--radius-md)', 
+                                            borderLeft: `3px solid var(--status-${alert.severity})`,
+                                            cursor: 'pointer'
+                                        }}
+                                    >
                                         <div>
                                             <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{alert.ruleName}</div>
                                             <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
@@ -392,6 +449,15 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
                     </div>
                 </div>
             </section>
+
+            <AlertModal
+                alert={selectedAlert}
+                isOpen={!!selectedAlert}
+                onClose={() => setSelectedAlert(null)}
+                onAcknowledge={selectedAlert ? (e) => handleAcknowledge(selectedAlert, e) : undefined}
+                onDismiss={selectedAlert ? (e) => handleDismiss(selectedAlert, e) : undefined}
+                actionLoading={actionLoading}
+            />
         </div>
     );
 }

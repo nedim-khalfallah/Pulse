@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { LayoutGrid, Table as TableIcon, Clock, Eye, Check, X as XIcon, Download, Search, CheckSquare, Trash2, ShieldAlert } from 'lucide-react';
+import { io } from 'socket.io-client';
+import { getToken } from '@/lib/api-client';
 import { alertsService, reportsService } from '@/lib/api-services';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
@@ -70,6 +72,57 @@ export default function AlertsPage() {
     useEffect(() => {
         fetchAlerts();
     }, [fetchAlerts]);
+
+    useEffect(() => {
+        const token = getToken();
+        if (!token) return;
+
+        const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
+
+        const socket = io(`${baseUrl}/notifications`, {
+            transports: ['websocket'],
+            auth: { token },
+            query: { token }
+        });
+
+        socket.on('connect', () => {
+            console.log('Alerts page WebSockets connected');
+            socket.emit('subscribe_alerts', { severities: ['critical', 'high', 'medium', 'low'] });
+        });
+
+        socket.on('new_alert', async (event: any) => {
+            console.log('Real-time new alert received:', event);
+            if (event?.data) {
+                try {
+                    const { adaptAlert } = await import('@/lib/api-types');
+                    const adapted = adaptAlert(event.data);
+                    
+                    setAlerts(prev => {
+                        // Prevent duplicates
+                        if (prev.some(a => a.id === adapted.id)) return prev;
+                        
+                        // Apply active filters
+                        if (severityFilter !== 'all' && adapted.severity !== severityFilter) return prev;
+                        if (statusFilter !== 'all' && adapted.status !== statusFilter) return prev;
+                        
+                        return [adapted, ...prev];
+                    });
+                    setTotal(prev => prev + 1);
+                } catch (err) {
+                    console.error('Failed to process real-time alert:', err);
+                }
+            }
+        });
+
+        socket.on('disconnect', () => {
+            console.log('Alerts page WebSockets disconnected');
+        });
+
+        return () => {
+            socket.disconnect();
+        };
+    }, [severityFilter, statusFilter]);
 
     // Acknowledge a single alert
     const handleAcknowledge = async (alert: Alert, e?: React.MouseEvent) => {
@@ -147,9 +200,7 @@ export default function AlertsPage() {
         setIsBulkLoading(true);
         const ids = Array.from(selectedIds);
         try {
-            await Promise.all(
-                ids.map(id => alertsService.deleteAlert(id))
-            );
+            await alertsService.bulkDelete(ids);
             setAlerts(prev => prev.filter(a => !selectedIds.has(a.id)));
             setTotal(prev => Math.max(0, prev - selectedIds.size));
             setSelectedIds(new Set());

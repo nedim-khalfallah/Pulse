@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Patch, Delete, Body, UseGuards, Request, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query, Patch, Delete, Body, UseGuards, Request, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AlertsService } from './alerts.service';
@@ -118,6 +118,16 @@ export class AlertsController {
     assign(@Request() req, @Param('id') id: string, @Body('userId') userId: number) {
         const clientId = req.user.clientId;
         return this.alertsService.assign(clientId, +id, userId);
+    }
+
+    @Post('bulk-delete')
+    @RequirePermissions('alerts.manage')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Bulk delete alerts' })
+    async bulkDelete(@Request() req, @Body('ids') ids: number[]) {
+        const clientId = req.user.clientId;
+        await this.alertsService.bulkDelete(clientId, ids);
+        return { deleted: ids.length };
     }
 
     @Delete(':id')

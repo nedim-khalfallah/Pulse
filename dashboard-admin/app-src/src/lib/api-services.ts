@@ -183,6 +183,14 @@ export const alertsService = {
     async deleteAlert(id: string | number): Promise<void> {
         await apiClient.delete(`/alerts/${id}`);
     },
+
+    /**
+     * Bulk delete alerts
+     */
+    async bulkDelete(ids: (string | number)[]): Promise<void> {
+        const numericIds = ids.map(id => typeof id === 'string' ? parseInt(id, 10) : id);
+        await apiClient.post('/alerts/bulk-delete', { ids: numericIds });
+    },
 };
 
 // ============================================

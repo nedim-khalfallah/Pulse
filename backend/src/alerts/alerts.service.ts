@@ -286,6 +286,19 @@ export class AlertsService {
     }
 
     /**
+     * Bulk delete alerts, ensuring client ownership
+     */
+    async bulkDelete(clientId: string, ids: number[]): Promise<void> {
+        if (!ids || ids.length === 0) return;
+        const alerts = await this.alertsRepository.find({
+            where: { id: In(ids), clientId },
+        });
+        if (alerts.length > 0) {
+            await this.alertsRepository.remove(alerts);
+        }
+    }
+
+    /**
      * Get ML threat class distribution for a client's alerts.
      * Queries ml_class from the context JSONB column.
      */
