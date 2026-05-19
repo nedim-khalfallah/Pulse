@@ -1,10 +1,24 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { LayoutGrid, Table as TableIcon, Clock, Eye, Check, X as XIcon, Download, Search, CheckSquare, Trash2, ShieldAlert } from 'lucide-react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { 
+    LayoutGrid, 
+    Table as TableIcon, 
+    Clock, 
+    Eye, 
+    Check, 
+    X as XIcon, 
+    Download, 
+    Search, 
+    Trash2, 
+    ShieldAlert, 
+    AlertTriangle, 
+    Shield, 
+    Activity 
+} from 'lucide-react';
 import { io } from 'socket.io-client';
 import { getToken } from '@/lib/api-client';
-import { alertsService, reportsService } from '@/lib/api-services';
+import { alertsService } from '@/lib/api-services';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
 import AlertModal from '@/components/ui/AlertModal';
@@ -32,6 +46,19 @@ const getCleanPreviewText = (text: string) => {
     return cleanLines[0] || text;
 };
 
+const getSeverityIcon = (severity: string) => {
+    switch (severity) {
+        case 'critical':
+            return <ShieldAlert style={{ color: 'var(--status-critical)' }} size={16} />;
+        case 'high':
+            return <AlertTriangle style={{ color: 'var(--status-high)' }} size={16} />;
+        case 'medium':
+            return <AlertTriangle style={{ color: 'var(--status-medium)' }} size={16} />;
+        default:
+            return <Shield style={{ color: 'var(--status-low)' }} size={16} />;
+    }
+};
+
 export default function AlertsPage() {
     const [severityFilter, setSeverityFilter] = useState<string>('all');
     const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -51,28 +78,26 @@ export default function AlertsPage() {
     const fetchAlerts = useCallback(async () => {
         try {
             setIsLoading(true);
-            const response = await alertsService.getAlerts({
-                severity: severityFilter !== 'all' ? severityFilter : undefined,
-                state: statusFilter !== 'all' ? statusFilter : undefined,
-            });
+            const response = await alertsService.getAlerts();
             setAlerts(response.alerts);
             setTotal(response.total);
         } catch (error) {
-            console.error('Failed to fetch alerts:', error);
+            console.error('Failed to fetch alerts, using fallback mock data:', error);
             // Fallback to mock data
             const { getAlerts } = await import('@/lib/mock-data');
-            const mockData = getAlerts({ severity: severityFilter, status: statusFilter });
+            const mockData = getAlerts({ severity: 'all', status: 'all' });
             setAlerts(mockData.alerts);
             setTotal(mockData.total);
         } finally {
             setIsLoading(false);
         }
-    }, [severityFilter, statusFilter]);
+    }, []);
 
     useEffect(() => {
         fetchAlerts();
     }, [fetchAlerts]);
 
+    // WebSocket real-time alerts pipeline
     useEffect(() => {
         const token = getToken();
         if (!token) return;
@@ -101,11 +126,6 @@ export default function AlertsPage() {
                     setAlerts(prev => {
                         // Prevent duplicates
                         if (prev.some(a => a.id === adapted.id)) return prev;
-                        
-                        // Apply active filters
-                        if (severityFilter !== 'all' && adapted.severity !== severityFilter) return prev;
-                        if (statusFilter !== 'all' && adapted.status !== statusFilter) return prev;
-                        
                         return [adapted, ...prev];
                     });
                     setTotal(prev => prev + 1);
@@ -122,7 +142,7 @@ export default function AlertsPage() {
         return () => {
             socket.disconnect();
         };
-    }, [severityFilter, statusFilter]);
+    }, []);
 
     // Acknowledge a single alert
     const handleAcknowledge = async (alert: Alert, e?: React.MouseEvent) => {
@@ -131,11 +151,9 @@ export default function AlertsPage() {
         setActionLoading(alert.id);
         try {
             await alertsService.updateAlertStatus(alert.id, 'acknowledged');
-            // Optimistic update
             setAlerts(prev =>
                 prev.map(a => a.id === alert.id ? { ...a, status: 'acknowledged' as const } : a)
             );
-            // If this alert is open in the modal, update it too
             if (selectedAlert?.id === alert.id) {
                 setSelectedAlert(prev => prev ? { ...prev, status: 'acknowledged' as const } : null);
             }
@@ -153,7 +171,6 @@ export default function AlertsPage() {
         setActionLoading(alert.id);
         try {
             await alertsService.updateAlertStatus(alert.id, 'false_positive');
-            // Optimistic update
             setAlerts(prev =>
                 prev.map(a => a.id === alert.id ? { ...a, status: 'dismissed' as const } : a)
             );
@@ -167,7 +184,7 @@ export default function AlertsPage() {
         }
     };
 
-    // Bulk acknowledge all selected alerts
+    // Bulk acknowledge selected alerts
     const handleBulkAcknowledge = async () => {
         if (isBulkLoading || selectedIds.size === 0) return;
         setIsBulkLoading(true);
@@ -193,7 +210,7 @@ export default function AlertsPage() {
         }
     };
 
-    // Bulk delete all selected alerts
+    // Bulk delete selected alerts
     const handleBulkDelete = async () => {
         if (isBulkLoading || selectedIds.size === 0) return;
         if (!window.confirm(`Are you sure you want to permanently delete the ${selectedIds.size} selected alerts?`)) return;
@@ -239,6 +256,49 @@ export default function AlertsPage() {
         }
     };
 
+    // Client-side search and filters
+    const filteredAlerts = useMemo(() => {
+        return alerts.filter(alert => {
+            if (searchQuery) {
+                const q = searchQuery.toLowerCase();
+                const matchesSearch = (
+                    alert.ruleName?.toLowerCase().includes(q) ||
+                    alert.ruleDescription?.toLowerCase().includes(q) ||
+                    String(alert.sensorId)?.toLowerCase().includes(q)
+                );
+                if (!matchesSearch) return false;
+            }
+
+            if (severityFilter !== 'all' && alert.severity !== severityFilter) {
+                return false;
+            }
+
+            if (statusFilter !== 'all' && alert.status !== statusFilter) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [alerts, searchQuery, severityFilter, statusFilter]);
+
+    // Severity metrics calculation for interactive banner cards
+    const getSeverityCounts = useCallback((severity: string) => {
+        const totalCount = alerts.filter(a => a.severity === severity).length;
+        const newCount = alerts.filter(a => a.severity === severity && a.status === 'new').length;
+        return { total: totalCount, newCount };
+    }, [alerts]);
+
+    const selectableAlerts = filteredAlerts;
+    const allSelected = selectableAlerts.length > 0 && selectableAlerts.every(a => selectedIds.has(a.id));
+
+    const toggleSelectAll = () => {
+        if (allSelected) {
+            setSelectedIds(new Set());
+        } else {
+            setSelectedIds(new Set(selectableAlerts.map(a => a.id)));
+        }
+    };
+
     const handleExportCSV = () => {
         try {
             setIsExporting(true);
@@ -267,28 +327,6 @@ export default function AlertsPage() {
             console.error('Failed to export alerts:', error);
         } finally {
             setIsExporting(false);
-        }
-    };
-
-    // Client-side search filter
-    const filteredAlerts = alerts.filter(alert => {
-        if (!searchQuery) return true;
-        const q = searchQuery.toLowerCase();
-        return (
-            alert.ruleName?.toLowerCase().includes(q) ||
-            alert.ruleDescription?.toLowerCase().includes(q) ||
-            String(alert.sensorId)?.toLowerCase().includes(q)
-        );
-    });
-
-    const selectableAlerts = filteredAlerts;
-    const allSelected = selectableAlerts.length > 0 && selectableAlerts.every(a => selectedIds.has(a.id));
-
-    const toggleSelectAll = () => {
-        if (allSelected) {
-            setSelectedIds(new Set());
-        } else {
-            setSelectedIds(new Set(selectableAlerts.map(a => a.id)));
         }
     };
 
@@ -361,6 +399,7 @@ export default function AlertsPage() {
 
     return (
         <div className={styles.page}>
+            {/* Header section */}
             <div className={styles.header}>
                 <div>
                     <h1 className={styles.title}>{t('alerts.title')}</h1>
@@ -395,14 +434,48 @@ export default function AlertsPage() {
                 </div>
             </div>
 
+            {/* Interactive Severity Stats Banner */}
+            <div className={styles.statsGrid}>
+                {[
+                    { key: 'critical', label: t('alerts.severity.critical'), colorClass: styles.critical, count: getSeverityCounts('critical') },
+                    { key: 'high', label: t('alerts.severity.high'), colorClass: styles.high, count: getSeverityCounts('high') },
+                    { key: 'medium', label: t('alerts.severity.medium'), colorClass: styles.medium, count: getSeverityCounts('medium') },
+                    { key: 'low', label: t('alerts.severity.low'), colorClass: styles.low, count: getSeverityCounts('low') },
+                ].map((stat) => {
+                    const isActive = severityFilter === stat.key;
+                    return (
+                        <div
+                            key={stat.key}
+                            className={`${styles.statCard} ${stat.colorClass} ${isActive ? styles.statCardActive : ''}`}
+                            onClick={() => setSeverityFilter(severityFilter === stat.key ? 'all' : stat.key)}
+                        >
+                            <div className={styles.statInfo}>
+                                <span className={styles.statLabel}>{stat.label}</span>
+                                <div className={styles.statCountRow}>
+                                    <span className={styles.statNumber}>{stat.count.total}</span>
+                                    {stat.count.newCount > 0 && (
+                                        <span className={styles.statNewBadge}>
+                                            {stat.count.newCount} new
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                            <div className={styles.statIconWrapper}>
+                                <ShieldAlert size={22} />
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            {/* Glassmorphism Filters */}
             <div className={styles.filters}>
-                {/* Search */}
                 <div className={styles.searchWrapper}>
                     <Search size={14} className={styles.searchIcon} />
                     <input
                         type="text"
                         className={styles.searchInput}
-                        placeholder="Search by rule, sensor..."
+                        placeholder="Search by rule, sensor ID, keyword..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
@@ -454,7 +527,7 @@ export default function AlertsPage() {
                         className={styles.bulkAckBtn}
                         onClick={handleBulkDelete}
                         disabled={isBulkLoading}
-                        style={{ background: '#ef4444', color: '#fff', border: '1px solid #ef4444' }}
+                        style={{ background: 'var(--status-critical)' }}
                     >
                         <Trash2 size={14} />
                         {isBulkLoading ? 'Deleting...' : 'Delete Selected'}
@@ -468,12 +541,14 @@ export default function AlertsPage() {
                 </div>
             )}
 
+            {/* Main content grid or table */}
             {isLoading ? (
                 <div className={styles.loadingState}>Loading alerts...</div>
             ) : filteredAlerts.length === 0 ? (
                 <div className={styles.emptyState}>
-                    <ShieldAlert size={48} style={{ margin: '0 auto 1rem', opacity: 0.2 }} />
-                    <p>No alerts match your filters.</p>
+                    <ShieldAlert size={48} style={{ margin: '0 auto 1rem', opacity: 0.15, color: 'var(--color-sage)' }} />
+                    <h3 className={styles.emptyStateTitle}>No alerts found</h3>
+                    <p>Try refining your search keyword or changing your selected filters.</p>
                 </div>
             ) : viewMode === 'card' ? (
                 <div className={styles.alertsGrid}>
@@ -487,10 +562,12 @@ export default function AlertsPage() {
                                     onChange={toggleSelectAll}
                                     className={styles.checkbox}
                                 />
-                                Select all ({selectableAlerts.length})
+                                Select all visible ({selectableAlerts.length})
                             </label>
                         </div>
                     )}
+                    
+                    {/* Card grid feed */}
                     {filteredAlerts.map((alert) => (
                         <div
                             key={alert.id}
@@ -499,15 +576,17 @@ export default function AlertsPage() {
                             data-severity={alert.severity}
                         >
                             <div className={styles.alertHeader}>
-                                {/* Checkbox for selecting alerts */}
-                                <input
-                                    type="checkbox"
-                                    className={styles.checkbox}
-                                    checked={selectedIds.has(alert.id)}
-                                    onChange={() => toggleSelect(alert.id)}
-                                    onClick={(e) => e.stopPropagation()}
-                                />
-                                <Badge variant={alert.severity}>{alert.severity}</Badge>
+                                <div className={styles.alertHeaderLeft}>
+                                    <input
+                                        type="checkbox"
+                                        className={styles.checkbox}
+                                        checked={selectedIds.has(alert.id)}
+                                        onChange={() => toggleSelect(alert.id)}
+                                        onClick={(e) => e.stopPropagation()}
+                                    />
+                                    {getSeverityIcon(alert.severity)}
+                                    <Badge variant={alert.severity}>{alert.severity}</Badge>
+                                </div>
                                 <div className={styles.alertTime}>
                                     <Clock size={12} />
                                     {new Date(alert.timestamp).toLocaleTimeString()}
@@ -518,8 +597,11 @@ export default function AlertsPage() {
                                 <p className={styles.alertDescription}>{getCleanPreviewText(alert.ruleDescription)}</p>
                             </div>
                             <div className={styles.alertFooter}>
-                                <span className={styles.alertSensor}>{alert.sensorId}</span>
-                                <span className={`${styles.alertStatus} ${styles[alert.status]}`}>
+                                <div className={styles.alertSensorRow}>
+                                    <Activity size={12} style={{ color: 'var(--color-sage)' }} />
+                                    <span>Sensor {alert.sensorId}</span>
+                                </div>
+                                <span className={`${styles.alertStatusBadge} ${styles[alert.status]} ${styles.alertStatus}`}>
                                     {alert.status}
                                 </span>
                             </div>
@@ -529,7 +611,7 @@ export default function AlertsPage() {
                                     className={`${styles.cardActionBtn} ${alert.status === 'acknowledged' ? styles.actionBtnDone : ''}`}
                                     onClick={(e) => handleAcknowledge(alert, e)}
                                     disabled={actionLoading === alert.id || alert.status === 'acknowledged'}
-                                    title="Acknowledge"
+                                    title="Acknowledge Alert"
                                 >
                                     <Check size={13} />
                                 </button>
@@ -537,7 +619,7 @@ export default function AlertsPage() {
                                     className={`${styles.cardActionBtn} ${alert.status === 'dismissed' ? styles.actionBtnDone : ''}`}
                                     onClick={(e) => handleDismiss(alert, e)}
                                     disabled={actionLoading === alert.id || alert.status === 'dismissed'}
-                                    title="Dismiss"
+                                    title="Dismiss Alert"
                                 >
                                     <XIcon size={13} />
                                 </button>
@@ -562,6 +644,7 @@ export default function AlertsPage() {
                 />
             )}
 
+            {/* Analyst investigation details modal */}
             <AlertModal
                 alert={selectedAlert!}
                 isOpen={!!selectedAlert}
@@ -575,13 +658,13 @@ export default function AlertsPage() {
                 actionLoading={actionLoading}
             />
 
-            {/* Delete confirmation modal */}
+            {/* Single alert delete confirmation dialog */}
             {confirmDeleteId && (
                 <div className={styles.modalOverlay} onClick={() => setConfirmDeleteId(null)}>
                     <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
                         <h3 className={styles.modalTitle}>Delete Alert</h3>
                         <p className={styles.modalBody}>
-                            Are you sure you want to permanently delete this alert? This cannot be undone.
+                            Are you sure you want to permanently delete this alert? This action is irreversible.
                         </p>
                         <div className={styles.modalActions}>
                             <button className={styles.cancelBtn} onClick={() => setConfirmDeleteId(null)}>Cancel</button>
