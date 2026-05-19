@@ -143,10 +143,19 @@
 }
 
 .tab:hover {
+    color: var(--color-teal);
+}
+
+[data-theme='dark'] .tab:hover {
     color: var(--color-mint);
 }
 
 .tabActive {
+    color: var(--color-teal);
+    border-bottom-color: var(--color-teal);
+}
+
+[data-theme='dark'] .tabActive {
     color: var(--color-mint);
     border-bottom-color: var(--color-mint);
 }
@@ -157,14 +166,22 @@
     align-items: center;
     gap: 0.25rem;
     font-size: 0.75rem;
-    color: var(--color-sage);
+    color: var(--color-navy);
     margin-top: 0.5rem;
     cursor: pointer;
     transition: color var(--transition-fast);
     font-weight: 700;
 }
 
+[data-theme='dark'] .expandBtn {
+    color: var(--color-sage);
+}
+
 .expandBtn:hover {
+    color: var(--color-teal);
+}
+
+[data-theme='dark'] .expandBtn:hover {
     color: var(--color-mint);
 }
 
@@ -213,12 +230,18 @@
 .component {
     font-family: var(--font-mono);
     font-size: 0.8125rem;
-    color: var(--color-mint);
-    background: rgba(103,192,144,0.15);
-    border: 1px solid rgba(103,192,144,0.3);
+    color: var(--color-navy);
+    background: rgba(103, 192, 144, 0.12);
+    border: 1px solid rgba(103, 192, 144, 0.25);
     padding: 0.25rem 0.5rem;
     border-radius: var(--radius-sm);
     font-weight: 600;
+}
+
+[data-theme='dark'] .component {
+    color: var(--color-mint);
+    background: rgba(103, 192, 144, 0.08);
+    border-color: rgba(103, 192, 144, 0.2);
 }
 
 .messageContent {
@@ -358,6 +381,10 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
+    color: var(--color-navy);
+}
+
+[data-theme='dark'] .logComponent {
     color: var(--color-sage);
 }
 
@@ -405,6 +432,10 @@
 
 .auditUser {
     font-weight: var(--font-semibold);
+    color: var(--color-teal);
+}
+
+[data-theme='dark'] .auditUser {
     color: var(--color-mint);
 }
 
@@ -468,8 +499,12 @@
 
 .pageBtn:hover:not(:disabled) {
     background: var(--bg-hover);
-    color: var(--color-mint);
+    color: var(--color-teal);
     border-color: var(--color-sage);
+}
+
+[data-theme='dark'] .pageBtn:hover:not(:disabled) {
+    color: var(--color-mint);
 }
 
 .pageBtn:disabled {

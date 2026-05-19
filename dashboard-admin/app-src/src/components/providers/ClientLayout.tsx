@@ -55,11 +55,14 @@ function AuthGuard({ children, isLoginPage }: { children: ReactNode; isLoginPage
 
 interface Toast {
     id: string;
-    type: 'sensor' | 'alert';
+    type: 'sensor' | 'alert' | 'user' | 'system';
     hostname?: string;
     status?: string;
     alertTitle?: string;
     alertSeverity?: string;
+    title?: string;
+    message?: string;
+    severity?: string;
     timestamp: Date;
     isExiting?: boolean;
 }
@@ -200,6 +203,76 @@ function LiveNotificationToastManager() {
             }
         });
 
+        // 3. Listen to User Notifications
+        socket.on('notification', (event: any) => {
+            console.log('Real-time user notification event:', event);
+            if (event?.data) {
+                const notifData = event.data;
+                const toastId = `user-${notifData.id || Math.random()}-${Date.now()}`;
+                
+                // Play POP sound (alert sound if severity is error/warning, soft pop otherwise)
+                const isCriticalOrError = notifData.severity === 'error' || notifData.severity === 'warning';
+                playPopSound(isCriticalOrError);
+                
+                setToasts(prev => [
+                    ...prev,
+                    {
+                        id: toastId,
+                        type: 'user',
+                        title: notifData.title || 'User Notification',
+                        message: notifData.message || '',
+                        severity: notifData.severity || 'info',
+                        timestamp: new Date()
+                    }
+                ]);
+
+                setTimeout(() => {
+                    setToasts(prev =>
+                        prev.map(t => t.id === toastId ? { ...t, isExiting: true } : t)
+                    );
+                }, 5600);
+
+                setTimeout(() => {
+                    setToasts(prev => prev.filter(t => t.id !== toastId));
+                }, 6000);
+            }
+        });
+
+        // 4. Listen to System Events
+        socket.on('system_event', (event: any) => {
+            console.log('Real-time system event notification:', event);
+            if (event?.data) {
+                const sysData = event.data;
+                const toastId = `system-${Math.random()}-${Date.now()}`;
+                
+                // Play warning alert POP sound if high/critical
+                const isCriticalOrHigh = sysData.severity === 'critical' || sysData.severity === 'high';
+                playPopSound(isCriticalOrHigh);
+                
+                setToasts(prev => [
+                    ...prev,
+                    {
+                        id: toastId,
+                        type: 'system',
+                        title: sysData.type ? `System ${sysData.type}` : 'System Event',
+                        message: sysData.message || '',
+                        severity: sysData.severity || 'info',
+                        timestamp: new Date()
+                    }
+                ]);
+
+                setTimeout(() => {
+                    setToasts(prev =>
+                        prev.map(t => t.id === toastId ? { ...t, isExiting: true } : t)
+                    );
+                }, 5600);
+
+                setTimeout(() => {
+                    setToasts(prev => prev.filter(t => t.id !== toastId));
+                }, 6000);
+            }
+        });
+
         return () => {
             socket.disconnect();
         };
@@ -318,7 +391,7 @@ function LiveNotificationToastManager() {
                             </button>
                         </div>
                     );
-                } else {
+                } else if (toast.type === 'alert') {
                     // Alert Toast Vibe
                     const severity = toast.alertSeverity!.toLowerCase();
                     let severityColor = 'var(--status-medium)';
@@ -397,7 +470,164 @@ function LiveNotificationToastManager() {
                             </button>
                         </div>
                     );
+                } else if (toast.type === 'user') {
+                    const severity = (toast.severity || 'info').toLowerCase();
+                    let severityColor = 'var(--status-info)';
+                    if (severity === 'error') severityColor = 'var(--status-critical)';
+                    else if (severity === 'warning') severityColor = 'var(--status-warning)';
+                    else if (severity === 'success') severityColor = 'var(--status-success)';
+
+                    return (
+                        <div
+                            key={toast.id}
+                            style={{
+                                pointerEvents: 'auto',
+                                background: 'var(--bg-secondary)',
+                                border: '1px solid var(--border-medium)',
+                                borderLeft: `4px solid ${severityColor}`,
+                                borderRadius: 'var(--radius-lg)',
+                                padding: '16px',
+                                boxShadow: '0 12px 30px rgba(0, 0, 0, 0.25)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '16px',
+                                minWidth: '340px',
+                                maxWidth: '420px',
+                                animation: toast.isExiting 
+                                    ? 'fadeOut 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+                                    : 'slideInRight 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                                position: 'relative'
+                            }}
+                        >
+                            <div style={{
+                                width: '36px',
+                                height: '36px',
+                                borderRadius: '50%',
+                                background: 'var(--bg-tertiary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0
+                            }}>
+                                <ShieldAlert size={20} style={{ color: severityColor }} />
+                            </div>
+                            <div style={{ flex: 1 }}>
+                                <div style={{
+                                    fontSize: '13px',
+                                    fontWeight: 700,
+                                    color: severityColor,
+                                    marginBottom: '2px',
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.04em'
+                                }}>
+                                    {toast.title}
+                                </div>
+                                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                                    {toast.message}
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => removeToast(toast.id)}
+                                style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    color: 'var(--text-tertiary)',
+                                    cursor: 'pointer',
+                                    padding: '4px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    borderRadius: '50%',
+                                    transition: 'all 0.2s',
+                                    alignSelf: 'flex-start'
+                                }}
+                                onMouseOver={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
+                                onMouseOut={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
+                            >
+                                <X size={14} />
+                            </button>
+                        </div>
+                    );
+                } else if (toast.type === 'system') {
+                    const severity = (toast.severity || 'info').toLowerCase();
+                    let severityColor = 'var(--status-info)';
+                    if (severity === 'critical') severityColor = 'var(--status-critical)';
+                    else if (severity === 'high') severityColor = 'var(--status-high)';
+                    else if (severity === 'medium' || severity === 'warning') severityColor = 'var(--status-warning)';
+
+                    return (
+                        <div
+                            key={toast.id}
+                            style={{
+                                pointerEvents: 'auto',
+                                background: 'var(--bg-secondary)',
+                                border: '1px solid var(--border-medium)',
+                                borderLeft: `4px solid ${severityColor}`,
+                                borderRadius: 'var(--radius-lg)',
+                                padding: '16px',
+                                boxShadow: '0 12px 30px rgba(0, 0, 0, 0.25)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '16px',
+                                minWidth: '340px',
+                                maxWidth: '420px',
+                                animation: toast.isExiting 
+                                    ? 'fadeOut 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+                                    : 'slideInRight 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                                position: 'relative'
+                            }}
+                        >
+                            <div style={{
+                                width: '36px',
+                                height: '36px',
+                                borderRadius: '50%',
+                                background: 'var(--bg-tertiary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0
+                            }}>
+                                <AlertTriangle size={20} style={{ color: severityColor }} />
+                            </div>
+                            <div style={{ flex: 1 }}>
+                                <div style={{
+                                    fontSize: '13px',
+                                    fontWeight: 700,
+                                    color: severityColor,
+                                    marginBottom: '2px',
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.04em'
+                                }}>
+                                    {toast.title}
+                                </div>
+                                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                                    {toast.message}
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => removeToast(toast.id)}
+                                style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    color: 'var(--text-tertiary)',
+                                    cursor: 'pointer',
+                                    padding: '4px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    borderRadius: '50%',
+                                    transition: 'all 0.2s',
+                                    alignSelf: 'flex-start'
+                                }}
+                                onMouseOver={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
+                                onMouseOut={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
+                            >
+                                <X size={14} />
+                            </button>
+                        </div>
+                    );
                 }
+                return null;
             })}
             <style>{`
                 @keyframes slideInRight {
