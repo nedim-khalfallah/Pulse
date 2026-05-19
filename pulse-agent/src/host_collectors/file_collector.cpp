@@ -128,24 +128,50 @@ void FileCollector::WatchDirectory(const std::string& dir_path) {
     CloseHandle(h);
 }
 
+static bool WildcardMatch(const char* pattern, const char* str) {
+    while (*pattern) {
+        if (*pattern == '*') {
+            if (!*(pattern + 1)) return true;
+            while (*str) {
+                if (WildcardMatch(pattern + 1, str)) return true;
+                str++;
+            }
+            return false;
+        } else if (*pattern == '?') {
+            if (!*str) return false;
+            str++;
+            pattern++;
+        } else {
+            if (tolower(*pattern) != tolower(*str)) return false;
+            str++;
+            pattern++;
+        }
+    }
+    return !*str;
+}
+
 bool FileCollector::IsExcluded(const std::string& path) const {
-    std::string lower = path;
-    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+    std::string lower_path = path;
+    std::transform(lower_path.begin(), lower_path.end(), lower_path.begin(), ::tolower);
+    
     for (const auto& pat : exclude_patterns_) {
-        std::string lp = pat;
-        std::transform(lp.begin(), lp.end(), lp.begin(), ::tolower);
+        std::string lower_pat = pat;
+        std::transform(lower_pat.begin(), lower_pat.end(), lower_pat.begin(), ::tolower);
         
-        // Basic glob support for "*.ext"
-        if (lp.size() > 2 && lp[0] == '*' && lp[1] == '.') {
-            std::string ext = lp.substr(1); // gets ".ext"
-            if (lower.size() >= ext.size() && 
-                lower.compare(lower.size() - ext.size(), ext.size(), ext) == 0) {
+        // If it's a glob pattern (contains * or ?), do a case-insensitive wildcard match
+        if (lower_pat.find('*') != std::string::npos || lower_pat.find('?') != std::string::npos) {
+            std::string full_pat = lower_pat;
+            if (full_pat.front() != '*') full_pat = "*" + full_pat;
+            if (full_pat.back() != '*') full_pat = full_pat + "*";
+            
+            if (WildcardMatch(full_pat.c_str(), lower_path.c_str())) {
                 return true;
             }
-        } 
-        // Substring match for normal words without wildcards
-        else if (lp.find('*') == std::string::npos) {
-            if (lower.find(lp) != std::string::npos) return true;
+        } else {
+            // Otherwise, perform a simple substring match
+            if (lower_path.find(lower_pat) != std::string::npos) {
+                return true;
+            }
         }
     }
     return false;

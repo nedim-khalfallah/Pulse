@@ -182,8 +182,12 @@ void ConfigManager::SetDefaults(AgentConfig& c) {
         "wbem",
         "sru",
         "antigravity",
-        "AppData\\\\Local\\\\Temp",
-        "AppData\\\\Local\\\\Google",
+        "AppData\\Local\\Temp",
+        "AppData\\Local\\Google",
+        "System32\\LogFiles",
+        "System32\\spool",
+        "System32\\catroot",
+        "System32\\config\\systemprofile",
         "index-dir"
     };
     c.host_collectors.network_monitoring.enabled = true;
