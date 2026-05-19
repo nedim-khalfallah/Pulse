@@ -1,10 +1,57 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { ShieldCheck, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { metricsService } from '@/lib/api-services';
 
 export default function SecurityStatusWidget() {
-    // Mock status logic
-    const status: 'secure' | 'degraded' | 'critical' = 'degraded';
+    const [metrics, setMetrics] = useState<{
+        totalAlerts24h: number;
+        criticalAlerts: number;
+        highAlerts: number;
+        mediumAlerts: number;
+        lowAlerts: number;
+        activeSensors: number;
+        totalSensors: number;
+        eventsToday: number;
+    } | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        let isMounted = true;
+        async function fetchMetrics() {
+            try {
+                const data = await metricsService.getDashboardMetrics();
+                if (isMounted) {
+                    setMetrics(data);
+                }
+            } catch (err) {
+                console.error('Failed to load dashboard metrics for security status:', err);
+            } finally {
+                if (isMounted) {
+                    setLoading(false);
+                }
+            }
+        }
+        fetchMetrics();
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    let status: 'secure' | 'degraded' | 'critical' = 'secure';
+    let subtext = 'All defenses operational. No critical threats.';
+
+    if (metrics) {
+        const offlineCount = metrics.totalSensors - metrics.activeSensors;
+        if (metrics.criticalAlerts > 0) {
+            status = 'critical';
+            subtext = `${metrics.criticalAlerts} critical warning${metrics.criticalAlerts > 1 ? 's' : ''} detected. Action required.`;
+        } else if (offlineCount > 0) {
+            status = 'degraded';
+            subtext = `${offlineCount} device${offlineCount > 1 ? 's' : ''} unreachable. Monitoring active.`;
+        }
+    }
 
     const config = {
         secure: {
@@ -12,26 +59,40 @@ export default function SecurityStatusWidget() {
             bg: 'rgba(34, 197, 94, 0.1)',
             icon: ShieldCheck,
             text: 'System Secure',
-            subtext: 'All defenses operational. No critical threats.'
+            subtext: subtext
         },
         degraded: {
             color: 'var(--status-warning)',
             bg: 'rgba(234, 179, 8, 0.1)',
             icon: AlertTriangle,
             text: 'System Degraded',
-            subtext: '2 sensors unreachable. Monitoring active.'
+            subtext: subtext
         },
         critical: {
             color: 'var(--status-critical)',
             bg: 'rgba(239, 68, 68, 0.1)',
             icon: ShieldAlert,
             text: 'Under Attack',
-            subtext: 'Multiple critical vectors detected. Action required.'
+            subtext: subtext
         }
     };
 
     const current = config[status];
     const Icon = current.icon;
+
+    if (loading) {
+        return (
+            <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: '100%',
+                color: 'var(--text-secondary)'
+            }}>
+                Loading status...
+            </div>
+        );
+    }
 
     return (
         <div style={{

@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import ReactGridLayout, { Layout } from 'react-grid-layout';
+import ReactGridLayout, { Layout, useContainerWidth } from 'react-grid-layout';
 import { Plus, Save } from 'lucide-react';
 import { useTranslation } from '@/i18n/provider';
 import {
@@ -88,6 +88,7 @@ export default function DashboardPage() {
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [customLayouts, setCustomLayouts] = useState<CustomLayout[]>([]);
   const [currentLayoutName, setCurrentLayoutName] = useState<string>('Morning Briefing');
+  const { width, containerRef } = useContainerWidth();
   const { t } = useTranslation();
 
   // Load saved layout on mount
@@ -95,6 +96,10 @@ export default function DashboardPage() {
     const savedLayout = loadLayout();
     if (savedLayout) {
       setLayout(savedLayout);
+    }
+    const savedName = localStorage.getItem('vetraguard-current-layout-name');
+    if (savedName) {
+      setCurrentLayoutName(savedName);
     }
     setCustomLayouts(loadCustomLayouts());
     setMounted(true);
@@ -104,7 +109,9 @@ export default function DashboardPage() {
     const newLayout = LAYOUT_PRESETS[preset].layout;
     setLayout(newLayout);
     saveLayout(newLayout);
-    setCurrentLayoutName(LAYOUT_PRESETS[preset].name);
+    const name = LAYOUT_PRESETS[preset].name;
+    setCurrentLayoutName(name);
+    localStorage.setItem('vetraguard-current-layout-name', name);
     setIsTemplateMenuOpen(false);
   };
 
@@ -112,6 +119,7 @@ export default function DashboardPage() {
     saveCustomLayout(name, layout);
     setCustomLayouts(loadCustomLayouts());
     setCurrentLayoutName(name);
+    localStorage.setItem('vetraguard-current-layout-name', name);
     setIsSaveModalOpen(false);
   };
 
@@ -121,13 +129,22 @@ export default function DashboardPage() {
       setLayout(custom.layout);
       saveLayout(custom.layout);
       setCurrentLayoutName(name);
+      localStorage.setItem('vetraguard-current-layout-name', name);
       setIsTemplateMenuOpen(false);
     }
   };
 
   const handleDeleteCustomLayout = (name: string) => {
     deleteCustomLayout(name);
-    setCustomLayouts(loadCustomLayouts());
+    const updated = loadCustomLayouts();
+    setCustomLayouts(updated);
+    if (currentLayoutName === name) {
+      const defaultName = 'Morning Briefing';
+      setCurrentLayoutName(defaultName);
+      localStorage.setItem('vetraguard-current-layout-name', defaultName);
+      setLayout(DEFAULT_LAYOUT);
+      saveLayout(DEFAULT_LAYOUT);
+    }
   };
 
   // Save layout when edit mode is toggled off
@@ -244,6 +261,7 @@ export default function DashboardPage() {
                 </button>
                 {isTemplateMenuOpen && (
                   <div className={styles.templateDropdown}>
+                    <div className={styles.dropdownHeader}>System Presets</div>
                     {(Object.keys(LAYOUT_PRESETS) as PresetType[]).map((preset) => (
                       <button
                         key={preset}
@@ -253,6 +271,33 @@ export default function DashboardPage() {
                         {LAYOUT_PRESETS[preset].name}
                       </button>
                     ))}
+                    
+                    <div className={styles.dropdownHeader} style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--border-primary)' }}>Saved Layouts</div>
+                    {customLayouts.length === 0 ? (
+                      <div className={styles.emptySavedText}>No saved layouts</div>
+                    ) : (
+                      customLayouts.map((custom) => (
+                        <div key={custom.name} className={styles.customLayoutItem}>
+                          <button
+                            className={styles.templateItem}
+                            onClick={() => loadCustomLayout(custom.name)}
+                            style={{ flex: 1, paddingRight: '4px' }}
+                          >
+                            📁 {custom.name}
+                          </button>
+                          <button
+                            className={styles.deleteLayoutBtn}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteCustomLayout(custom.name);
+                            }}
+                            title="Delete custom layout"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      ))
+                    )}
                   </div>
                 )}
               </div>
@@ -262,47 +307,52 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className={`${styles.gridContainer} ${isEditMode ? styles.editMode : ''}`}>
-        <ReactGridLayout
-          className={styles.grid}
-          layout={gridLayout}
-          cols={12}
-          rowHeight={100}
-          width={1400}
-          isDraggable={isEditMode}
-          isResizable={isEditMode}
-          static={!isEditMode}
-          onLayoutChange={handleLayoutChange}
-          draggableHandle={`.${styles.dragHandle}`}
-          margin={[16, 16]}
-          containerPadding={[0, 0]}
-          compactType={null}
-          preventCollision={true}
-          useCSSTransforms={true}
-          isDroppable={false}
-        >
-          {layout.map((item) => {
-            const WidgetComponent = WIDGET_COMPONENTS[item.type];
-            const widgetConfig = WIDGET_REGISTRY[item.type];
+      <div 
+        ref={containerRef}
+        className={`${styles.gridContainer} ${isEditMode ? styles.editMode : ''}`}
+      >
+        {width > 0 && (
+          <ReactGridLayout
+            className={styles.grid}
+            layout={gridLayout}
+            width={width}
+            cols={12}
+            rowHeight={100}
+            isDraggable={isEditMode}
+            isResizable={isEditMode}
+            static={!isEditMode}
+            onLayoutChange={handleLayoutChange}
+            draggableHandle={`.${styles.dragHandle}`}
+            margin={[16, 16]}
+            containerPadding={[0, 0]}
+            compactType="vertical"
+            preventCollision={false}
+            useCSSTransforms={true}
+            isDroppable={false}
+          >
+            {layout.map((item) => {
+              const WidgetComponent = WIDGET_COMPONENTS[item.type];
+              const widgetConfig = WIDGET_REGISTRY[item.type];
 
-            return (
-              <div
-                key={item.i}
-                className={isEditMode ? styles.dragHandle : styles.staticWidget}
-                style={{ pointerEvents: isEditMode ? 'auto' : 'auto' }}
-              >
-                <WidgetContainer
-                  id={item.i}
-                  title={t(`widgets.${item.type.replace(/-/g, '')}.name`).includes('widgets.') ? widgetConfig.name : t(`widgets.${item.type.replace(/-/g, '')}.name`)}
-                  isEditMode={isEditMode}
-                  onRemove={() => handleRemoveWidget(item.i)}
+              return (
+                <div
+                  key={item.i}
+                  className={isEditMode ? styles.dragHandle : styles.staticWidget}
+                  style={{ pointerEvents: isEditMode ? 'auto' : 'auto' }}
                 >
-                  <WidgetComponent />
-                </WidgetContainer>
-              </div>
-            );
-          })}
-        </ReactGridLayout>
+                  <WidgetContainer
+                    id={item.i}
+                    title={t(`widgets.${item.type.replace(/-/g, '')}.name`).includes('widgets.') ? widgetConfig.name : t(`widgets.${item.type.replace(/-/g, '')}.name`)}
+                    isEditMode={isEditMode}
+                    onRemove={() => handleRemoveWidget(item.i)}
+                  >
+                    <WidgetComponent />
+                  </WidgetContainer>
+                </div>
+              );
+            })}
+          </ReactGridLayout>
+        )}
       </div>
 
       <AddWidgetMenu

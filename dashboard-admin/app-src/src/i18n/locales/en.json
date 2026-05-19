@@ -62,85 +62,89 @@
             "chart": "Charts",
             "info": "Information"
         },
-        "alertsKpi": {
-            "name": "Total Alerts",
-            "description": "Display total alert count"
+        "alertskpi": {
+            "name": "Total Alerts Today",
+            "description": "Number of safety warnings detected today"
         },
-        "criticalKpi": {
-            "name": "Critical Alerts",
-            "description": "Show critical severity alerts"
+        "criticalkpi": {
+            "name": "Urgent Risks Found",
+            "description": "Safety warnings requiring immediate attention"
         },
-        "sensorsKpi": {
-            "name": "Active Sensors",
-            "description": "Monitor active sensor count"
+        "sensorskpi": {
+            "name": "Active Protection Guards",
+            "description": "Connected and active monitoring devices"
         },
-        "eventsKpi": {
-            "name": "Events Today",
-            "description": "Total events processed today"
+        "eventskpi": {
+            "name": "Network Activities Monitored",
+            "description": "Total background activities checked today"
         },
-        "trafficChart": {
-            "name": "Traffic Chart",
-            "description": "Real-time network traffic visualization"
+        "trafficchart": {
+            "name": "Security Warnings Traffic Chart",
+            "description": "Timeline of safety warnings over the last 24 hours"
         },
-        "threatDistribution": {
-            "name": "Threat Distribution",
-            "description": "Alert severity distribution"
+        "threatdistribution": {
+            "name": "Severity Levels Overview",
+            "description": "Breakdown of warnings from low to critical severity"
         },
-        "priorityThreats": {
-            "name": "Priority Threats",
-            "description": "Top priority security threats"
+        "prioritythreats": {
+            "name": "Top Urgent Tasks",
+            "description": "Most important items that need to be resolved"
         },
-        "networkHealth": {
-            "name": "Network Health",
-            "description": "Overall network health status"
+        "networkhealth": {
+            "name": "Connection & Network Status",
+            "description": "Operational health of your network and servers"
         },
         "clock": {
             "name": "System Clock",
-            "description": "Current system time"
+            "description": "Current local standard time"
         },
-        "systemHealth": {
-            "name": "System Health",
-            "description": "Backend system status"
+        "systemhealth": {
+            "name": "Protection System Health",
+            "description": "Uptime and status of background protection systems"
         },
-        "securityScore": {
-            "name": "Security Score",
-            "description": "Overall security rating"
+        "securityscore": {
+            "name": "Overall Safety Rating",
+            "description": "Safety percentage based on current warning levels"
         },
-        "securityStatus": {
-            "name": "System Status",
-            "description": "Overall system security status"
+        "securitystatus": {
+            "name": "System Defense Status",
+            "description": "Current real-time status of your system defenses"
         },
-        "activeThreats": {
-            "name": "Active Threats",
-            "description": "Detailed threat counter with trends"
+        "activethreats": {
+            "name": "Current Safety Risks",
+            "description": "Active risks categorized by threat type"
         },
-        "alertsTimeline": {
-            "name": "Alert Timeline",
-            "description": "Time-based view of recent alerts"
+        "alertstimeline": {
+            "name": "Recent Security Log Timeline",
+            "description": "Visual timeline showing when alerts were detected"
         },
-        "anomalyScore": {
-            "name": "ML Anomaly Score",
-            "description": "AI-driven anomaly detection score"
+        "anomalyscore": {
+            "name": "Unusual Activity Score",
+            "description": "AI-driven score measuring abnormal activities"
         },
-        "topTalkers": {
-            "name": "Top Talkers",
-            "description": "Highest volume network sources"
+        "toptalkers": {
+            "name": "Busiest Network Devices",
+            "description": "Devices sending or receiving the most network data"
         },
-        "suspiciousProcesses": {
-            "name": "Suspicious Processes",
-            "description": "Processes with high risk scores"
+        "suspiciousprocesses": {
+            "name": "Unusual Background App Activities",
+            "description": "Active programs showing abnormal or risky behavior"
         },
-        "aiInsight": {
-            "name": "AI Insight",
-            "description": "Contextual AI explanation of alerts"
+        "aiinsight": {
+            "name": "Smart AI Security Advisor",
+            "description": "Clear, plain-English AI explanations of active issues"
         },
-        "securityDigest": {
-            "name": "Daily Security Digest",
-            "description": "SME-friendly daily summary"
+        "securitydigest": {
+            "name": "Daily Safety Report Summary",
+            "description": "A friendly daily summary of system operations"
         },
-        "recommendedActions": {
-            "name": "Recommended Actions",
-            "description": "Prioritized actionable items"
+        "recommendedactions": {
+            "name": "How to Improve Safety Checklist",
+            "description": "Clear, step-by-step actions to make your system safer"
+        },
+        "mlthreatclasses": {
+            "name": "AI Attack Analysis Breakdown",
+            "description": "Visual breakdown of attack categories classified by the AI engine"
         }
     },
     "layouts": {

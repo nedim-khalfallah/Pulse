@@ -1,11 +1,38 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { Activity, Globe, Shield } from 'lucide-react';
-import { mockSensors } from '@/lib/mock-data';
+import { sensorsService } from '@/lib/api-services';
+import { Sensor } from '@/lib/types';
 import styles from '@/app/page.module.css';
 
 export default function NetworkHealthWidget() {
-    const problemSensors = mockSensors.filter(s => s.status !== 'online');
+    const [sensors, setSensors] = useState<Sensor[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        let isMounted = true;
+        async function fetchSensors() {
+            try {
+                const data = await sensorsService.getSensors();
+                if (isMounted) {
+                    setSensors(data);
+                }
+            } catch (err) {
+                console.error('Failed to load network health sensors:', err);
+            } finally {
+                if (isMounted) {
+                    setLoading(false);
+                }
+            }
+        }
+        fetchSensors();
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    const problemSensors = sensors.filter(s => s.status !== 'online' && s.status !== 'active');
 
     return (
         <div className={styles.coolCard}>
@@ -14,7 +41,11 @@ export default function NetworkHealthWidget() {
                 <Globe size={16} className={styles.cardIcon} />
             </div>
 
-            {problemSensors.length === 0 ? (
+            {loading ? (
+                <div className={styles.healthyState}>
+                    <p>Loading...</p>
+                </div>
+            ) : problemSensors.length === 0 ? (
                 <div className={styles.healthyState}>
                     <div className={styles.healthyIcon}>
                         <Shield size={32} />
@@ -33,7 +64,7 @@ export default function NetworkHealthWidget() {
                                 <div className={styles.sensorName}>{sensor.hostname}</div>
                                 <div className={styles.sensorMeta}>{sensor.ipAddress}</div>
                             </div>
-                            <span className={`${styles.statusBadge} ${styles[sensor.status]}`}>
+                            <span className={`${styles.statusBadge} ${styles[sensor.status] || styles.offline}`}>
                                 {sensor.status}
                             </span>
                         </div>

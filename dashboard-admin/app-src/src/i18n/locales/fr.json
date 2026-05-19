@@ -60,85 +60,89 @@
             "chart": "Graphiques",
             "info": "Information"
         },
-        "alertsKpi": {
-            "name": "Total des alertes",
-            "description": "Afficher le nombre total d'alertes"
+        "alertskpi": {
+            "name": "Total des alertes aujourd'hui",
+            "description": "Nombre de messages de sécurité détectés aujourd'hui"
         },
-        "criticalKpi": {
-            "name": "Alertes critiques",
-            "description": "Afficher les alertes de sévérité critique"
+        "criticalkpi": {
+            "name": "Risques urgents détectés",
+            "description": "Messages de sécurité nécessitant une attention immédiate"
         },
-        "sensorsKpi": {
-            "name": "Capteurs actifs",
-            "description": "Surveiller le nombre de capteurs actifs"
+        "sensorskpi": {
+            "name": "Gardiens de protection actifs",
+            "description": "Appareils de surveillance connectés et actifs"
         },
-        "eventsKpi": {
-            "name": "Événements du jour",
-            "description": "Total des événements traités aujourd'hui"
+        "eventskpi": {
+            "name": "Activités réseau surveillées",
+            "description": "Total des activités d'arrière-plan vérifiées aujourd'hui"
         },
-        "trafficChart": {
-            "name": "Graphique de trafic",
-            "description": "Visualisation du trafic réseau en temps réel"
+        "trafficchart": {
+            "name": "Graphique de trafic des alertes",
+            "description": "Chronologie des alertes de sécurité au cours des dernières 24 heures"
         },
-        "threatDistribution": {
-            "name": "Distribution des menaces",
-            "description": "Distribution de la sévérité des alertes"
+        "threatdistribution": {
+            "name": "Aperçu des niveaux de gravité",
+            "description": "Répartition des alertes de la gravité faible à critique"
         },
-        "priorityThreats": {
-            "name": "Menaces prioritaires",
-            "description": "Menaces de sécurité les plus prioritaires"
+        "prioritythreats": {
+            "name": "Tâches urgentes principales",
+            "description": "Éléments les plus importants à résoudre"
         },
-        "networkHealth": {
-            "name": "Santé du réseau",
-            "description": "État général de la santé du réseau"
+        "networkhealth": {
+            "name": "Statut de connexion et réseau",
+            "description": "Santé opérationnelle de votre réseau et de vos serveurs"
         },
         "clock": {
             "name": "Horloge système",
-            "description": "Heure système actuelle"
+            "description": "Heure locale standard actuelle"
         },
-        "systemHealth": {
-            "name": "Santé du système",
-            "description": "État du système backend"
+        "systemhealth": {
+            "name": "Santé du système de protection",
+            "description": "Temps de fonctionnement et état des systèmes de protection en arrière-plan"
         },
-        "securityScore": {
-            "name": "Score de sécurité",
-            "description": "Évaluation globale de la sécurité"
+        "securityscore": {
+            "name": "Score global de sécurité",
+            "description": "Pourcentage de sécurité basé sur les niveaux d'alerte actuels"
         },
-        "securityStatus": {
-            "name": "État du système",
-            "description": "État global de la sécurité du système"
+        "securitystatus": {
+            "name": "Statut de défense du système",
+            "description": "Statut en temps réel des défenses de votre système"
         },
-        "activeThreats": {
-            "name": "Menaces actives",
-            "description": "Compteur détaillé des menaces avec tendances"
+        "activethreats": {
+            "name": "Risques de sécurité actuels",
+            "description": "Risques actifs classés par type de menace"
         },
-        "alertsTimeline": {
-            "name": "Chronologie des alertes",
-            "description": "Vue temporelle des alertes récentes"
+        "alertstimeline": {
+            "name": "Chronologie du journal de sécurité récent",
+            "description": "Chronologie visuelle montrant quand les alertes ont été détectées"
         },
-        "anomalyScore": {
-            "name": "Score d'anomalie ML",
-            "description": "Score de détection d'anomalie piloté par IA"
+        "anomalyscore": {
+            "name": "Score d'activité inhabituelle",
+            "description": "Score piloté par l'IA mesurant les activités anormales"
         },
-        "topTalkers": {
-            "name": "Principaux émetteurs",
-            "description": "Sources réseau à volume le plus élevé"
+        "toptalkers": {
+            "name": "Appareils réseau les plus actifs",
+            "description": "Appareils envoyant ou recevant le plus de données réseau"
         },
-        "suspiciousProcesses": {
-            "name": "Processus suspects",
-            "description": "Processus avec scores de risque élevés"
+        "suspiciousprocesses": {
+            "name": "Activités d'applications en arrière-plan inhabituelles",
+            "description": "Programmes actifs présentant un comportement anormal ou risqué"
         },
-        "aiInsight": {
-            "name": "Analyse IA",
-            "description": "Explication contextuelle des alertes par IA"
+        "aiinsight": {
+            "name": "Conseiller de sécurité intelligent IA",
+            "description": "Explications IA claires et simples en français des problèmes actifs"
         },
-        "securityDigest": {
-            "name": "Résumé de sécurité quotidien",
-            "description": "Résumé quotidien accessible aux PME"
+        "securitydigest": {
+            "name": "Résumé du rapport de sécurité quotidien",
+            "description": "Un résumé quotidien convivial des opérations système"
         },
-        "recommendedActions": {
-            "name": "Actions recommandées",
-            "description": "Éléments d'action priorisés"
+        "recommendedactions": {
+            "name": "Liste de contrôle pour améliorer la sécurité",
+            "description": "Actions claires et étape par étape pour rendre votre système plus sûr"
+        },
+        "mlthreatclasses": {
+            "name": "Répartition de l'analyse des attaques par IA",
+            "description": "Répartition visuelle des catégories d'attaques classées par le moteur d'IA"
         }
     },
     "layouts": {

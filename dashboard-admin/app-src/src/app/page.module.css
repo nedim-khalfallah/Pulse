@@ -620,3 +620,46 @@
 [data-theme='dark'] .templateItem:hover {
     color: var(--text-primary);
 }
+
+.dropdownHeader {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 6px 12px 2px 12px;
+}
+
+.customLayoutItem {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.deleteLayoutBtn {
+    background: none;
+    border: none;
+    color: var(--status-critical);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    transition: all var(--transition-fast);
+    opacity: 0.7;
+}
+
+.deleteLayoutBtn:hover {
+    background: rgba(239, 68, 68, 0.1);
+    opacity: 1;
+}
+
+.emptySavedText {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-tertiary);
+    padding: 8px 12px;
+    font-style: italic;
+}
