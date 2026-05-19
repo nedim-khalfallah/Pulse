@@ -110,7 +110,7 @@ class DetectionEngine:
         self.correlation_engine = CorrelationEngine(retention_minutes=retention_minutes)
 
         # Initialize alert generator
-        self.alert_generator = AlertGenerator(database=self.database)
+        self.alert_generator = AlertGenerator(database=self.database, config=self.config)
 
         # Initialize telemetry parser
         self.telemetry_parser = TelemetryParser()

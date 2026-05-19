@@ -202,7 +202,7 @@ class Database:
                 ) VALUES (
                     %(client_id)s, %(sensor_id)s, %(severity)s, %(current_state)s,
                     %(title)s, %(description)s, %(context)s, %(detected_at)s
-                )
+                ) RETURNING id
             """,
                 {
                     "client_id": client_id,  # ✅ Now uses looked-up client_id
@@ -216,13 +216,16 @@ class Database:
                 },
             )
 
+            inserted_id = cursor.fetchone()[0]
             self.conn.commit()
             cursor.close()
             logger.info(f"Successfully inserted alert: {alert.get('rule_name')}")
+            return inserted_id
 
         except Exception as e:
             logger.error(f"Failed to insert alert: {e}")
             self.conn.rollback()
+            return None
 
     def get_recent_alerts(self, limit: int = 100) -> list:
         """Get recent alerts from database using backend schema."""

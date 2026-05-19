@@ -1,0 +1,9 @@
+{
+  "CredentialDumping": 0.7235778570175171,
+  "DefenseEvasion": 0.7059648633003235,
+  "Execution": 0.65,
+  "LateralMovement": 0.80,
+  "Persistence": 0.75,
+  "ProcessInjection": 0.37405499815940857,
+  "Exfiltration": 0.60
+}

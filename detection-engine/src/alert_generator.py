@@ -6,9 +6,11 @@ Generates and manages security alerts based on rule matches.
 
 import logging
 import uuid
+import os
+import json
 from datetime import datetime
 from typing import Dict, List, Any, Optional
-
+from psycopg2.extras import Json
 
 logger = logging.getLogger(__name__)
 
@@ -16,19 +18,30 @@ logger = logging.getLogger(__name__)
 class AlertGenerator:
     """Generates structured security alerts from rule matches."""
 
-    def __init__(self, database=None):
+    def __init__(self, database=None, config=None):
         """
         Initialize alert generator.
 
         Args:
             database: Database connection for storing alerts (optional)
+            config: Configuration dictionary (optional)
         """
         self.database = database
-        self.recent_alerts = {}  # For deduplication
-        self.dedup_window = 60  # seconds
+        self.config = config or {}
+        self.recent_alerts = {}  # For classic deduplication
+        self.active_incidents = {}  # For process tree deduplication (key -> (db_id, timestamp, alert_dict))
+        
+        # Load deduplication window and escalation gating from config
+        alerts_config = self.config.get("alerts", {})
+        self.dedup_window = alerts_config.get("deduplication_window", 120)
+        
+        escalation_config = alerts_config.get("escalation", {})
+        self.require_rule_match = escalation_config.get("require_rule_match", True)
+        self.ml_only_min_confidence = escalation_config.get("ml_only_min_confidence", 0.85)
+        self.hybrid_min_confidence = escalation_config.get("hybrid_min_confidence", 0.55)
 
     def generate_alert(self, match: Dict[str, Any], detection_source: str = "rule",
-                       ml_prediction: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                       ml_prediction: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
         """
         Generate an alert from a rule match.
 
@@ -36,7 +49,7 @@ class AlertGenerator:
             match: Rule match containing rule and event data
 
         Returns:
-            Structured alert dictionary
+            Structured alert dictionary or None if suppressed
         """
         rule = match["rule"]
         event = match["event"]
@@ -87,17 +100,36 @@ class AlertGenerator:
         if "mitre_attack" in rule:
             alert["mitre_attack"] = rule["mitre_attack"]
 
-        # Check for deduplication
+        # ── 1. Contextual Suppression ──
+        if self._is_contextually_suppressed(alert):
+            return None
+
+        # ── 2. Confidence × Rule Escalation Gating (Hybrid Downgrade Check) ──
+        if detection_source == "hybrid" and ml_prediction:
+            confidence = ml_prediction.get("ml_confidence", 0.0)
+            if confidence < self.hybrid_min_confidence:
+                # Downgrade to rule-only alert to preserve signature logic untouched
+                logger.info(f"Hybrid alert downgraded to rule-only (confidence {confidence:.2f} < {self.hybrid_min_confidence})")
+                self._write_to_suppressed_audit_log(alert, "escalation_gating_hybrid_downgrade")
+                alert["detection_source"] = "rule"
+                alert.pop("ml_class", None)
+                alert.pop("ml_confidence", None)
+                alert.pop("ml_probabilities", None)
+                alert.pop("ml_attack_confidence", None)
+                alert["description"] = self._generate_description(rule, event, detection_source="rule")
+
+        # ── 3. Deduplication ──
         if self._is_duplicate(alert):
             logger.debug(f"Duplicate alert suppressed: {alert['rule_name']}")
             return None
 
         # Store in database if available
+        db_id = None
         if self.database:
-            self._store_alert(alert)
+            db_id = self._store_alert(alert)
 
         # Track for deduplication
-        self._track_alert(alert)
+        self._track_alert(alert, db_id)
 
         logger.info(
             f"Generated alert: {alert['rule_name']} (severity: {alert['severity']})"
@@ -114,7 +146,7 @@ class AlertGenerator:
             event: Source telemetry event
 
         Returns:
-            Structured alert dict or None if deduplicated
+            Structured alert dict or None if deduplicated or gated
         """
         ml_class = ml_prediction.get("ml_class", "Unknown")
         confidence = ml_prediction.get("ml_confidence", 0.0)
@@ -173,16 +205,28 @@ class AlertGenerator:
             "ioc_source": event.get("ioc_source"),
         }
 
-        # Deduplication
+        # ── 1. Contextual Suppression ──
+        if self._is_contextually_suppressed(alert):
+            return None
+
+        # ── 2. Confidence × Rule Escalation Gating ──
+        # ML-only alerts require a minimum confidence of 0.85 to reach the dashboard
+        if confidence < self.ml_only_min_confidence:
+            logger.info(f"ML-only alert gated (confidence {confidence:.2f} < {self.ml_only_min_confidence})")
+            self._write_to_suppressed_audit_log(alert, "escalation_gating_ml_only_confidence")
+            return None
+
+        # ── 3. Deduplication ──
         if self._is_duplicate(alert):
             logger.debug(f"Duplicate ML alert suppressed: {ml_class}")
             return None
 
         # Store in database
+        db_id = None
         if self.database:
-            self._store_alert(alert)
+            db_id = self._store_alert(alert)
 
-        self._track_alert(alert)
+        self._track_alert(alert, db_id)
 
         logger.info(f"Generated ML alert: {ml_class} (confidence: {confidence:.1%}, severity: {severity})")
         return alert
@@ -210,10 +254,6 @@ class AlertGenerator:
     ) -> str:
         """
         Generate a human-readable alert description.
-
-        For rule-only alerts: expands the rule template with event fields.
-        For ML-only alerts:   describes the model output.
-        For hybrid alerts:    combines both with a detailed multi-section layout.
         """
         sensor_type = event.get("sensor_type", "unknown").upper()
         src_ip = event.get("src_ip") or event.get("source_ip", "")
@@ -251,38 +291,163 @@ class AlertGenerator:
             return f"{rule_desc}  \n[NETWORK] {network_context}"
         return rule_desc
 
+    def _get_dedup_key(self, alert: Dict[str, Any]) -> str:
+        """Extract ParentProcessId + SessionId + RootThreatClass for deduplication."""
+        event = alert.get("raw_event", alert)
+        
+        # Get parent process ID
+        parent_process_id = event.get("parent_process_id") or "0"
+        
+        # Get session ID
+        session_id = event.get("session_id") or "0"
+        
+        # Get root threat class
+        threat_class = alert.get("ml_class")
+        if not threat_class:
+            tags = alert.get("tags", [])
+            for tag in ["execution", "persistence", "lateral_movement", "credential_theft", "credential_access", "privilege_escalation"]:
+                if tag in tags:
+                    threat_class = tag.title()
+                    break
+        if not threat_class:
+            threat_class = "Unknown"
+            
+        return f"{parent_process_id}:{session_id}:{threat_class}"
+
     def _is_duplicate(self, alert: Dict[str, Any]) -> bool:
         """Check if alert is a duplicate within the deduplication window."""
-        key = f"{alert['rule_id']}:{alert.get('source_ip')}:{alert.get('destination_ip')}"
-
-        if key in self.recent_alerts:
-            last_time = self.recent_alerts[key]
-            current_time = datetime.now().timestamp()
-
+        current_time = datetime.now().timestamp()
+        
+        # 1. Try Process Tree Deduplication
+        dedup_key = self._get_dedup_key(alert)
+        if dedup_key in self.active_incidents:
+            parent_alert_id, last_time, parent_alert = self.active_incidents[dedup_key]
             if (current_time - last_time) < self.dedup_window:
+                # Collapse child process alert into parent's context
+                if parent_alert_id:
+                    self._update_alert_evidence(parent_alert_id, alert)
+                self._write_to_suppressed_audit_log(alert, "process_tree_deduplication")
                 return True
-
+                
+        # 2. Fallback to classic rule/IP-based deduplication
+        fallback_key = f"{alert['rule_id']}:{alert.get('source_ip')}:{alert.get('destination_ip')}"
+        if fallback_key in self.recent_alerts:
+            last_time = self.recent_alerts[fallback_key]
+            if (current_time - last_time) < self.dedup_window:
+                self._write_to_suppressed_audit_log(alert, "rule_ip_deduplication")
+                return True
+                
         return False
 
-    def _track_alert(self, alert: Dict[str, Any]):
+    def _track_alert(self, alert: Dict[str, Any], db_id: Optional[Any] = None):
         """Track alert for deduplication."""
-        key = f"{alert['rule_id']}:{alert.get('source_ip')}:{alert.get('destination_ip')}"
-        self.recent_alerts[key] = datetime.now().timestamp()
-
-        # Clean up old entries
         current_time = datetime.now().timestamp()
-        to_remove = []
-        for k, t in self.recent_alerts.items():
-            if (current_time - t) > self.dedup_window * 2:
-                to_remove.append(k)
+        
+        # Track for process tree deduplication
+        dedup_key = self._get_dedup_key(alert)
+        self.active_incidents[dedup_key] = (db_id, current_time, alert)
+        
+        # Track for classic deduplication
+        fallback_key = f"{alert['rule_id']}:{alert.get('source_ip')}:{alert.get('destination_ip')}"
+        self.recent_alerts[fallback_key] = current_time
 
-        for k in to_remove:
+        # Clean up old entries to prevent memory leak
+        to_remove_recent = [k for k, t in self.recent_alerts.items() if (current_time - t) > self.dedup_window * 2]
+        for k in to_remove_recent:
             del self.recent_alerts[k]
+            
+        to_remove_incidents = [k for k, (_, t, _) in self.active_incidents.items() if (current_time - t) > self.dedup_window * 2]
+        for k in to_remove_incidents:
+            del self.active_incidents[k]
 
-    def _store_alert(self, alert: Dict[str, Any]):
-        """Store alert in database."""
+    def _is_contextually_suppressed(self, alert: Dict[str, Any]) -> bool:
+        """Check for contextual suppression rules."""
+        event = alert.get("raw_event", alert)
+        
+        # 1. Suppress LateralMovement alerts where the parent is powershell.exe and command line references PSReadLine or profile.ps1
+        threat_class = alert.get("ml_class")
+        tags_lower = [t.lower() for t in alert.get("tags", [])]
+        
+        # Get parent process name
+        parent_process = str(event.get("parent_image") or event.get("parent_process_name") or "").lower()
+        parent_basename = parent_process.split("/")[-1].split("\\")[-1]
+        
+        cmdline = str(event.get("cmdline") or event.get("command_line") or event.get("CommandLine") or "").lower()
+        
+        if threat_class == "LateralMovement" or "lateralmovement" in tags_lower:
+            if parent_basename == "powershell.exe" and ("psreadline" in cmdline or "profile.ps1" in cmdline):
+                logger.info(f"Contextual suppression matched (LateralMovement powershell noise): {cmdline}")
+                self._write_to_suppressed_audit_log(alert, "contextual_suppression_lateral_movement_powershell")
+                return True
+                
+        # 2. Suppress Persistence alerts where target registry object is under HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer and event type is RegQueryValue
+        if threat_class == "Persistence" or "persistence" in tags_lower:
+            target_object = str(event.get("target_object") or event.get("TargetObject") or "").lower()
+            event_type = str(event.get("event_type") or event.get("type") or "").lower()
+            
+            is_reg_query = "regqueryvalue" in event_type or "query" in event_type
+            
+            if "hkcu\\software\\microsoft\\windows\\currentversion\\explorer" in target_object and is_reg_query:
+                logger.info(f"Contextual suppression matched (Persistence registry read): {target_object}")
+                self._write_to_suppressed_audit_log(alert, "contextual_suppression_persistence_registry_read")
+                return True
+                
+        return False
+
+    def _update_alert_evidence(self, alert_id: str, child_alert: Dict[str, Any]):
+        """Collapse child process alert into parent incident's JSONB context in PostgreSQL."""
+        if not self.database or not self.database.conn:
+            return
+        try:
+            cursor = self.database.conn.cursor()
+            cursor.execute("SELECT context FROM alerts WHERE id = %s", (alert_id,))
+            row = cursor.fetchone()
+            if row:
+                context = row[0]
+                if not isinstance(context, dict):
+                    context = {}
+                
+                # Append supporting evidence
+                evidence = context.get("supporting_evidence", [])
+                evidence.append({
+                    "timestamp": child_alert.get("timestamp"),
+                    "rule_name": child_alert.get("rule_name"),
+                    "ml_class": child_alert.get("ml_class"),
+                    "ml_confidence": child_alert.get("ml_confidence"),
+                    "description": child_alert.get("description"),
+                    "raw_event": child_alert.get("raw_event", {})
+                })
+                context["supporting_evidence"] = evidence
+                
+                cursor.execute(
+                    "UPDATE alerts SET context = %s WHERE id = %s",
+                    (Json(context), alert_id)
+                )
+                self.database.conn.commit()
+                logger.info(f"Collapsed alert {child_alert.get('rule_name')} as supporting evidence for incident {alert_id}")
+            cursor.close()
+        except Exception as e:
+            logger.error(f"Failed to update alert evidence in DB: {e}")
+
+    def _write_to_suppressed_audit_log(self, alert: Dict[str, Any], reason: str):
+        """Append suppressed/deduplicated alert details to a separate negative-training audit log."""
+        log_file = "suppressed_alerts_audit.jsonl"
+        try:
+            log_entry = {
+                "suppression_reason": reason,
+                "suppressed_at": datetime.now().isoformat(),
+                "alert": alert
+            }
+            with open(log_file, "a") as f:
+                f.write(json.dumps(log_entry) + "\n")
+        except Exception as e:
+            logger.error(f"Failed to write to suppressed audit log: {e}")
+
+    def _store_alert(self, alert: Dict[str, Any]) -> Optional[Any]:
+        """Store alert in database and return generated DB ID."""
         try:
             if self.database:
-                self.database.insert_alert(alert)
+                return self.database.insert_alert(alert)
         except Exception as e:
             logger.error(f"Failed to store alert in database: {e}")
+        return None
