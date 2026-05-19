@@ -1,5 +1,5 @@
 """
-VetraGuard Detection Engine - Alert Generator
+Pulse Detection Engine - Alert Generator
 
 Generates and manages security alerts based on rule matches.
 """
@@ -13,6 +13,56 @@ from typing import Dict, List, Any, Optional
 from psycopg2.extras import Json
 
 logger = logging.getLogger(__name__)
+
+# Human-friendly descriptions of threats classified by ML models
+THREAT_DESCRIPTIONS = {
+    "CredentialDumping": "Active harvesting of passwords, hashes, or security tokens from system memory (e.g., LSASS) or registry hives.",
+    "LateralMovement": "Unauthorized attempts to traverse the network, query domain controllers, or execute remote commands.",
+    "ProcessInjection": "Attempts to inject malicious code into a legitimate running process to evade security controls.",
+    "Execution": "Execution of suspicious command-line shells, administrative utilities (LOLBins), or obfuscated script commands.",
+    "DefenseEvasion": "Attempts to manipulate security controls, clear event logs, or hide administrative footprints.",
+    "Persistence": "System modifications (registry edits, scheduled tasks, startup folder edits) designed to maintain access post-reboot.",
+    "Exfiltration": "Detection of high-volume data transfers or DNS tunneling indicative of sensitive data loss."
+}
+
+# Actionable checklist recommendations for human analysts
+THREAT_ACTIONS = {
+    "CredentialDumping": [
+        "Isolate the affected endpoint from the network immediately.",
+        "Revoke active session tokens and force a password change for the compromised user account.",
+        "Inspect the endpoint's memory dumps and Windows security event 4688 logs to identify the dumping utility."
+    ],
+    "LateralMovement": [
+        "Audit network connections originating from the affected endpoint.",
+        "Check Active Directory logs for anomalous authentication requests from this source.",
+        "Block the suspicious destination IP or port at the local gateway."
+    ],
+    "ProcessInjection": [
+        "Analyze the target process memory space for injected threads.",
+        "Collect process dumps of the parent and target process.",
+        "Quarantine any untrusted executables initiating the memory operations."
+    ],
+    "Execution": [
+        "Verify the legitimacy of the executed command-line with the system administrator.",
+        "Check for secondary execution events or persistent connections.",
+        "Examine parent-child process mappings to trace the execution tree."
+    ],
+    "DefenseEvasion": [
+        "Check if security services (e.g. Windows Defender, Pulse Agent) were disabled.",
+        "Review backup logs for log tampering or event clearance actions.",
+        "Restore modified registry objects or system files."
+    ],
+    "Persistence": [
+        "Audit recently registered scheduled tasks, startup folders, and service changes.",
+        "Remove the specific persistence mechanism (registry path, binary file, task).",
+        "Investigate how the persistence agent achieved initial execution privilege."
+    ],
+    "Exfiltration": [
+        "Block the outbound destination IP and target port at your firewall.",
+        "Determine the volume and sensitivity of the data transmitted.",
+        "Audit any file sharing or cloud upload utility processes running on the host."
+    ]
+}
 
 
 class AlertGenerator:
@@ -153,8 +203,6 @@ class AlertGenerator:
         attack_conf = ml_prediction.get("ml_attack_confidence", confidence)
         sensor_type = event.get("sensor_type", "unknown")
         probs = ml_prediction.get("ml_probabilities", {})
-        src_ip = event.get("src_ip") or event.get("source_ip", "")
-        dst_ip = event.get("dst_ip") or event.get("destination_ip", "")
 
         # Map ML class to severity
         severity = self._ml_class_to_severity(ml_class)
@@ -168,17 +216,8 @@ class AlertGenerator:
             "severity": severity,
             "rule_id": f"ml-{ml_class.lower().replace(' ', '-')}",
             "rule_name": f"[ML] {ml_class} Detected",
-            "description": (
-                "\n".join([
-                    f"[ML DETECTION] {ml_class} identified on {sensor_type.upper()} sensor",
-                    f"[CONFIDENCE] {confidence:.1%}  |  attack score: {attack_conf:.1%}",
-                ] + (
-                    [f"[TOP CLASSES] " + "  |  ".join(
-                        f"{cls}: {p:.1%}" for cls, p in sorted(probs.items(), key=lambda x: -x[1])
-                    )] if probs else []
-                ) + (
-                    [f"[NETWORK] {src_ip} → {dst_ip}"] if src_ip or dst_ip else []
-                ))
+            "description": self._generate_ml_description(
+                ml_class, confidence, attack_conf, event, probs
             ),
             "sensor_id": event.get("sensor_id"),
             "sensor_type": sensor_type,
@@ -186,7 +225,7 @@ class AlertGenerator:
             "source_ip": event.get("src_ip") or event.get("source_ip"),
             "destination_ip": event.get("dst_ip") or event.get("destination_ip"),
             "raw_event": event.get("raw_event", event),
-            "recommended_actions": [],
+            "recommended_actions": THREAT_ACTIONS.get(ml_class, []),
             "status": "new",
             "tags": ["ml-detection", sensor_type, ml_class.lower()],
             "detection_source": "ml",
@@ -210,7 +249,6 @@ class AlertGenerator:
             return None
 
         # ── 2. Confidence × Rule Escalation Gating ──
-        # ML-only alerts require a minimum confidence of 0.85 to reach the dashboard
         if confidence < self.ml_only_min_confidence:
             logger.info(f"ML-only alert gated (confidence {confidence:.2f} < {self.ml_only_min_confidence})")
             self._write_to_suppressed_audit_log(alert, "escalation_gating_ml_only_confidence")
@@ -247,14 +285,149 @@ class AlertGenerator:
         else:
             return "low"
 
+    def _generate_ml_description(
+        self, ml_class: str, confidence: float, attack_conf: float,
+        event: Dict[str, Any], probs: Dict[str, float]
+    ) -> str:
+        """Construct a high-quality human-centered analyst report for pure ML alerts."""
+        user = event.get("user") or event.get("username") or "System/Network"
+        proc = event.get("process_name") or event.get("process_image") or "N/A"
+        cmd = event.get("command_line") or event.get("CommandLine") or "N/A"
+        sensor_type = event.get("sensor_type", "unknown").upper()
+        sensor_id = event.get("sensor_id", "unknown")
+        
+        description_text = THREAT_DESCRIPTIONS.get(
+            ml_class, "Anomalous activities resembling structured cyber attacks."
+        )
+        
+        lines = [
+            f"### 🛡️ Pulse AI Analyst Report: **{ml_class} Detected**",
+            f"Our machine learning pipeline has flagged anomalous system activities on the **{sensor_type}** sensor (`{sensor_id}`).",
+            "",
+            f"**Analyst Context**: {description_text}",
+            "",
+            "---",
+            "",
+            "#### 📊 Detection Intelligence",
+            f"* **Model Confidence**: `{confidence:.1%}`",
+            f"* **Threat Risk Score**: `{attack_conf:.1%}`",
+            "",
+            "#### 🔍 Evidence & Technical Artifacts",
+            f"* **Active Identity**: `{user}`",
+        ]
+        
+        if proc != "N/A":
+            lines.append(f"* **Initiating Process**: `{proc}`")
+        if cmd != "N/A":
+            lines.append(f"* **Command Invocation**:")
+            lines.append(f"  ```bash\n  {cmd}\n  ```")
+            
+        src_ip = event.get("src_ip") or event.get("source_ip")
+        dst_ip = event.get("dst_ip") or event.get("destination_ip")
+        if src_ip or dst_ip:
+            lines.append(f"* **Network Vector**: `{src_ip or '?'}` ➔ `{dst_ip or '?'}`")
+            
+        if probs:
+            lines.append("")
+            lines.append("#### 🧠 Model Classification Breakdown")
+            for cls, p in sorted(probs.items(), key=lambda x: -x[1])[:3]:
+                lines.append(f"* **{cls}**: `{p:.1%}`")
+                
+        actions = THREAT_ACTIONS.get(ml_class, ["Isolate the endpoint and escalate to SOC tier 2 immediately."])
+        lines.append("")
+        lines.append("#### 📋 Recommended Action Plan")
+        for i, act in enumerate(actions, 1):
+            lines.append(f"{i}. {act}")
+            
+        return "\n".join(lines)
+
+    def _generate_hybrid_description(
+        self, rule: Dict[str, Any], event: Dict[str, Any],
+        ml_prediction: Dict[str, Any]
+    ) -> str:
+        """Construct a combined signature + AI alert escalation report."""
+        ml_class = ml_prediction.get("ml_class", "Unknown")
+        confidence = ml_prediction.get("ml_confidence", 0.0)
+        attack_conf = ml_prediction.get("ml_attack_confidence", confidence)
+        probs = ml_prediction.get("ml_probabilities", {})
+        
+        # Rule description expansion
+        template = rule.get("description", rule.get("name", "Unknown rule triggered"))
+        rule_desc = template
+        for key, value in event.items():
+            if isinstance(value, (str, int, float)):
+                rule_desc = rule_desc.replace(f"{{{key}}}", str(value))
+                
+        user = event.get("user") or event.get("username") or "System/Network"
+        proc = event.get("process_name") or event.get("process_image") or "N/A"
+        cmd = event.get("command_line") or event.get("CommandLine") or "N/A"
+        sensor_type = event.get("sensor_type", "unknown").upper()
+        sensor_id = event.get("sensor_id", "unknown")
+        
+        description_text = THREAT_DESCRIPTIONS.get(
+            ml_class, "Anomalous activities resembling structured cyber attacks."
+        )
+        
+        lines = [
+            f"### 🛡️ Pulse AI Analyst Report: **Hybrid Alert Escalation**",
+            f"**CRITICAL ALERT**: Both a signature rule AND our machine learning models have fired on this event.",
+            "",
+            f"* **Signature Rule Matched**: **{rule.get('name')}** (`{rule.get('id')}`)",
+            f"* **Signature Details**: {rule_desc}",
+            "",
+            f"**AI Analyst Interpretation**: {description_text}",
+            "",
+            "---",
+            "",
+            "#### 📊 Detection Intelligence",
+            f"* **Model Confidence**: `{confidence:.1%}`",
+            f"* **Threat Risk Score**: `{attack_conf:.1%}`",
+            "",
+            "#### 🔍 Evidence & Technical Artifacts",
+            f"* **Active Identity**: `{user}`",
+        ]
+        
+        if proc != "N/A":
+            lines.append(f"* **Initiating Process**: `{proc}`")
+        if cmd != "N/A":
+            lines.append(f"* **Command Invocation**:")
+            lines.append(f"  ```bash\n  {cmd}\n  ```")
+            
+        src_ip = event.get("src_ip") or event.get("source_ip")
+        dst_ip = event.get("dst_ip") or event.get("destination_ip")
+        if src_ip or dst_ip:
+            lines.append(f"* **Network Vector**: `{src_ip or '?'}` ➔ `{dst_ip or '?'}`")
+            
+        if probs:
+            lines.append("")
+            lines.append("#### 🧠 Model Classification Breakdown")
+            for cls, p in sorted(probs.items(), key=lambda x: -x[1])[:3]:
+                lines.append(f"* **{cls}**: `{p:.1%}`")
+                
+        # Recommended actions combining rule and ML actions
+        rule_actions = rule.get("recommended_actions", [])
+        ml_actions = THREAT_ACTIONS.get(ml_class, [])
+        combined_actions = list(dict.fromkeys(rule_actions + ml_actions))
+        if not combined_actions:
+            combined_actions = ["Isolate the endpoint and escalate to SOC tier 2 immediately."]
+            
+        lines.append("")
+        lines.append("#### 📋 Recommended Action Plan")
+        for i, act in enumerate(combined_actions, 1):
+            lines.append(f"{i}. {act}")
+            
+        return "\n".join(lines)
+
     def _generate_description(
         self, rule: Dict[str, Any], event: Dict[str, Any],
         detection_source: str = "rule",
         ml_prediction: Optional[Dict[str, Any]] = None,
     ) -> str:
-        """
-        Generate a human-readable alert description.
-        """
+        """Route to appropriate description builder depending on detection source."""
+        if detection_source == "hybrid" and ml_prediction:
+            return self._generate_hybrid_description(rule, event, ml_prediction)
+        
+        # Rule-only description
         sensor_type = event.get("sensor_type", "unknown").upper()
         src_ip = event.get("src_ip") or event.get("source_ip", "")
         dst_ip = event.get("dst_ip") or event.get("destination_ip", "")
@@ -266,27 +439,7 @@ class AlertGenerator:
         for key, value in event.items():
             if isinstance(value, (str, int, float)):
                 rule_desc = rule_desc.replace(f"{{{key}}}", str(value))
-
-        if detection_source == "hybrid" and ml_prediction:
-            ml_class = ml_prediction.get("ml_class", "Unknown")
-            confidence = ml_prediction.get("ml_confidence", 0.0)
-            attack_conf = ml_prediction.get("ml_attack_confidence", confidence)
-            probs = ml_prediction.get("ml_probabilities", {})
-            prob_str = "  |  ".join(
-                f"{cls}: {p:.1%}" for cls, p in sorted(probs.items(), key=lambda x: -x[1])
-            )
-            lines = [
-                f"[RULE] {rule_desc}",
-                f"[ML CONFIRMATION] {ml_class} detected on {sensor_type} sensor "
-                f"(confidence: {confidence:.1%}, attack score: {attack_conf:.1%})",
-            ]
-            if prob_str:
-                lines.append(f"[TOP CLASSES] {prob_str}")
-            if network_context:
-                lines.append(f"[NETWORK] {network_context}")
-            return "  \n".join(lines)
-
-        # Rule-only
+        
         if network_context:
             return f"{rule_desc}  \n[NETWORK] {network_context}"
         return rule_desc
