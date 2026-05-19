@@ -148,16 +148,27 @@
 .alertCard {
     background: var(--bg-secondary);
     border: 1px solid var(--border-subtle);
+    border-left: 4px solid var(--border-medium);
     border-radius: var(--radius-lg);
     padding: 1.25rem;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: pointer;
+    position: relative;
+    overflow: hidden;
 }
+
+.alertCard[data-severity='critical'] { border-left-color: #ef4444; }
+.alertCard[data-severity='high'] { border-left-color: #f97316; }
+.alertCard[data-severity='medium'] { border-left-color: #eab308; }
+.alertCard[data-severity='low'] { border-left-color: #3b82f6; }
 
 .alertCard:hover {
     border-color: var(--border-medium);
-    transform: translateY(-4px);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 24px rgba(18, 65, 112, 0.08);
+}
+[data-theme='dark'] .alertCard:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
 .alertHeader {

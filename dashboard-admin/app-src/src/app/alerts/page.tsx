@@ -10,6 +10,26 @@ import { Alert } from '@/lib/types';
 import { useTranslation } from '@/i18n/provider';
 import styles from './alerts.module.css';
 
+const getCleanPreviewText = (text: string) => {
+    if (!text) return '';
+    const lines = text.split('\n');
+    
+    for (const line of lines) {
+        if (line.includes('Incident Details**:') || line.includes('Analyst Context**:') || line.includes('Incident Details:') || line.includes('Analyst Context:')) {
+            const parts = line.split(':');
+            parts.shift();
+            const part = parts.join(':').trim();
+            return part.replace(/\*\*|`|\*/g, '').trim();
+        }
+    }
+    
+    const cleanLines = lines
+        .filter(l => !l.trim().startsWith('#') && !l.trim().startsWith('---') && !l.trim().startsWith('```') && l.trim().length > 0)
+        .map(l => l.replace(/\*\*|`|\*|\[NETWORK\]/g, '').trim());
+        
+    return cleanLines[0] || text;
+};
+
 export default function AlertsPage() {
     const [severityFilter, setSeverityFilter] = useState<string>('all');
     const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -425,6 +445,7 @@ export default function AlertsPage() {
                             key={alert.id}
                             className={`${styles.alertCard} ${selectedIds.has(alert.id) ? styles.alertCardSelected : ''}`}
                             onClick={() => setSelectedAlert(alert)}
+                            data-severity={alert.severity}
                         >
                             <div className={styles.alertHeader}>
                                 {/* Checkbox for selecting alerts */}
@@ -443,7 +464,7 @@ export default function AlertsPage() {
                             </div>
                             <div className={styles.alertBody}>
                                 <h3 className={styles.alertTitle}>{alert.ruleName}</h3>
-                                <p className={styles.alertDescription}>{alert.ruleDescription}</p>
+                                <p className={styles.alertDescription}>{getCleanPreviewText(alert.ruleDescription)}</p>
                             </div>
                             <div className={styles.alertFooter}>
                                 <span className={styles.alertSensor}>{alert.sensorId}</span>
