@@ -418,6 +418,54 @@ class AlertGenerator:
             
         return "\n".join(lines)
 
+    def _generate_rule_description(self, rule: Dict[str, Any], event: Dict[str, Any]) -> str:
+        """Construct a high-quality human-centered analyst report for pure signature rule matches."""
+        # Expand rule template
+        template = rule.get("description", rule.get("name", "Unknown rule triggered"))
+        rule_desc = template
+        for key, value in event.items():
+            if isinstance(value, (str, int, float)):
+                rule_desc = rule_desc.replace(f"{{{key}}}", str(value))
+                
+        user = event.get("user") or event.get("username") or "System/Network"
+        proc = event.get("process_name") or event.get("process_image") or "N/A"
+        cmd = event.get("command_line") or event.get("CommandLine") or "N/A"
+        sensor_type = event.get("sensor_type", "unknown").upper()
+        sensor_id = event.get("sensor_id", "unknown")
+        
+        lines = [
+            f"### 🛡️ Pulse Analyst Report: **Signature Match**",
+            f"A signature rule has matched telemetry on the **{sensor_type}** sensor (`{sensor_id}`).",
+            "",
+            f"* **Signature Rule**: **{rule.get('name')}** (`{rule.get('id')}`)",
+            f"* **Incident Details**: {rule_desc}",
+            "",
+            "---",
+            "",
+            "#### 🔍 Evidence & Technical Artifacts",
+            f"* **Active Identity**: `{user}`",
+        ]
+        
+        if proc != "N/A":
+            lines.append(f"* **Initiating Process**: `{proc}`")
+        if cmd != "N/A":
+            lines.append(f"* **Command Invocation**:")
+            lines.append(f"  ```bash\n  {cmd}\n  ```")
+            
+        src_ip = event.get("src_ip") or event.get("source_ip")
+        dst_ip = event.get("dst_ip") or event.get("destination_ip")
+        if src_ip or dst_ip:
+            lines.append(f"* **Network Vector**: `{src_ip or '?'}` ➔ `{dst_ip or '?'}`")
+            
+        rule_actions = rule.get("recommended_actions", [])
+        if rule_actions:
+            lines.append("")
+            lines.append("#### 📋 Recommended Action Plan")
+            for i, act in enumerate(rule_actions, 1):
+                lines.append(f"{i}. {act}")
+                
+        return "\n".join(lines)
+
     def _generate_description(
         self, rule: Dict[str, Any], event: Dict[str, Any],
         detection_source: str = "rule",
@@ -428,21 +476,7 @@ class AlertGenerator:
             return self._generate_hybrid_description(rule, event, ml_prediction)
         
         # Rule-only description
-        sensor_type = event.get("sensor_type", "unknown").upper()
-        src_ip = event.get("src_ip") or event.get("source_ip", "")
-        dst_ip = event.get("dst_ip") or event.get("destination_ip", "")
-        network_context = f"{src_ip} → {dst_ip}" if src_ip or dst_ip else ""
-
-        # Expand rule template
-        template = rule.get("description", rule.get("name", "Unknown rule triggered"))
-        rule_desc = template
-        for key, value in event.items():
-            if isinstance(value, (str, int, float)):
-                rule_desc = rule_desc.replace(f"{{{key}}}", str(value))
-        
-        if network_context:
-            return f"{rule_desc}  \n[NETWORK] {network_context}"
-        return rule_desc
+        return self._generate_rule_description(rule, event)
 
     def _get_dedup_key(self, alert: Dict[str, Any]) -> str:
         """Extract ParentProcessId + SessionId + RootThreatClass for deduplication."""
