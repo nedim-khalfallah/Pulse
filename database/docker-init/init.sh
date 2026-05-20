@@ -30,6 +30,8 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     \i /docker-entrypoint-initdb.d/sql/11_signature_review.sql
     \i /docker-entrypoint-initdb.d/sql/12_pricing_plans.sql
     \i /docker-entrypoint-initdb.d/sql/13_saas_features.sql
+    \i /docker-entrypoint-initdb.d/sql/14_populate_role_permissions.sql
+    \i /docker-entrypoint-initdb.d/sql/15_agent_foundation.sql
 
     -- ── Row-Level Security policies + MediteraSec Demo tenant seed ───────
     \i /docker-entrypoint-initdb.d/sql/10_rls_policies.sql
