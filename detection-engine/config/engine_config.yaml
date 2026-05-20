@@ -7,6 +7,10 @@ mqtt:
     - pulse/telemetry/network
     - pulse/agents/+/heartbeat
     - pulse/agents/+/status
+    - vetraguard/telemetry/host
+    - vetraguard/telemetry/network
+    - vetraguard/agents/+/heartbeat
+    - vetraguard/agents/+/status
   qos: 1
   keepalive: 90
 

@@ -25,7 +25,7 @@ public:
             client_ = std::make_unique<mqtt::async_client>(server_uri_, config_.client_id);
 
             // LWT — published automatically by broker on ungraceful disconnect
-            std::string lwt_topic = "vetraguard/agents/" + agent_id_ + "/status";
+            std::string lwt_topic = "pulse/agents/" + agent_id_ + "/status";
             std::string lwt_payload = R"({"online":false})";
             mqtt::will_options lwt(lwt_topic, lwt_payload, 1, false);
 

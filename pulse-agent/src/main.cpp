@@ -90,7 +90,7 @@ static void PublishHostBatches() {
         auto payload = MaybeCompress(raw);
 
         if (g_mqtt->IsConnected()) {
-            g_mqtt->Publish("vetraguard/telemetry/host", payload, g_config.mqtt.qos);
+            g_mqtt->Publish("pulse/telemetry/host", payload, g_config.mqtt.qos);
         }
     }
 }
@@ -104,7 +104,7 @@ static void PublishNetworkBatches() {
         auto payload = MaybeCompress(raw);
 
         if (g_mqtt->IsConnected()) {
-            g_mqtt->Publish("vetraguard/telemetry/network", payload, g_config.mqtt.qos);
+            g_mqtt->Publish("pulse/telemetry/network", payload, g_config.mqtt.qos);
         }
     }
 }
@@ -144,7 +144,7 @@ static void CollectEvents() {
 static void HeartbeatLoop() {
     while (g_running) {
         if (g_mqtt->IsConnected()) {
-            std::string topic = "vetraguard/agents/" + g_config.agent_id + "/heartbeat";
+            std::string topic = "pulse/agents/" + g_config.agent_id + "/heartbeat";
             json hb;
             hb["agent_id"]  = g_config.agent_id;
             hb["version"]   = PULSE_AGENT_VERSION;
@@ -226,7 +226,7 @@ static void AgentStartActual() {
         WindowsService::LogInfo("MQTT connected");
         
         // Publish ONLINE status immediately on every successful connection/reconnection
-        std::string status_topic = "vetraguard/agents/" + agent_id + "/status";
+        std::string status_topic = "pulse/agents/" + agent_id + "/status";
         json status;
         status["online"] = true;
         status["agent_id"] = agent_id;
@@ -236,7 +236,7 @@ static void AgentStartActual() {
     });
 
     // 4. Subscribe to command topic before connecting
-    std::string cmd_topic = "vetraguard/agents/" + agent_id + "/commands";
+    std::string cmd_topic = "pulse/agents/" + agent_id + "/commands";
     g_mqtt->Subscribe(cmd_topic, HandleCommand);
 
     // 5. Connect
@@ -315,7 +315,7 @@ static void AgentStop() {
     
     if (g_mqtt && g_mqtt->IsConnected()) {
         // Publish OFFLINE status gracefully
-        std::string status_topic = "vetraguard/agents/" + g_config.agent_id + "/status";
+        std::string status_topic = "pulse/agents/" + g_config.agent_id + "/status";
         json status;
         status["online"] = false;
         status["agent_id"] = g_config.agent_id;
