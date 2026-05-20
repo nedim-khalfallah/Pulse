@@ -266,9 +266,19 @@ class MLDetector:
             classes: List[str]       = self._net_metadata["label_encoder_classes"]
             benign_idx: int          = classes.index("Benign") if "Benign" in classes else 0
 
+            # Skip events without any packet or byte metrics. An all-zeros or empty flow vector
+            # is anomalous and gets misclassified as a high-confidence DoS attack by the tree models.
+            try:
+                src_bytes = float(event.get("src_bytes") or 0)
+                dst_bytes = float(event.get("dst_bytes") or 0)
+                src_pkts  = float(event.get("src_pkts") or 0)
+                dst_pkts  = float(event.get("dst_pkts") or 0)
+                if src_bytes == 0 and dst_bytes == 0 and src_pkts == 0 and dst_pkts == 0:
+                    return None
+            except (ValueError, TypeError):
+                return None
+
             # Build the 22-feature vector via the dedicated extractor.
-            # Unlike the old raw-dict lookup this always produces a valid vector
-            # (flow stats default to 0 when absent — safe, not false-positive).
             x = build_network_feature_vector_v3(event, feature_names).reshape(1, -1)
 
             # Stack RF + XGB [+ TabNet] OOF probabilities → meta-features

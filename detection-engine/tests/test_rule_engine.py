@@ -67,6 +67,20 @@ class TestRuleEngineOperators:
         result = self.rule_engine._match_rule(rule, event)
         assert result is True
 
+    def test_not_contains_operator(self):
+        """Test not_contains operator matching."""
+        event = {
+            "event_type": "process_created",
+            "command_line": "powershell.exe -nop -exec bypass",
+        }
+        rule = {
+            "event_type": "process_created",
+            "conditions": [{"field": "command_line", "operator": "not_contains", "value": "-enc"}],
+        }
+
+        result = self.rule_engine._match_rule(rule, event)
+        assert result is True
+
     def test_in_operator_string(self):
         """Test 'in' operator with string value in list."""
         event = {
