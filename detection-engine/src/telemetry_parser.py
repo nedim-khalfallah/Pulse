@@ -171,7 +171,11 @@ class TelemetryParser:
                 elif any(kw in raw_str for kw in ("beacon", "cobaltstrike", "malleable")):
                     details = "beacon"
                 elif any(kw in raw_str for kw in ("stratum", "mining", "cryptonight", "pool")):
-                    details = "mining pool"
+                    dst_ip = tcp_event.get("dst_ip", "")
+                    is_valid_dest = dst_ip and dst_ip != "0.0.0.0"
+                    is_generic_pool = "pool" in raw_str and any(g in raw_str for g in ("connection_pool", "threadpool", "pool_id", "dhcp_pool", "storage_pool", "host_pool", "client_pool"))
+                    if is_valid_dest and not is_generic_pool:
+                        details = "mining pool"
 
             events.append({
                 "sensor_id":        sensor_id,
