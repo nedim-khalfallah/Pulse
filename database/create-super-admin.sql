@@ -26,10 +26,10 @@ RETURNING id, email, full_name;
 INSERT INTO user_credentials (user_id, password_hash)
 VALUES (
     (SELECT id FROM users WHERE email = 'superadmin@pulse.local'),
-    '$2b$10$dHW1pdD9OsOECkmUjgS3.uQlh51Jg84pqwUEUn.zEEDTntfOY20JIm'
+    '$2b$10$sRrByx393mh3JDHev/G3nOUeJOXP.k1vl/Q7QVTufYFlbwJZEOB7u'
 )
 ON CONFLICT (user_id) DO UPDATE SET 
-    password_hash = '$2b$10$dHW1pdD9OsOECkmUjgS3.uQlh51Jg84pqwUEUn.zEEDTntfOY20JIm',
+    password_hash = '$2b$10$sRrByx393mh3JDHev/G3nOUeJOXP.k1vl/Q7QVTufYFlbwJZEOB7u',
     failed_login_attempts = 0,
     locked_until = NULL;
 

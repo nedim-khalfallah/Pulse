@@ -20,12 +20,12 @@ ON CONFLICT (email) DO UPDATE SET full_name = 'Super Administrator';
 INSERT INTO user_credentials (user_id, password_hash, password_changed_at, created_at)
 VALUES (
     1,
-    '$2b$10$dHW1pdD9OsOECkmUjgS3.uQlh51Jg84pqwUEUn.zEEDTntfOY20JIm',
+    '$2b$10$sRrByx393mh3JDHev/G3nOUeJOXP.k1vl/Q7QVTufYFlbwJZEOB7u',
     NOW(),
     NOW()
 )
 ON CONFLICT (user_id) DO UPDATE SET 
-    password_hash = '$2b$10$dHW1pdD9OsOECkmUjgS3.uQlh51Jg84pqwUEUn.zEEDTntfOY20JIm',
+    password_hash = '$2b$10$sRrByx393mh3JDHev/G3nOUeJOXP.k1vl/Q7QVTufYFlbwJZEOB7u',
     password_changed_at = NOW();
 
 -- Assign super_admin role
