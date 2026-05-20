@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProvisionToken } from './entities/provision-token.entity';
 import { AgentVersionConfig } from './entities/agent-version-config.entity';
@@ -25,7 +25,7 @@ import { SensorsModule } from '../sensors/sensors.module';
             AgentVersionConfig,
             Sensor,
         ]),
-        SensorsModule,
+        forwardRef(() => SensorsModule),
     ],
     controllers: [
         AgentsController,

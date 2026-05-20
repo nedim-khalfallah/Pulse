@@ -10,6 +10,9 @@ import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import * as semver from 'semver';
+import * as mqtt from 'mqtt';
+import * as fs from 'fs';
+import * as path from 'path';
 import { ProvisionToken } from './entities/provision-token.entity';
 import { AgentVersionConfig } from './entities/agent-version-config.entity';
 import { Sensor } from '../sensors/entities/sensor.entity';
@@ -243,16 +246,64 @@ export class AgentsService {
             throw new NotFoundException(`Sensor ${sensorId} not found`);
         }
 
-        // Store a pending-update flag in the settings JSONB field reusing the
-        // existing sensor row — avoids a new column migration for a boolean flag.
-        // Phase 1 will read this via the update-check endpoint implicitly.
+        const config = await this.versionRepo.findOne({ where: { id: 'current' } });
+        if (!config) {
+            throw new NotFoundException('Agent version configuration not found');
+        }
+
+        const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+
         if (!sensor['settings']) sensor['settings'] = {};
         sensor['settings']['pendingUpdate'] = true;
         sensor['settings']['updateRequestedAt'] = new Date().toISOString();
         await this.sensorRepo.save(sensor);
 
+        // Generate target signed URL
+        const signedUrl = this.generateSignedDownloadUrl(config.storagePath);
+
+        const payload = {
+            command: 'update',
+            version: config.latestVersion,
+            download_url: signedUrl,
+            checksum: config.checksum,
+        };
+
+        const host = this.configService.get<string>('MQTT_HOST') ?? 'pulse-broker';
+        const port = parseInt(this.configService.get<string>('MQTT_PORT') ?? '1883', 10);
+        const username = 'engine';
+        const password = this.configService.get<string>('MQTT_PASSWORD') ?? 'engine-dev-password';
+
+        try {
+            this.logger.log(`Connecting to Mosquitto at mqtt://${host}:${port} as ${username}...`);
+            const client = mqtt.connect(`mqtt://${host}:${port}`, {
+                username,
+                password,
+                connectTimeout: 5000,
+            });
+
+            client.on('connect', () => {
+                const topic = `pulse/agents/${agentId}/commands`;
+                this.logger.log(`MQTT connected. Publishing command to ${topic}...`);
+                client.publish(topic, JSON.stringify(payload), { qos: 1 }, (err) => {
+                    if (err) {
+                        this.logger.error(`MQTT publish failed: ${err.message}`);
+                    } else {
+                        this.logger.log(`Successfully pushed update command to topic ${topic} via MQTT.`);
+                    }
+                    client.end();
+                });
+            });
+
+            client.on('error', (err) => {
+                this.logger.error(`MQTT client connection error: ${err.message}`);
+                client.end();
+            });
+        } catch (e) {
+            this.logger.error(`Failed to publish MQTT command: ${e}`);
+        }
+
         this.logger.log(`Update triggered for sensorId=${sensorId}`);
-        return { status: 'ok', message: 'Update flag set. Agent will apply on next update-check poll.' };
+        return { status: 'ok', message: 'Update flag set and OTA push command sent to agent.' };
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -278,7 +329,15 @@ export class AgentsService {
         sensor.lastSeenAt = new Date();
         sensor.status = 'active';
         if (version) {
+            const oldVersion = (sensor as any).agentVersion;
             (sensor as any).agentVersion = version;
+
+            // Check if there was a pending update and the agent has successfully applied the update
+            if (sensor['settings'] && sensor['settings']['pendingUpdate'] && oldVersion && oldVersion !== version) {
+                sensor['settings']['pendingUpdate'] = false;
+                sensor['settings']['updateCompletedAt'] = new Date().toISOString();
+                this.logger.log(`Sensor ${serialNumber} successfully updated from ${oldVersion} to ${version}. Clearing pendingUpdate badge.`);
+            }
         }
         if (ipAddress) {
             sensor.ipAddress = ipAddress;
@@ -391,6 +450,117 @@ export class AgentsService {
             this.logger.error(`Failed to verify MQTT ACL: ${e}`);
             return false;
         }
+    }
+
+    async getVpsStatus(): Promise<any> {
+        let baseDir = this.configService.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
+        if (process.platform === 'linux') {
+            const containerDefaultDir = '/tmp/dist-binaries';
+            if (fs.existsSync(containerDefaultDir)) {
+                baseDir = containerDefaultDir;
+            }
+        }
+
+        const agentExe = path.join(baseDir, 'PulseAgent.exe');
+        let exists = false;
+        let size = 0;
+        let modifiedAt: Date | null = null;
+        let checksum = '';
+
+        if (fs.existsSync(agentExe)) {
+            exists = true;
+            const stats = fs.statSync(agentExe);
+            size = stats.size;
+            modifiedAt = stats.mtime;
+
+            // Calculate SHA-256 checksum of the file
+            const fileBuffer = fs.readFileSync(agentExe);
+            const hashSum = crypto.createHash('sha256');
+            hashSum.update(fileBuffer);
+            checksum = hashSum.digest('hex');
+        }
+
+        // Get database configuration
+        const config = await this.versionRepo.findOne({ where: { id: 'current' } });
+
+        // Check if there is a version.txt file in the folder to read the target version
+        const versionFile = path.join(baseDir, 'version.txt');
+        let folderVersion = '1.1.0'; // Default fallback
+        if (fs.existsSync(versionFile)) {
+            try {
+                folderVersion = fs.readFileSync(versionFile, 'utf8').trim();
+            } catch (e) {
+                this.logger.warn(`Failed to read version.txt: ${e.message}`);
+            }
+        }
+
+        const activeChecksum = config ? config.checksum.replace('sha256:', '') : '';
+        const differs = exists && activeChecksum !== checksum;
+
+        return {
+            exists,
+            baseDir,
+            size,
+            modifiedAt,
+            checksum: exists ? `sha256:${checksum}` : '',
+            folderVersion,
+            activeRelease: config ? {
+                version: config.latestVersion,
+                storagePath: config.storagePath,
+                checksum: config.checksum,
+                updatedAt: config.updatedAt,
+            } : null,
+            differs,
+        };
+    }
+
+    async publishVpsUpdate(version: string): Promise<any> {
+        let baseDir = this.configService.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
+        if (process.platform === 'linux') {
+            const containerDefaultDir = '/tmp/dist-binaries';
+            if (fs.existsSync(containerDefaultDir)) {
+                baseDir = containerDefaultDir;
+            }
+        }
+
+        const agentExe = path.join(baseDir, 'PulseAgent.exe');
+        if (!fs.existsSync(agentExe)) {
+            throw new NotFoundException('PulseAgent.exe not found in VPS binaries folder.');
+        }
+
+        // Calculate checksum
+        const fileBuffer = fs.readFileSync(agentExe);
+        const hashSum = crypto.createHash('sha256');
+        hashSum.update(fileBuffer);
+        const checksum = 'sha256:' + hashSum.digest('hex');
+
+        const storagePath = 'PulseAgent.exe';
+
+        let config = await this.versionRepo.findOne({ where: { id: 'current' } });
+        if (!config) {
+            config = this.versionRepo.create({ id: 'current' });
+        }
+
+        config.latestVersion = version;
+        config.storagePath = storagePath;
+        config.checksum = checksum;
+        config.updatedAt = new Date();
+
+        await this.versionRepo.save(config);
+
+        // Also, write a version.txt file in the binaries folder to persist this version alongside the binary!
+        try {
+            fs.writeFileSync(path.join(baseDir, 'version.txt'), version, 'utf8');
+        } catch (e) {
+            this.logger.warn(`Failed to write version.txt: ${e.message}`);
+        }
+
+        this.logger.log(`Published new agent version ${version} from VPS folder with checksum ${checksum}`);
+        return {
+            status: 'ok',
+            message: `Successfully published version ${version} from VPS.`,
+            config,
+        };
     }
 
     // ─────────────────────────────────────────────────────────────────────────

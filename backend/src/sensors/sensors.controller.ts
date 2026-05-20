@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Post, Put, Delete, Body, Ip, NotFoundException, UseGuards, Request, Headers, UnauthorizedException, Logger, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Param, Query, Post, Put, Delete, Body, Ip, NotFoundException, UseGuards, Request, Headers, UnauthorizedException, Logger, HttpCode, HttpStatus, Inject, forwardRef } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { SensorsService } from './sensors.service';
@@ -9,6 +9,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { DownloadService } from '../download/download.service';
+import { AgentsService } from '../agents/agents.service';
 
 @ApiTags('sensors')
 @Controller('sensors')
@@ -20,6 +21,8 @@ export class SensorsController {
         private sensorsService: SensorsService,
         private heartbeatMonitor: HeartbeatMonitorService,
         private downloadService: DownloadService,
+        @Inject(forwardRef(() => AgentsService))
+        private agentsService: AgentsService,
     ) { }
 
     /**
@@ -179,10 +182,8 @@ export class SensorsController {
     @Post(':id/trigger-update')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.write')
-    @ApiOperation({ summary: 'Tell the Pulse agent on this sensor to update on next poll' })
+    @ApiOperation({ summary: 'Tell the Pulse agent on this sensor to update immediately' })
     async triggerUpdate(@Param('id') id: string) {
-        // This logic is now handled by SensorsService (or AgentsService)
-        // For now we just return a placeholder success
-        return { status: 'ok', message: 'Update flag set.' };
+        return await this.agentsService.triggerUpdate(+id);
     }
 }

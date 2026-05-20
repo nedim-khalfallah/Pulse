@@ -219,6 +219,25 @@ export class AgentsController {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // T4.4 — VPS Agent Binary Updates Control Panel
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Get('vps-status')
+    @UseGuards(JwtAuthGuard)
+    @ApiOperation({ summary: 'Get VPS agent binary compilation status' })
+    async getVpsStatus() {
+        return this.agentsService.getVpsStatus();
+    }
+
+    @Post('publish-vps-update')
+    @UseGuards(JwtAuthGuard)
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Publish new compiled agent version from VPS' })
+    async publishVpsUpdate(@Body() body: { version: string }) {
+        return this.agentsService.publishVpsUpdate(body.version);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Mosquitto Go Auth - Dynamic Webhook Authentication (Pattern 1)
     // ─────────────────────────────────────────────────────────────────────────
 

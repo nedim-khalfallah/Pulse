@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
 import { Sensor } from './entities/sensor.entity';
@@ -9,12 +9,14 @@ import { SensorsService } from './sensors.service';
 import { SensorsController } from './sensors.controller';
 import { HeartbeatMonitorService } from './heartbeat-monitor.service';
 import { DownloadModule } from '../download/download.module';
+import { AgentsModule } from '../agents/agents.module';
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([Sensor, SensorMetadata, Client, TelemetryEvent]),
         ScheduleModule.forRoot(),
         DownloadModule,
+        forwardRef(() => AgentsModule),
     ],
     controllers: [SensorsController],
     providers: [SensorsService, HeartbeatMonitorService],

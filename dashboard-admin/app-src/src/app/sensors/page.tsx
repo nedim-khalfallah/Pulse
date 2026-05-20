@@ -34,6 +34,76 @@ export default function SensorsPage() {
     const [copied, setCopied] = useState(false);
     const [sensorCounts, setSensorCounts] = useState({ total: 0, maxSensors: 10 });
 
+    // VPS updates panel state
+    const [showUpdates, setShowUpdates] = useState(false);
+    const [vpsStatus, setVpsStatus] = useState<any>(null);
+    const [vpsLoading, setVpsLoading] = useState(false);
+    const [publishLoading, setPublishLoading] = useState(false);
+    const [newVersionInput, setNewVersionInput] = useState('');
+    const [bulkUpdateLoading, setBulkUpdateLoading] = useState(false);
+    const [bulkUpdateSuccess, setBulkUpdateSuccess] = useState(false);
+    const [publishSuccess, setPublishSuccess] = useState(false);
+    const [vpsError, setVpsError] = useState<string | null>(null);
+
+    const fetchVpsStatus = async () => {
+        setVpsLoading(true);
+        setVpsError(null);
+        try {
+            const data = await sensorsService.getVpsStatus();
+            setVpsStatus(data);
+            if (data.folderVersion) {
+                setNewVersionInput(data.folderVersion);
+            }
+        } catch (err: any) {
+            console.error('Failed to get VPS updates status:', err);
+            setVpsError(err.message || 'Failed to check VPS agent directory.');
+        } finally {
+            setVpsLoading(false);
+        }
+    };
+
+    const handleOpenUpdates = () => {
+        setShowUpdates(true);
+        fetchVpsStatus();
+    };
+
+    const handlePublishVpsUpdate = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newVersionInput.trim() || publishLoading) return;
+        setPublishLoading(true);
+        setPublishSuccess(false);
+        try {
+            await sensorsService.publishVpsUpdate(newVersionInput.trim());
+            setPublishSuccess(true);
+            setTimeout(() => setPublishSuccess(false), 4000);
+            await fetchVpsStatus();
+            await fetchSensors(); // Refresh sensor update states
+        } catch (err: any) {
+            console.error('Failed to publish VPS update:', err);
+            alert(err.response?.data?.message || err.message || 'Failed to publish new release version.');
+        } finally {
+            setPublishLoading(false);
+        }
+    };
+
+    const handleBulkOtaUpdate = async () => {
+        const outdated = sensors.filter(s => s.updateAvailable);
+        if (outdated.length === 0 || bulkUpdateLoading) return;
+        setBulkUpdateLoading(true);
+        setBulkUpdateSuccess(false);
+        try {
+            await Promise.all(outdated.map(s => sensorsService.triggerUpdate(s.id)));
+            setBulkUpdateSuccess(true);
+            setTimeout(() => setBulkUpdateSuccess(false), 5000);
+            await fetchSensors(); // Refresh status
+        } catch (err: any) {
+            console.error('Failed to trigger bulk OTA updates:', err);
+            alert('Failed to trigger updates on one or more sensors.');
+        } finally {
+            setBulkUpdateLoading(false);
+        }
+    };
+
     const handleProvision = async () => {
         setProvisionLoading(true);
         setProvisionToken(null);
@@ -293,6 +363,37 @@ export default function SensorsPage() {
                     <p className={styles.subtitle}>Monitor sensor health and activity</p>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <button
+                        onClick={handleOpenUpdates}
+                        style={{
+                            background: 'rgba(99, 102, 241, 0.1)',
+                            border: '1px solid rgba(99, 102, 241, 0.3)',
+                            borderRadius: '8px',
+                            color: '#818cf8',
+                            fontSize: '13px',
+                            fontWeight: 600,
+                            padding: '8px 16px',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            transition: 'all 0.2s ease',
+                            boxShadow: '0 4px 12px rgba(99, 102, 241, 0.05)',
+                        }}
+                    >
+                        <RefreshCw size={14} />
+                        <span>System Updates</span>
+                        {sensors.some(s => s.updateAvailable) && (
+                            <span style={{
+                                width: '8px',
+                                height: '8px',
+                                background: '#F59E0B',
+                                borderRadius: '50%',
+                                display: 'inline-block',
+                                boxShadow: '0 0 8px #F59E0B',
+                            }} />
+                        )}
+                    </button>
                     <div className={styles.viewToggle}>
                     <button
                         className={`${styles.toggleBtn} ${viewMode === 'card' ? styles.active : ''}`}
@@ -526,6 +627,353 @@ export default function SensorsPage() {
                                     </button>
                                 </div>
                             )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* VPS and Agent Updates Management Modal */}
+            {showUpdates && (
+                <div style={{
+                    position: 'fixed', inset: 0, zIndex: 1000,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)',
+                    padding: '16px',
+                }}>
+                    <div style={{
+                        background: 'var(--bg-secondary, #1a1a2e)',
+                        border: '1px solid var(--border-medium, #2a2a4a)',
+                        borderRadius: '14px', width: '100%', maxWidth: '680px',
+                        boxShadow: '0 25px 60px rgba(0,0,0,0.6)',
+                        maxHeight: '90vh',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        overflow: 'hidden',
+                    }}>
+                        {/* Header */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', borderBottom: '1px solid var(--border-subtle, #222240)', flexShrink: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <div style={{ padding: '8px', background: 'rgba(129,140,248,0.15)', borderRadius: '8px' }}>
+                                    <RefreshCw size={18} style={{ color: '#818cf8' }} />
+                                </div>
+                                <div>
+                                    <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--text-primary, #fff)' }}>Pulse Agent Updates</h2>
+                                    <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-tertiary, #888)', marginTop: '2px' }}>Manage compiled binary releases and Over-the-Air updates</p>
+                                </div>
+                            </div>
+                            <button onClick={() => setShowUpdates(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary, #888)', padding: '4px' }}>
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        {/* Body - Scrollable */}
+                        <div style={{ padding: '24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                            {vpsLoading ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 0', gap: '12px' }}>
+                                    <RefreshCw size={24} style={{ color: '#818cf8', animation: 'spin 1s linear infinite' }} />
+                                    <span style={{ fontSize: '13px', color: 'var(--text-secondary, #aaa)' }}>Scanning VPS directories & computing checksums...</span>
+                                </div>
+                            ) : vpsError ? (
+                                <div style={{ padding: '16px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: '8px', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                                    <AlertTriangle size={18} style={{ color: '#ef4444', flexShrink: 0, marginTop: '2px' }} />
+                                    <div>
+                                        <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 600, color: '#ef4444' }}>VPS Scan Error</h4>
+                                        <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#fca5a5', lineHeight: '1.5' }}>{vpsError}</p>
+                                        <button onClick={fetchVpsStatus} style={{ marginTop: '8px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '4px', padding: '4px 10px', fontSize: '11px', color: '#fca5a5', cursor: 'pointer' }}>Retry Scan</button>
+                                    </div>
+                                </div>
+                            ) : vpsStatus ? (
+                                <>
+                                    {/* Mismatch Alert Banner */}
+                                    {vpsStatus.differs && (
+                                        <div style={{
+                                            padding: '14px 16px',
+                                            background: 'rgba(245,158,11,0.08)',
+                                            border: '1px solid rgba(245,158,11,0.25)',
+                                            borderRadius: '8px',
+                                            display: 'flex',
+                                            alignItems: 'flex-start',
+                                            gap: '12px',
+                                            boxShadow: '0 4px 12px rgba(245,158,11,0.02)'
+                                        }}>
+                                            <Zap size={18} style={{ color: '#F59E0B', flexShrink: 0, marginTop: '2px' }} />
+                                            <div>
+                                                <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 700, color: '#F59E0B' }}>New Agent Compilation Detected on VPS!</h4>
+                                                <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'rgba(245,158,11,0.85)', lineHeight: '1.5' }}>
+                                                    The compiled file <code style={{ background: 'rgba(0,0,0,0.2)', padding: '2px 4px', borderRadius: '3px', fontFamily: 'monospace' }}>PulseAgent.exe</code> in the VPS folder has a checksum that does not match the active database release configuration. Publish it below to activate this update.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Side-by-side grid */}
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                                        {/* Compiled VPS File */}
+                                        <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle,#222240)', borderRadius: '8px', padding: '16px' }}>
+                                            <h4 style={{ margin: '0 0 12px 0', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary,#aaa)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Compiled on VPS</h4>
+                                            {vpsStatus.exists ? (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>File:</span>
+                                                        <span style={{ color: '#fff', fontWeight: 600, fontFamily: 'monospace' }}>PulseAgent.exe</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>Folder Version:</span>
+                                                        <span style={{ color: '#67C090', fontWeight: 700 }}>{vpsStatus.folderVersion}</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>Size:</span>
+                                                        <span style={{ color: '#fff' }}>{(vpsStatus.size / (1024 * 1024)).toFixed(2)} MB</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>Modified:</span>
+                                                        <span style={{ color: '#fff' }}>{new Date(vpsStatus.modifiedAt).toLocaleString()}</span>
+                                                    </div>
+                                                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '8px', marginTop: '4px' }}>
+                                                        <div style={{ fontSize: '10px', color: 'var(--text-tertiary,#888)', marginBottom: '2px' }}>SHA-256 Checksum:</div>
+                                                        <code style={{ fontSize: '10px', wordBreak: 'break-all', fontFamily: 'monospace', color: '#818cf8' }}>{vpsStatus.checksum}</code>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div style={{ color: '#ef4444', fontSize: '12px' }}>
+                                                    PulseAgent.exe is not present in VPS path: <br />
+                                                    <code style={{ fontSize: '10px', display: 'block', wordBreak: 'break-all', background: '#000', padding: '4px', marginTop: '6px', borderRadius: '4px' }}>{vpsStatus.baseDir}</code>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Active Database Config */}
+                                        <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle,#222240)', borderRadius: '8px', padding: '16px' }}>
+                                            <h4 style={{ margin: '0 0 12px 0', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary,#aaa)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Active Release (DB)</h4>
+                                            {vpsStatus.activeRelease ? (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>Active Version:</span>
+                                                        <span style={{ color: '#818cf8', fontWeight: 700, fontSize: '13px' }}>{vpsStatus.activeRelease.version}</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>Storage Path:</span>
+                                                        <span style={{ color: '#fff', fontFamily: 'monospace' }}>{vpsStatus.activeRelease.storagePath}</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>Activated:</span>
+                                                        <span style={{ color: '#fff' }}>{new Date(vpsStatus.activeRelease.updatedAt).toLocaleString()}</span>
+                                                    </div>
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                        <span style={{ color: 'var(--text-tertiary,#888)' }}>State:</span>
+                                                        <Badge variant={vpsStatus.differs ? 'degraded' : 'online'}>{vpsStatus.differs ? 'Out of Alignment' : 'Active & Synced'}</Badge>
+                                                    </div>
+                                                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '8px', marginTop: '4px' }}>
+                                                        <div style={{ fontSize: '10px', color: 'var(--text-tertiary,#888)', marginBottom: '2px' }}>SHA-256 Checksum:</div>
+                                                        <code style={{ fontSize: '10px', wordBreak: 'break-all', fontFamily: 'monospace', color: '#a5b4fc' }}>{vpsStatus.activeRelease.checksum}</code>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div style={{ color: 'var(--text-tertiary,#888)', fontSize: '12px' }}>No active release config has been registered in the database yet.</div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Action Form to Publish Update */}
+                                    {vpsStatus.exists && (
+                                        <div style={{ background: 'rgba(99, 102, 241, 0.03)', border: '1px solid rgba(99, 102, 241, 0.15)', borderRadius: '8px', padding: '20px' }}>
+                                            <h4 style={{ margin: '0 0 6px 0', fontSize: '13px', fontWeight: 600, color: 'var(--text-primary,#fff)' }}>Publish Compiled VPS Binary</h4>
+                                            <p style={{ margin: '0 0 16px 0', fontSize: '12px', color: 'var(--text-secondary,#aaa)', lineHeight: '1.5' }}>
+                                                Publishing this will register the VPS <code style={{ fontFamily: 'monospace' }}>PulseAgent.exe</code> as the active system release. Outdated agents will instantly show the orange UPDATE badge, allowing manual or automated update pushes.
+                                            </p>
+                                            
+                                            {publishSuccess && (
+                                                <div style={{ padding: '8px 12px', background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
+                                                    <Check size={14} style={{ color: '#22c55e' }} />
+                                                    <span style={{ fontSize: '12px', color: '#22c55e', fontWeight: 600 }}>Success! New version published as current release.</span>
+                                                </div>
+                                            )}
+
+                                            <form onSubmit={handlePublishVpsUpdate} style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
+                                                <div style={{ flex: 1 }}>
+                                                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>Version String (SemVer)</label>
+                                                    <input
+                                                        type="text"
+                                                        value={newVersionInput}
+                                                        onChange={(e) => setNewVersionInput(e.target.value)}
+                                                        placeholder="e.g., 1.1.0"
+                                                        style={{
+                                                            width: '100%',
+                                                            background: 'var(--bg-tertiary,#111)',
+                                                            border: '1px solid var(--border-medium,#2a2a4a)',
+                                                            borderRadius: '6px',
+                                                            padding: '8px 12px',
+                                                            color: '#fff',
+                                                            fontSize: '13px',
+                                                            fontFamily: 'monospace',
+                                                        }}
+                                                        required
+                                                    />
+                                                </div>
+                                                <button
+                                                    type="submit"
+                                                    disabled={publishLoading}
+                                                    style={{
+                                                        background: '#67C090',
+                                                        color: '#124170',
+                                                        border: 'none', borderRadius: '6px',
+                                                        padding: '9px 20px', fontSize: '13px', fontWeight: 600,
+                                                        cursor: publishLoading ? 'not-allowed' : 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '6px',
+                                                        opacity: publishLoading ? 0.7 : 1,
+                                                    }}
+                                                >
+                                                    {publishLoading ? <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Shield size={14} />}
+                                                    Publish Release
+                                                </button>
+                                            </form>
+                                        </div>
+                                    )}
+
+                                    {/* Outdated Agents & Bulk Update Section */}
+                                    <div style={{ borderTop: '1px solid var(--border-subtle, #222240)', paddingTop: '20px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+                                            <div>
+                                                <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#fff' }}>Connected Sensors Version Matrix</h4>
+                                                <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: 'var(--text-tertiary,#888)' }}>
+                                                    {sensors.filter(s => s.updateAvailable).length} out of {sensors.filter(s => s.type === 'pulse-agent' || s.agentVersion).length} agents are outdated
+                                                </p>
+                                            </div>
+                                            {sensors.some(s => s.updateAvailable) && (
+                                                <button
+                                                    onClick={handleBulkOtaUpdate}
+                                                    disabled={bulkUpdateLoading || bulkUpdateSuccess}
+                                                    style={{
+                                                        background: bulkUpdateSuccess ? 'rgba(34,197,94,0.1)' : 'rgba(245,158,11,0.1)',
+                                                        border: bulkUpdateSuccess ? '1px solid rgba(34,197,94,0.3)' : '1px solid rgba(245,158,11,0.3)',
+                                                        borderRadius: '6px',
+                                                        color: bulkUpdateSuccess ? '#22c55e' : '#F59E0B',
+                                                        fontSize: '12px',
+                                                        fontWeight: 600,
+                                                        padding: '6px 14px',
+                                                        cursor: (bulkUpdateLoading || bulkUpdateSuccess) ? 'not-allowed' : 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '6px',
+                                                    }}
+                                                >
+                                                    {bulkUpdateLoading ? (
+                                                        <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                                                    ) : bulkUpdateSuccess ? (
+                                                        <Check size={13} />
+                                                    ) : (
+                                                        <Zap size={13} />
+                                                    )}
+                                                    {bulkUpdateSuccess ? 'Updates Triggered!' : 'Bulk OTA Update Outdated'}
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {bulkUpdateSuccess && (
+                                            <div style={{ padding: '8px 12px', background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                                                <Check size={14} style={{ color: '#22c55e' }} />
+                                                <span style={{ fontSize: '12px', color: '#22c55e' }}>OTA update commands successfully published to all outdated agents via MQTT broker QoS 1!</span>
+                                            </div>
+                                        )}
+
+                                        {sensors.filter(s => s.type === 'pulse-agent' || s.agentVersion).length === 0 ? (
+                                            <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-tertiary,#888)', fontSize: '13px' }}>
+                                                No Pulse agents connected to the system.
+                                            </div>
+                                        ) : (
+                                            <div style={{
+                                                maxHeight: '180px',
+                                                overflowY: 'auto',
+                                                border: '1px solid var(--border-subtle,#222240)',
+                                                borderRadius: '6px',
+                                                background: 'rgba(0,0,0,0.15)'
+                                            }}>
+                                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                                                    <thead>
+                                                        <tr style={{ borderBottom: '1px solid var(--border-subtle,#222240)', background: 'rgba(255,255,255,0.01)' }}>
+                                                            <th style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--text-tertiary,#888)' }}>Agent ID</th>
+                                                            <th style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--text-tertiary,#888)' }}>Hostname</th>
+                                                            <th style={{ padding: '8px 12px', textAlign: 'center', color: 'var(--text-tertiary,#888)' }}>Running Version</th>
+                                                            <th style={{ padding: '8px 12px', textAlign: 'center', color: 'var(--text-tertiary,#888)' }}>Status</th>
+                                                            <th style={{ padding: '8px 12px', textAlign: 'right', color: 'var(--text-tertiary,#888)' }}>Action</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {sensors.filter(s => s.type === 'pulse-agent' || s.agentVersion).map((sensor) => {
+                                                            const isUpdating = updateLoading === sensor.id;
+                                                            const didUpdate = updateDone === sensor.id;
+                                                            return (
+                                                                <tr key={sensor.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)' }}>
+                                                                    <td style={{ padding: '8px 12px', color: 'var(--text-secondary,#aaa)', fontFamily: 'monospace' }}>{sensor.id}</td>
+                                                                    <td style={{ padding: '8px 12px', color: '#fff', fontWeight: 600 }}>{sensor.hostname}</td>
+                                                                    <td style={{ padding: '8px 12px', textAlign: 'center', color: '#fff', fontFamily: 'monospace' }}>{sensor.agentVersion ?? '—'}</td>
+                                                                    <td style={{ padding: '8px 12px', textAlign: 'center' }}>
+                                                                        {sensor.updateAvailable ? (
+                                                                            <span style={{ background: '#F59E0B', color: '#1C1917', borderRadius: '3px', fontSize: '9px', fontWeight: 700, padding: '1px 5px' }}>OUTDATED</span>
+                                                                        ) : (
+                                                                            <span style={{ background: 'rgba(34,197,94,0.1)', color: '#22c55e', borderRadius: '3px', fontSize: '9px', fontWeight: 700, padding: '1px 5px' }}>CURRENT</span>
+                                                                        )}
+                                                                    </td>
+                                                                    <td style={{ padding: '8px 12px', textAlign: 'right' }}>
+                                                                        {sensor.updateAvailable ? (
+                                                                            <button
+                                                                                onClick={(e) => handleTriggerUpdate(sensor, e)}
+                                                                                disabled={isUpdating || didUpdate}
+                                                                                style={{
+                                                                                    background: didUpdate ? 'rgba(34,197,94,0.1)' : 'rgba(99,102,241,0.1)',
+                                                                                    border: 'none',
+                                                                                    borderRadius: '4px',
+                                                                                    color: didUpdate ? '#22c55e' : '#818cf8',
+                                                                                    padding: '4px 8px',
+                                                                                    fontSize: '11px',
+                                                                                    cursor: (isUpdating || didUpdate) ? 'not-allowed' : 'pointer',
+                                                                                }}
+                                                                            >
+                                                                                {isUpdating ? 'Queuing...' : didUpdate ? 'Queued' : 'Trigger OTA'}
+                                                                            </button>
+                                                                        ) : (
+                                                                            <span style={{ color: 'var(--text-tertiary,#888)', fontSize: '11px' }}>—</span>
+                                                                        )}
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
+                                </>
+                            ) : null}
+                        </div>
+
+                        {/* Footer */}
+                        <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-subtle,#222240)', background: 'rgba(0,0,0,0.15)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+                            <button
+                                onClick={fetchVpsStatus}
+                                disabled={vpsLoading}
+                                style={{
+                                    background: 'none', border: '1px solid var(--border-medium,#2a2a4a)',
+                                    borderRadius: '6px', padding: '6px 14px', fontSize: '12px',
+                                    color: 'var(--text-secondary,#aaa)', cursor: 'pointer',
+                                    display: 'inline-flex', alignItems: 'center', gap: '6px'
+                                }}
+                            >
+                                <RefreshCw size={12} style={{ animation: vpsLoading ? 'spin 1s linear infinite' : 'none' }} />
+                                Scan Directory
+                            </button>
+                            <button
+                                onClick={() => setShowUpdates(false)}
+                                style={{
+                                    background: 'rgba(255,255,255,0.05)', border: 'none',
+                                    borderRadius: '6px', padding: '8px 16px', fontSize: '12px',
+                                    color: '#fff', cursor: 'pointer', fontWeight: 600
+                                }}
+                            >
+                                Close Controls
+                            </button>
                         </div>
                     </div>
                 </div>
