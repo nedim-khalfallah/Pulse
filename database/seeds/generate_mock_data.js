@@ -46,19 +46,19 @@ async function generateMockData() {
         // ===================================================================
         console.log('\n[1/8] Generating users and roles...');
 
-        const passwordHash = await bcrypt.hash('VetraGuard2026!', 10);
+        const passwordHash = await bcrypt.hash('Pulse2026!', 10);
 
         const users = [
-            { email: 'admin@vetraguard.local', name: 'System Administrator', role: 'super_admin' },
-            { email: 'john.analyst@vetraguard.local', name: 'John Analyst', role: 'analyst' },
-            { email: 'jane.admin@vetraguard.local', name: 'Jane Admin', role: 'admin' },
-            { email: 'mike.security@vetraguard.local', name: 'Mike Security', role: 'analyst' },
-            { email: 'sarah.ops@vetraguard.local', name: 'Sarah Operations', role: 'admin' },
-            { email: 'tom.viewer@vetraguard.local', name: 'Tom Viewer', role: 'viewer' },
-            { email: 'lisa.analyst@vetraguard.local', name: 'Lisa Analyst', role: 'analyst' },
-            { email: 'bob.security@vetraguard.local', name: 'Bob Security', role: 'analyst' },
-            { email: 'alice.viewer@vetraguard.local', name: 'Alice Viewer', role: 'viewer' },
-            { email: 'charlie.analyst@vetraguard.local', name: 'Charlie Analyst', role: 'analyst' }
+            { email: 'admin@pulse.local', name: 'System Administrator', role: 'super_admin' },
+            { email: 'john.analyst@pulse.local', name: 'John Analyst', role: 'analyst' },
+            { email: 'jane.admin@pulse.local', name: 'Jane Admin', role: 'admin' },
+            { email: 'mike.security@pulse.local', name: 'Mike Security', role: 'analyst' },
+            { email: 'sarah.ops@pulse.local', name: 'Sarah Operations', role: 'admin' },
+            { email: 'tom.viewer@pulse.local', name: 'Tom Viewer', role: 'viewer' },
+            { email: 'lisa.analyst@pulse.local', name: 'Lisa Analyst', role: 'analyst' },
+            { email: 'bob.security@pulse.local', name: 'Bob Security', role: 'analyst' },
+            { email: 'alice.viewer@pulse.local', name: 'Alice Viewer', role: 'viewer' },
+            { email: 'charlie.analyst@pulse.local', name: 'Charlie Analyst', role: 'analyst' }
         ];
 
         const userIds = {};
@@ -80,7 +80,7 @@ async function generateMockData() {
             if (roleResult.rows.length > 0) {
                 await client.query(
                     'INSERT INTO user_roles (user_id, role_id, assigned_by) VALUES ($1, $2, $3)',
-                    [userIds[user.email], roleResult.rows[0].id, userIds['admin@vetraguard.local'] || null]
+                    [userIds[user.email], roleResult.rows[0].id, userIds['admin@pulse.local'] || null]
                 );
             }
         }
@@ -199,7 +199,7 @@ async function generateMockData() {
                 `Detection rule for ${sig.name}`,
                 sig.mitre,
                 true,
-                userIds['admin@vetraguard.local']
+                userIds['admin@pulse.local']
             ]);
 
             signatureIds.push(result.rows[0].id);
@@ -351,7 +351,7 @@ async function generateMockData() {
                 await client.query(`
                     INSERT INTO alert_state_transitions (alert_id, from_state, to_state, changed_by, changed_at)
                     VALUES ($1, $2, $3, $4, $5)
-                `, [result.rows[0].id, prevState, transitions[j], assignedTo || userIds['admin@vetraguard.local'], transitionTime]);
+                `, [result.rows[0].id, prevState, transitions[j], assignedTo || userIds['admin@pulse.local'], transitionTime]);
                 prevState = transitions[j];
             }
         }

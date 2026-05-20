@@ -1,5 +1,5 @@
 -- VetraGuard Premium Security Telemetry, Alerts, and Logs Seeding Script
--- Seeds rich data for Client ID: 1, Sensor ID: 9 (NEDIEM / agent-erita6z0), and User ID: 1 (superadmin@vetraguard.local)
+-- Seeds rich data for Client ID: 1, Sensor ID: 9 (NEDIEM / agent-erita6z0), and User ID: 1 (superadmin@pulse.local)
 
 -- Clear old data to prevent duplication
 DELETE FROM alerts WHERE sensor_id = 9;

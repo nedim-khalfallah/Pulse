@@ -43,7 +43,7 @@ alerts:
     email:
       enabled: false
       smtp_server: smtp.example.com
-      from: alerts@vetraguard.local
+      from: alerts@pulse.local
       to:
         - security@example.com
   escalation:

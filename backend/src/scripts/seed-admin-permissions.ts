@@ -67,8 +67,8 @@ async function bootstrap() {
     // 3. Find admin users and ensure they have the admin role
     const adminUsers = await userRepo.find({
         where: [
-            { email: 'admin@vetraguard.com' },
-            { email: 'admin@vetraguard.local' },
+            { email: 'admin@pulse.com' },
+            { email: 'admin@pulse.local' },
         ]
     });
 

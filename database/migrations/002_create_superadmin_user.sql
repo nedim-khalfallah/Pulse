@@ -8,12 +8,12 @@ ON CONFLICT (name) DO NOTHING;
 
 -- Get the default client ID (or create one)
 INSERT INTO clients (id, name, slug, is_active, created_at)
-VALUES (1, 'VetraGuard System', 'vetraguard-system', true, NOW())
+VALUES (1, 'Pulse System', 'pulse-system', true, NOW())
 ON CONFLICT (id) DO NOTHING;
 
 -- Create the super admin user
 INSERT INTO users (id, client_id, email, full_name, is_active, created_at)
-VALUES (1, 1, 'superadmin@vetraguard.local', 'Super Administrator', true, NOW())
+VALUES (1, 1, 'superadmin@pulse.local', 'Super Administrator', true, NOW())
 ON CONFLICT (email) DO UPDATE SET full_name = 'Super Administrator';
 
 -- Create credentials (password: SuperAdmin123!)

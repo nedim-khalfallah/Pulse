@@ -1,4 +1,4 @@
-// VetraGuard Admin Dashboard - Mock Data
+// Pulse Admin Dashboard - Mock Data
 // Realistic test data for frontend development
 
 import {
@@ -471,7 +471,7 @@ export const mockLogs: SystemLog[] = [
 export const mockCurrentUser: User = {
     id: 'user-001',
     username: 'admin',
-    email: 'admin@vetraguard.local',
+    email: 'admin@pulse.local',
     role: 'admin',
     lastLogin: hoursAgo(2),
     createdAt: daysAgo(90),
@@ -607,7 +607,7 @@ export const mockAuditLogs = [
         timestamp: minutesAgo(5),
         action: 'user.login',
         userId: 1,
-        userEmail: 'admin@vetraguard.local',
+        userEmail: 'admin@pulse.local',
         ipAddress: '192.168.1.55',
         details: 'Successful authentication via SSO',
     },
@@ -616,7 +616,7 @@ export const mockAuditLogs = [
         timestamp: minutesAgo(45),
         action: 'alert.acknowledge',
         userId: 1,
-        userEmail: 'admin@vetraguard.local',
+        userEmail: 'admin@pulse.local',
         ipAddress: '192.168.1.55',
         details: 'Acknowledged alert ALERT-2024-001231',
     },
@@ -625,7 +625,7 @@ export const mockAuditLogs = [
         timestamp: hoursAgo(2),
         action: 'sensor.disable',
         userId: 2,
-        userEmail: 'analyst@vetraguard.local',
+        userEmail: 'analyst@pulse.local',
         ipAddress: '10.0.0.15',
         details: 'Disabled sensor host-sensor-04 for maintenance',
     },
@@ -634,7 +634,7 @@ export const mockAuditLogs = [
         timestamp: hoursAgo(5),
         action: 'report.export',
         userId: 1,
-        userEmail: 'admin@vetraguard.local',
+        userEmail: 'admin@pulse.local',
         ipAddress: '192.168.1.55',
         details: 'Exported alerts CSV report',
     },
@@ -643,7 +643,7 @@ export const mockAuditLogs = [
         timestamp: hoursAgo(24),
         action: 'user.logout',
         userId: 2,
-        userEmail: 'analyst@vetraguard.local',
+        userEmail: 'analyst@pulse.local',
         ipAddress: '10.0.0.15',
         details: 'User initiated logout',
     }

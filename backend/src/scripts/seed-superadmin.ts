@@ -25,10 +25,10 @@ async function bootstrap() {
     if (!client) {
         console.log('Creating System client...');
         client = clientRepository.create({
-            name: 'VetraGuard System',
+            name: 'Pulse System',
             slug: 'system',
             isActive: true,
-            contactEmail: 'system@vetraguard.local',
+            contactEmail: 'system@pulse.local',
         });
         client = await clientRepository.save(client);
         console.log('System client created.');
@@ -52,7 +52,7 @@ async function bootstrap() {
     }
 
     // 3. Create Super Admin User
-    const email = 'superadmin@vetraguard.local';
+    const email = 'superadmin@pulse.local';
     let user = await userRepository.findOne({ where: { email } });
 
     if (!user) {

@@ -7,7 +7,7 @@ async function bootstrap() {
     const usersService = app.get(UsersService);
 
     // Get all active users and check their permissions
-    const users = ['admin@vetraguard.com', 'admin@vetraguard.local', 'superadmin@vetraguard.local'];
+    const users = ['admin@pulse.com', 'admin@pulse.local', 'superadmin@pulse.local'];
 
     for (const email of users) {
         console.log(`\n=== Checking ${email} ===`);

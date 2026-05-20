@@ -6,7 +6,7 @@ async function bootstrap() {
     const app = await NestFactory.createApplicationContext(AppModule);
     const usersService = app.get(UsersService);
 
-    const email = 'superadmin@vetraguard.local';
+    const email = 'superadmin@pulse.local';
     console.log(`Checking roles for ${email}...`);
 
     const user = await usersService.findByEmailWithClient(email); // This just gets user + client

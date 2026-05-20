@@ -64,14 +64,14 @@ The setup creates realistic test data:
 All users have the same password for testing:
 
 ```
-Email: admin@vetraguard.local
-Password: VetraGuard2026!
+Email: admin@pulse.local
+Password: Pulse2026!
 ```
 
 Other test users:
-- john.analyst@vetraguard.local
-- jane.admin@vetraguard.local
-- mike.security@vetraguard.local
+- john.analyst@pulse.local
+- jane.admin@pulse.local
+- mike.security@pulse.local
 - etc.
 
 ## Connection Details

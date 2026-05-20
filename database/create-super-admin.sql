@@ -1,4 +1,4 @@
--- Create Super Admin User for VetraGuard
+-- Create Super Admin User for Pulse
 
 -- Step 1: Check if 'super_admin' role exists
 SELECT id, name FROM roles WHERE name = 'super_admin';
@@ -11,7 +11,7 @@ ON CONFLICT (name) DO NOTHING;
 -- Step 3: Create the super admin user
 INSERT INTO users (email, full_name, is_active, client_id)
 VALUES (
-    'superadmin@vetraguard.local',
+    'superadmin@pulse.local',
     'Super Administrator',
     true,
     1  -- Primary client
@@ -25,11 +25,11 @@ RETURNING id, email, full_name;
 -- Note: Get the user_id from step 3 and replace {USER_ID} below
 INSERT INTO user_credentials (user_id, password_hash)
 VALUES (
-    (SELECT id FROM users WHERE email = 'superadmin@vetraguard.local'),
-    '$2b$10$rKfJ9Z8yp1Q2wS3eR4tY5u6V7wX8yZ9A0bC1dE2fG3hI4jK5lM6nO'
+    (SELECT id FROM users WHERE email = 'superadmin@pulse.local'),
+    '$2b$10$dHW1pdD9OsOECkmUjgS3.uQlh51Jg84pqwUEUn.zEEDTntfOY20JIm'
 )
 ON CONFLICT (user_id) DO UPDATE SET 
-    password_hash = '$2b$10$rKfJ9Z8yp1Q2wS3eR4tY5u6V7wX8yZ9A0bC1dE2fG3hI4jK5lM6nO',
+    password_hash = '$2b$10$dHW1pdD9OsOECkmUjgS3.uQlh51Jg84pqwUEUn.zEEDTntfOY20JIm',
     failed_login_attempts = 0,
     locked_until = NULL;
 
@@ -40,7 +40,7 @@ SELECT
     r.id
 FROM users u
 CROSS JOIN roles r
-WHERE u.email = 'superadmin@vetraguard.local'
+WHERE u.email = 'superadmin@pulse.local'
   AND r.name = 'super_admin'
 ON CONFLICT DO NOTHING;
 
@@ -54,4 +54,4 @@ SELECT
 FROM users u
 JOIN user_roles ur ON u.id = ur.user_id
 JOIN roles r ON ur.role_id = r.id
-WHERE u.email = 'superadmin@vetraguard.local';
+WHERE u.email = 'superadmin@pulse.local';

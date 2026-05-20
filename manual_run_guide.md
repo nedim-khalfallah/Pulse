@@ -32,13 +32,13 @@ This will open three separate PowerShell windows for the Detection Engine, Host 
 
 ### Super Admin Dashboard
 - **URL:** [http://localhost:3002](http://localhost:3002)
-- **Email:** `superadmin@vetraguard.local`
+- **Email:** `superadmin@pulse.local`
 - **Password:** `SuperAdmin123!`
 
 ### Admin Dashboard
 - **URL:** [http://localhost:3000](http://localhost:3000)
-- **Email:** `jane.admin@vetraguard.local` (or `admin@vetraguard.local`)
-- **Password:** `VetraGuard2026!`
+- **Email:** `jane.admin@pulse.local` (or `admin@pulse.local`)
+- **Password:** `Pulse2026!`
 
 ---
 
