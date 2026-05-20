@@ -199,7 +199,7 @@ jobs:
         if: steps.check-host.outputs.has_host == 'true'
         run: |
           PREV=$(ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            "cd ~/vetraguard && docker compose images pulse-backend --format json 2>/dev/null | jq -r '.[0].Tag' || echo 'latest'")
+            "cd ~/pulse && docker compose images pulse-backend --format json 2>/dev/null | jq -r '.[0].Tag' || echo 'latest'")
           echo "previous_tag=$PREV" >> $GITHUB_OUTPUT
 
       - name: Pull and redeploy
@@ -208,7 +208,7 @@ jobs:
           TAG=${{ steps.set-tag.outputs.tag }}
           ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} << EOF
             set -e
-            cd ~/vetraguard
+            cd ~/pulse
             docker pull ${{ env.IMAGE_PREFIX }}/pulse-backend:$TAG
             docker pull ${{ env.IMAGE_PREFIX }}/pulse-engine:$TAG
             docker pull ${{ env.IMAGE_PREFIX }}/pulse-admin:$TAG
@@ -280,7 +280,7 @@ jobs:
           echo "Rolling back to tag: $PREV"
           ssh -i ~/.ssh/deploy_key ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} << EOF
             set -e
-            cd ~/vetraguard
+            cd ~/pulse
             sed -i "s/^PULSE_IMAGE_TAG=.*/PULSE_IMAGE_TAG=$PREV/" .env
             docker compose up -d --no-build
             echo "Rollback complete — running tag: $PREV"

@@ -1,19 +1,19 @@
 mqtt:
   broker_host: localhost
   broker_port: 1883
-  client_id: vetraguard_detection_engine
+  client_id: pulse_detection_engine
   topics:
-    - vetraguard/telemetry/host
-    - vetraguard/telemetry/network
-    - vetraguard/agents/+/heartbeat
-    - vetraguard/agents/+/status
+    - pulse/telemetry/host
+    - pulse/telemetry/network
+    - pulse/agents/+/heartbeat
+    - pulse/agents/+/status
   qos: 1
   keepalive: 90
 
 database:
   host: localhost
   port: 5432
-  database: vetraguard
+  database: pulse
   user: postgres
   password: changeme
   pool_size: 10

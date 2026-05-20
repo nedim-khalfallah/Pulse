@@ -45,7 +45,7 @@ export default function AiInsightWidget() {
         };
     }, []);
 
-    let text = "VetraGuard AI has completed analysis of all events over the last 24 hours. No deviations from standard behavior were identified. All defenses are operating within normal baselines.";
+    let text = "Pulse AI has completed analysis of all events over the last 24 hours. No deviations from standard behavior were identified. All defenses are operating within normal baselines.";
     let confidence = "100%";
     let isWarning = false;
 
@@ -54,7 +54,7 @@ export default function AiInsightWidget() {
         const timeStr = new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const severityWord = alert.severity.toUpperCase();
         
-        text = `VetraGuard AI observed a ${alert.severity}-severity event: "${alert.ruleName}" was detected on sensor "${alert.sensorId}" at ${timeStr}. This activity is flagged as a ${severityWord} security risk that should be reviewed.`;
+        text = `Pulse AI observed a ${alert.severity}-severity event: "${alert.ruleName}" was detected on sensor "${alert.sensorId}" at ${timeStr}. This activity is flagged as a ${severityWord} security risk that should be reviewed.`;
         
         const confidenceScores = { critical: '98%', high: '92%', medium: '81%', low: '64%' };
         confidence = confidenceScores[alert.severity] || '85%';

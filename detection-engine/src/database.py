@@ -39,7 +39,7 @@ class Database:
             self.conn = psycopg2.connect(
                 host=self.config.get("host", "localhost"),
                 port=self.config.get("port", 5432),
-                database=self.config.get("database", "vetraguard"),
+                database=self.config.get("database", "pulse"),
                 user=self.config.get("user", "postgres"),
                 password=self.config.get("password", ""),
             )

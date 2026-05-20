@@ -338,21 +338,22 @@ export class AgentsService {
 
         // 2. Mock / Dev agent username fallback
         if (username === 'sensor-user') {
-            if (topic.startsWith('vetraguard/telemetry/')) {
+            if (topic.startsWith('pulse/telemetry/') || topic.startsWith('vetraguard/telemetry/')) {
                 return true;
             }
-            if (topic.startsWith('vetraguard/agents/')) {
+            if (topic.startsWith('pulse/agents/') || topic.startsWith('vetraguard/agents/')) {
                 return true;
             }
             return false;
         }
 
         // 3. For real agents, check if global telemetry topics (write-only)
-        if (topic === 'vetraguard/telemetry/host' || topic === 'vetraguard/telemetry/network') {
+        if (topic === 'pulse/telemetry/host' || topic === 'pulse/telemetry/network' ||
+            topic === 'vetraguard/telemetry/host' || topic === 'vetraguard/telemetry/network') {
             return acc === 2; // Write-only
         }
 
-        // 4. Resolve agent ID to check agent-specific topics (vetraguard/agents/<agent_id>/#)
+        // 4. Resolve agent ID to check agent-specific topics (pulse/agents/<agent_id>/#)
         try {
             const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
             const metadataRecord = await metadataRepo.createQueryBuilder('sm')
@@ -368,14 +369,19 @@ export class AgentsService {
             const sensor = metadataRecord.sensor;
             const agentId = sensor.serialNumber.replace('pulse-agent-', '');
 
-            const expectedHeartbeat = `vetraguard/agents/${agentId}/heartbeat`;
-            const expectedStatus = `vetraguard/agents/${agentId}/status`;
-            const expectedCommands = `vetraguard/agents/${agentId}/commands`;
+            const expectedHeartbeatPulse = `pulse/agents/${agentId}/heartbeat`;
+            const expectedStatusPulse = `pulse/agents/${agentId}/status`;
+            const expectedCommandsPulse = `pulse/agents/${agentId}/commands`;
 
-            if (topic === expectedHeartbeat || topic === expectedStatus) {
+            const expectedHeartbeatVetra = `vetraguard/agents/${agentId}/heartbeat`;
+            const expectedStatusVetra = `vetraguard/agents/${agentId}/status`;
+            const expectedCommandsVetra = `vetraguard/agents/${agentId}/commands`;
+
+            if (topic === expectedHeartbeatPulse || topic === expectedStatusPulse ||
+                topic === expectedHeartbeatVetra || topic === expectedStatusVetra) {
                 return acc === 2; // Write-only
             }
-            if (topic === expectedCommands) {
+            if (topic === expectedCommandsPulse || topic === expectedCommandsVetra) {
                 return acc === 1; // Read-only
             }
 

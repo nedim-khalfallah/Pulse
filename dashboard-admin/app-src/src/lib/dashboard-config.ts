@@ -51,7 +51,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'alerts-kpi',
         name: 'Total Alerts Today',
         description: 'Number of safety warnings detected today',
-        defaultSize: { w: 2, h: 1 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'kpi'
     },
@@ -59,7 +59,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'critical-kpi',
         name: 'Urgent Risks Found',
         description: 'Safety warnings requiring immediate attention',
-        defaultSize: { w: 2, h: 1 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'kpi'
     },
@@ -67,7 +67,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'sensors-kpi',
         name: 'Active Protection Guards',
         description: 'Connected and active monitoring devices',
-        defaultSize: { w: 2, h: 1 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'kpi'
     },
@@ -75,7 +75,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'events-kpi',
         name: 'Network Activities Monitored',
         description: 'Total background activities checked today',
-        defaultSize: { w: 2, h: 1 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'kpi'
     },
@@ -83,16 +83,16 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'traffic-chart',
         name: 'Security Warnings Traffic Chart',
         description: 'Timeline of safety warnings over the last 24 hours',
-        defaultSize: { w: 8, h: 3 },
-        minSize: { w: 4, h: 2 },
+        defaultSize: { w: 6, h: 3 },
+        minSize: { w: 6, h: 2 },
         category: 'chart'
     },
     'threat-distribution': {
         type: 'threat-distribution',
         name: 'Severity Levels Overview',
         description: 'Breakdown of warnings from low to critical severity',
-        defaultSize: { w: 4, h: 3 },
-        minSize: { w: 3, h: 2 },
+        defaultSize: { w: 6, h: 3 },
+        minSize: { w: 4, h: 2 },
         category: 'chart'
     },
     'priority-threats': {
@@ -115,7 +115,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'clock',
         name: 'System Clock',
         description: 'Current local standard time',
-        defaultSize: { w: 2, h: 1 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'info'
     },
@@ -123,7 +123,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'system-health',
         name: 'Protection System Health',
         description: 'Uptime and status of background protection systems',
-        defaultSize: { w: 2, h: 1 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'info'
     },
@@ -131,7 +131,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'security-score',
         name: 'Overall Safety Rating',
         description: 'Safety percentage based on current warning levels',
-        defaultSize: { w: 2, h: 1 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'info'
     },
@@ -139,7 +139,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'security-status',
         name: 'System Defense Status',
         description: 'Current real-time status of your system defenses',
-        defaultSize: { w: 4, h: 2 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'kpi'
     },
@@ -147,7 +147,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'active-threats',
         name: 'Current Safety Risks',
         description: 'Active risks categorized by threat type',
-        defaultSize: { w: 4, h: 2 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'kpi'
     },
@@ -163,7 +163,7 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'anomaly-score',
         name: 'Unusual Activity Score',
         description: 'AI-driven score measuring abnormal activities',
-        defaultSize: { w: 4, h: 2 },
+        defaultSize: { w: 3, h: 1 },
         minSize: { w: 2, h: 1 },
         category: 'info'
     },
@@ -171,24 +171,24 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
         type: 'top-talkers',
         name: 'Busiest Network Devices',
         description: 'Devices sending or receiving the most network data',
-        defaultSize: { w: 6, h: 4 },
-        minSize: { w: 4, h: 3 },
+        defaultSize: { w: 6, h: 3 },
+        minSize: { w: 4, h: 2 },
         category: 'chart'
     },
     'suspicious-processes': {
         type: 'suspicious-processes',
         name: 'Unusual Background App Activities',
         description: 'Active programs showing abnormal or risky behavior',
-        defaultSize: { w: 6, h: 4 },
-        minSize: { w: 4, h: 3 },
+        defaultSize: { w: 6, h: 3 },
+        minSize: { w: 4, h: 2 },
         category: 'info'
     },
     'ai-insight': {
         type: 'ai-insight',
         name: 'Smart AI Security Advisor',
         description: 'Clear, plain-English AI explanations of active issues',
-        defaultSize: { w: 4, h: 3 },
-        minSize: { w: 3, h: 2 },
+        defaultSize: { w: 6, h: 3 },
+        minSize: { w: 4, h: 2 },
         category: 'info'
     },
     'security-digest': {
@@ -217,141 +217,36 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetConfig> = {
     }
 };
 
-// Redesigned default dashboard layout - balanced and elegant
-// Redesigned default dashboard layout - balanced and elegant
+// Redesigned default dashboard layout - single unified master console named '🛡️ Pulse Unified Operations Console'
 export const DEFAULT_LAYOUT: LayoutItem[] = [
-    // Top Row: High-level Status & SME Insights
-    { i: 'status-1', type: 'security-status', x: 0, y: 0, w: 3, h: 2 },
-    { i: 'digest-1', type: 'security-digest', x: 3, y: 0, w: 6, h: 2 },
-    { i: 'actions-1', type: 'recommended-actions', x: 9, y: 0, w: 3, h: 2 },
+    // Top Row: Status KPIs (w: 3, h: 1 fits 4 in a row perfectly)
+    { i: 'status-ops', type: 'security-status', x: 0, y: 0, w: 3, h: 1 },
+    { i: 'alerts-ops', type: 'alerts-kpi', x: 3, y: 0, w: 3, h: 1 },
+    { i: 'critical-ops', type: 'critical-kpi', x: 6, y: 0, w: 3, h: 1 },
+    { i: 'sensors-ops', type: 'sensors-kpi', x: 9, y: 0, w: 3, h: 1 },
 
-    // Middle Row: Threat Analysis
-    { i: 'threats-1', type: 'active-threats', x: 0, y: 2, w: 3, h: 2 },
-    { i: 'anomalies-1', type: 'anomaly-score', x: 3, y: 2, w: 3, h: 2 },
-    { i: 'insight-1', type: 'ai-insight', x: 6, y: 2, w: 6, h: 2 },
+    // Mid Row 1: AI Advisor & Network status
+    { i: 'insight-ops', type: 'ai-insight', x: 0, y: 1, w: 6, h: 3 },
+    { i: 'network-ops', type: 'network-health', x: 6, y: 1, w: 6, h: 3 },
 
-    // Bottom Row: Detailed Monitoring
-    { i: 'traffic-1',    type: 'traffic-chart',     x: 0, y: 4, w: 6, h: 3 },
-    { i: 'ml-1',         type: 'ml-threat-classes', x: 6, y: 4, w: 6, h: 3 }
+    // Mid Row 2: Priority threats & Suspicious processes
+    { i: 'threats-ops', type: 'priority-threats', x: 0, y: 4, w: 6, h: 3 },
+    { i: 'processes-ops', type: 'suspicious-processes', x: 6, y: 4, w: 6, h: 3 },
+
+    // Mid Row 3: Security Traffic Chart & ML threat classes
+    { i: 'traffic-ops', type: 'traffic-chart', x: 0, y: 7, w: 6, h: 3 },
+    { i: 'ml-ops', type: 'ml-threat-classes', x: 6, y: 7, w: 6, h: 3 },
+
+    // Mid Row 4: Recommended actions & Threat distribution
+    { i: 'actions-ops', type: 'recommended-actions', x: 0, y: 10, w: 6, h: 3 },
+    { i: 'dist-ops', type: 'threat-distribution', x: 6, y: 10, w: 6, h: 3 },
+
+    // Bottom Row: Full-width logs timeline
+    { i: 'timeline-ops', type: 'alerts-timeline', x: 0, y: 13, w: 12, h: 3 }
 ];
 
-export type PresetType = 'morning' | 'incident' | 'executive' | 'netops' | 'audit' | 'ml';
-
-export const LAYOUT_PRESETS: Record<PresetType, { name: string; description: string; layout: LayoutItem[] }> = {
-    'morning': {
-        name: '☀️ Morning Briefing',
-        description: 'Start your day - quick catch-up and priorities',
-        layout: [
-            // Top: What happened & what to do
-            { i: 'status-morning', type: 'security-status', x: 0, y: 0, w: 4, h: 2 },
-            { i: 'digest-morning', type: 'security-digest', x: 4, y: 0, w: 5, h: 2 },
-            { i: 'actions-morning', type: 'recommended-actions', x: 9, y: 0, w: 3, h: 2 },
-
-            // Middle: Current threats
-            { i: 'threats-morning', type: 'active-threats', x: 0, y: 2, w: 4, h: 2 },
-            { i: 'timeline-morning', type: 'alerts-timeline', x: 4, y: 2, w: 8, h: 2 },
-
-            // Bottom: Quick metrics
-            { i: 'sensors-morning', type: 'sensors-kpi', x: 0, y: 4, w: 3, h: 1 },
-            { i: 'events-morning', type: 'events-kpi', x: 3, y: 4, w: 3, h: 1 },
-            { i: 'critical-morning', type: 'critical-kpi', x: 6, y: 4, w: 3, h: 1 },
-            { i: 'score-morning', type: 'security-score', x: 9, y: 4, w: 3, h: 1 }
-        ]
-    },
-    'incident': {
-        name: '🚨 Incident Response',
-        description: 'Fast-paced investigation and threat hunting',
-        layout: [
-            // Top: Alert stream (full focus)
-            { i: 'timeline-incident', type: 'alerts-timeline', x: 0, y: 0, w: 12, h: 3 },
-
-            // Middle: Investigation tools
-            { i: 'threats-incident', type: 'active-threats', x: 0, y: 3, w: 3, h: 3 },
-            { i: 'processes-incident', type: 'suspicious-processes', x: 3, y: 3, w: 5, h: 3 },
-            { i: 'insight-incident', type: 'ai-insight', x: 8, y: 3, w: 4, h: 3 },
-
-            // Bottom: Context
-            { i: 'talkers-incident', type: 'top-talkers', x: 0, y: 6, w: 6, h: 3 },
-            { i: 'distribution-incident', type: 'threat-distribution', x: 6, y: 6, w: 6, h: 3 }
-        ]
-    },
-    'executive': {
-        name: '👔 Executive Dashboard',
-        description: 'High-level overview for leadership',
-        layout: [
-            // Top: Big picture status
-            { i: 'status-exec', type: 'security-status', x: 0, y: 0, w: 6, h: 3 },
-            { i: 'score-exec', type: 'security-score', x: 6, y: 0, w: 3, h: 3 },
-            { i: 'anomalies-exec', type: 'anomaly-score', x: 9, y: 0, w: 3, h: 3 },
-
-            // Middle: Trends
-            { i: 'traffic-exec', type: 'traffic-chart', x: 0, y: 3, w: 12, h: 3 },
-
-            // Bottom: Key metrics
-            { i: 'sensors-exec', type: 'sensors-kpi', x: 0, y: 6, w: 4, h: 1 },
-            { i: 'critical-exec', type: 'critical-kpi', x: 4, y: 6, w: 4, h: 1 },
-            { i: 'events-exec', type: 'events-kpi', x: 8, y: 6, w: 4, h: 1 }
-        ]
-    },
-    'netops': {
-        name: '🌐 Network Operations',
-        description: 'Traffic analysis and network monitoring',
-        layout: [
-            // Top: Traffic overview
-            { i: 'traffic-netops', type: 'traffic-chart', x: 0, y: 0, w: 8, h: 3 },
-            { i: 'anomalies-netops', type: 'anomaly-score', x: 8, y: 0, w: 4, h: 3 },
-
-            // Middle: Deep dive
-            { i: 'talkers-netops', type: 'top-talkers', x: 0, y: 3, w: 6, h: 4 },
-            { i: 'health-netops', type: 'network-health', x: 6, y: 3, w: 6, h: 4 },
-
-            // Bottom: Supporting metrics
-            { i: 'sensors-netops', type: 'sensors-kpi', x: 0, y: 7, w: 6, h: 1 },
-            { i: 'events-netops', type: 'events-kpi', x: 6, y: 7, w: 6, h: 1 }
-        ]
-    },
-    'audit': {
-        name: '📋 Audit & Compliance',
-        description: 'Documentation, review, and sensor health',
-        layout: [
-            // Top: System health
-            { i: 'sensors-audit', type: 'sensors-kpi', x: 0, y: 0, w: 3, h: 1 },
-            { i: 'system-audit', type: 'system-health', x: 3, y: 0, w: 3, h: 1 },
-            { i: 'score-audit', type: 'security-score', x: 6, y: 0, w: 6, h: 1 },
-
-            // Middle: Activity log
-            { i: 'timeline-audit', type: 'alerts-timeline', x: 0, y: 1, w: 8, h: 4 },
-            { i: 'digest-audit', type: 'security-digest', x: 8, y: 1, w: 4, h: 4 },
-
-            // Bottom: Distribution
-            { i: 'distribution-audit', type: 'threat-distribution', x: 0, y: 5, w: 6, h: 3 },
-            { i: 'network-audit', type: 'network-health', x: 6, y: 5, w: 6, h: 3 }
-        ]
-    },
-    'ml': {
-        name: '🧠 ML Threat Intelligence',
-        description: 'Focus on ML-detected attacks and anomaly analysis',
-        layout: [
-            // Top: KPIs + anomaly
-            { i: 'alerts-ml',    type: 'alerts-kpi',      x: 0, y: 0, w: 3, h: 1 },
-            { i: 'critical-ml',  type: 'critical-kpi',    x: 3, y: 0, w: 3, h: 1 },
-            { i: 'sensors-ml',   type: 'sensors-kpi',     x: 6, y: 0, w: 3, h: 1 },
-            { i: 'score-ml',     type: 'security-score',  x: 9, y: 0, w: 3, h: 1 },
-
-            // Middle: Active threats + anomaly score
-            { i: 'threats-ml',   type: 'active-threats',  x: 0, y: 1, w: 4, h: 2 },
-            { i: 'anomaly-ml',   type: 'anomaly-score',   x: 4, y: 1, w: 4, h: 2 },
-            { i: 'insight-ml',   type: 'ai-insight',      x: 8, y: 1, w: 4, h: 2 },
-
-            // Bottom: ML breakdown + severity
-            { i: 'ml-classes-ml', type: 'ml-threat-classes',  x: 0, y: 3, w: 6, h: 3 },
-            { i: 'dist-ml',       type: 'threat-distribution', x: 6, y: 3, w: 6, h: 3 },
-        ]
-    }
-};
-
 // LocalStorage utilities
-const STORAGE_KEY = 'vetraguard-dashboard-layout';
+const STORAGE_KEY = 'pulse-dashboard-layout';
 
 export function saveLayout(layout: LayoutItem[]): void {
     try {
@@ -387,7 +282,7 @@ export function generateWidgetId(type: WidgetType): string {
 }
 
 // Custom Layouts Management
-const CUSTOM_LAYOUTS_KEY = 'vetraguard-custom-layouts';
+const CUSTOM_LAYOUTS_KEY = 'pulse-custom-layouts';
 
 export interface CustomLayout {
     name: string;

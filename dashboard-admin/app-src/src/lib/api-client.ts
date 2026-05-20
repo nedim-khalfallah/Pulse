@@ -10,8 +10,8 @@ const API_URL = rawApiUrl.endsWith('/api/v1') ? rawApiUrl : `${rawApiUrl}/api/v1
 const API_TIMEOUT = parseInt(process.env.NEXT_PUBLIC_API_TIMEOUT || '10000', 10);
 
 // Token storage keys
-const TOKEN_KEY = 'vetraguard_token';
-const USER_KEY = 'vetraguard_user';
+const TOKEN_KEY = 'pulse_token';
+const USER_KEY = 'pulse_user';
 
 /**
  * Create axios instance with default configuration

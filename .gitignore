@@ -112,5 +112,6 @@ mosquitto-vetraguard.conf
 !network-sensor-diagnostics.ps1
 !restart-mosquitto.ps1
 !start-sensors.ps1
+!start-pulse.ps1
 !start-services.ps1
 !scripts/generate-self-signed-cert.ps1

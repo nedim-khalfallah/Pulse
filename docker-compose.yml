@@ -257,8 +257,18 @@ services:
       # Self-signed dev certs (created by scripts/generate-self-signed-cert.sh)
       # In production these are replaced by certbot-certs volume
       - ./nginx/certs:/etc/nginx/certs:ro
-      - certbot-certs:/etc/letsencrypt:ro
+      - certbot-certs:/etc/letsencrypt
       - certbot-www:/var/www/certbot:ro
+    entrypoint: >
+      /bin/sh -c "
+      mkdir -p /etc/letsencrypt/live/pulse.mediterasec.com &&
+      if [ ! -f /etc/letsencrypt/live/pulse.mediterasec.com/fullchain.pem ]; then
+        echo 'Let\\'s Encrypt certs not found. Copying self-signed fallback...';
+        cp /etc/nginx/certs/self-signed.crt /etc/letsencrypt/live/pulse.mediterasec.com/fullchain.pem;
+        cp /etc/nginx/certs/self-signed.key /etc/letsencrypt/live/pulse.mediterasec.com/privkey.pem;
+      fi;
+      exec nginx -g 'daemon off;'
+      "
     networks:
       - pulse-net
     depends_on:

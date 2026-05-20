@@ -31,7 +31,7 @@ export default function NotificationSettingsPage() {
 
     // Load from LocalStorage on mount
     useEffect(() => {
-        const saved = localStorage.getItem('vetraguard_notifications');
+        const saved = localStorage.getItem('pulse_notifications');
         if (saved) {
             try {
                 setPreferences(JSON.parse(saved));
@@ -45,7 +45,7 @@ export default function NotificationSettingsPage() {
     // Save to LocalStorage on change
     useEffect(() => {
         if (isLoaded) {
-            localStorage.setItem('vetraguard_notifications', JSON.stringify(preferences));
+            localStorage.setItem('pulse_notifications', JSON.stringify(preferences));
         }
     }, [preferences, isLoaded]);
 

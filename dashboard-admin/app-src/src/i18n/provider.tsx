@@ -11,7 +11,7 @@ interface I18nContextType {
 
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
 
-const LOCALE_STORAGE_KEY = 'vetraguard-locale';
+const LOCALE_STORAGE_KEY = 'pulse-locale';
 
 // Helper function to get nested translation by key path
 function getNestedTranslation(obj: Translations, path: string): string {

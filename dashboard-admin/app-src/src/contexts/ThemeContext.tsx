@@ -19,7 +19,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         setMounted(true);
         // Load theme from localStorage
-        const stored = localStorage.getItem('vetraguard_theme') as Theme | null;
+        const stored = localStorage.getItem('pulse_theme') as Theme | null;
         if (stored === 'light' || stored === 'dark') {
             setThemeState(stored);
             document.documentElement.setAttribute('data-theme', stored);
@@ -29,7 +29,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const setTheme = (newTheme: Theme) => {
         setThemeState(newTheme);
         document.documentElement.setAttribute('data-theme', newTheme);
-        localStorage.setItem('vetraguard_theme', newTheme);
+        localStorage.setItem('pulse_theme', newTheme);
     };
 
     const toggleTheme = () => {

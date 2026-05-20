@@ -9,8 +9,6 @@ import {
   LayoutItem,
   WidgetType,
   DEFAULT_LAYOUT,
-  LAYOUT_PRESETS,
-  PresetType,
   WIDGET_REGISTRY,
   saveLayout,
   loadLayout,
@@ -87,7 +85,7 @@ export default function DashboardPage() {
   const [isTemplateMenuOpen, setIsTemplateMenuOpen] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [customLayouts, setCustomLayouts] = useState<CustomLayout[]>([]);
-  const [currentLayoutName, setCurrentLayoutName] = useState<string>('Morning Briefing');
+  const [currentLayoutName, setCurrentLayoutName] = useState<string>('🛡️ Pulse Unified Operations Console');
   const { width, containerRef } = useContainerWidth();
   const { t } = useTranslation();
 
@@ -97,21 +95,22 @@ export default function DashboardPage() {
     if (savedLayout) {
       setLayout(savedLayout);
     }
-    const savedName = localStorage.getItem('vetraguard-current-layout-name');
+    const savedName = localStorage.getItem('pulse-current-layout-name');
     if (savedName) {
       setCurrentLayoutName(savedName);
+    } else {
+      setCurrentLayoutName('🛡️ Pulse Unified Operations Console');
     }
     setCustomLayouts(loadCustomLayouts());
     setMounted(true);
   }, []);
 
-  const loadPreset = (preset: PresetType) => {
-    const newLayout = LAYOUT_PRESETS[preset].layout;
-    setLayout(newLayout);
-    saveLayout(newLayout);
-    const name = LAYOUT_PRESETS[preset].name;
+  const handleResetToMasterLayout = () => {
+    setLayout(DEFAULT_LAYOUT);
+    saveLayout(DEFAULT_LAYOUT);
+    const name = '🛡️ Pulse Unified Operations Console';
     setCurrentLayoutName(name);
-    localStorage.setItem('vetraguard-current-layout-name', name);
+    localStorage.setItem('pulse-current-layout-name', name);
     setIsTemplateMenuOpen(false);
   };
 
@@ -119,7 +118,7 @@ export default function DashboardPage() {
     saveCustomLayout(name, layout);
     setCustomLayouts(loadCustomLayouts());
     setCurrentLayoutName(name);
-    localStorage.setItem('vetraguard-current-layout-name', name);
+    localStorage.setItem('pulse-current-layout-name', name);
     setIsSaveModalOpen(false);
   };
 
@@ -129,23 +128,23 @@ export default function DashboardPage() {
       setLayout(custom.layout);
       saveLayout(custom.layout);
       setCurrentLayoutName(name);
-      localStorage.setItem('vetraguard-current-layout-name', name);
+      localStorage.setItem('pulse-current-layout-name', name);
       setIsTemplateMenuOpen(false);
     }
   };
 
   const handleDeleteCustomLayout = (name: string) => {
-    deleteCustomLayout(name);
-    const updated = loadCustomLayouts();
-    setCustomLayouts(updated);
-    if (currentLayoutName === name) {
-      const defaultName = 'Morning Briefing';
-      setCurrentLayoutName(defaultName);
-      localStorage.setItem('vetraguard-current-layout-name', defaultName);
-      setLayout(DEFAULT_LAYOUT);
-      saveLayout(DEFAULT_LAYOUT);
-    }
-  };
+     deleteCustomLayout(name);
+     const updated = loadCustomLayouts();
+     setCustomLayouts(updated);
+     if (currentLayoutName === name) {
+       const defaultName = '🛡️ Pulse Unified Operations Console';
+       setCurrentLayoutName(defaultName);
+       localStorage.setItem('pulse-current-layout-name', defaultName);
+       setLayout(DEFAULT_LAYOUT);
+       saveLayout(DEFAULT_LAYOUT);
+     }
+   };
 
   // Save layout when edit mode is toggled off
   const handleModeChange = (editMode: boolean) => {
@@ -257,20 +256,17 @@ export default function DashboardPage() {
                   onClick={() => setIsTemplateMenuOpen(!isTemplateMenuOpen)}
                   style={{ background: 'var(--bg-elevated)' }}
                 >
-                  {t('dashboard.layoutTemplates')}
+                  {t('dashboard.layoutTemplates') || 'Layout Options'}
                 </button>
                 {isTemplateMenuOpen && (
                   <div className={styles.templateDropdown}>
-                    <div className={styles.dropdownHeader}>System Presets</div>
-                    {(Object.keys(LAYOUT_PRESETS) as PresetType[]).map((preset) => (
-                      <button
-                        key={preset}
-                        className={styles.templateItem}
-                        onClick={() => loadPreset(preset)}
-                      >
-                        {LAYOUT_PRESETS[preset].name}
-                      </button>
-                    ))}
+                    <div className={styles.dropdownHeader}>System Preset</div>
+                    <button
+                      className={styles.templateItem}
+                      onClick={handleResetToMasterLayout}
+                    >
+                      🛡️ Pulse Unified Operations Console
+                    </button>
                     
                     <div className={styles.dropdownHeader} style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--border-primary)' }}>Saved Layouts</div>
                     {customLayouts.length === 0 ? (
