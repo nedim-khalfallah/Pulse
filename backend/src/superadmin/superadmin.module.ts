@@ -24,6 +24,7 @@ import { TelemetryEvent } from '../telemetry/entities/telemetry.entity';
 import { Client } from '../clients/entities/client.entity';
 import { PricingPlan } from './finance/entities/pricing-plan.entity';
 import { Addon } from './finance/entities/addon.entity';
+import { AgentVersionConfig } from '../agents/entities/agent-version-config.entity';
 
 @Module({
     imports: [
@@ -43,6 +44,7 @@ import { Addon } from './finance/entities/addon.entity';
             Client,
             PricingPlan,
             Addon,
+            AgentVersionConfig,
         ]),
     ],
 

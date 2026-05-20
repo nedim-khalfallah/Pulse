@@ -7,6 +7,7 @@ import { RegisterSensorDto } from './dto/register-sensor.dto';
 import { AutoRegisterSensorDto } from './dto/auto-register-sensor.dto';
 import { Client } from '../clients/entities/client.entity';
 import { TelemetryEvent } from '../telemetry/entities/telemetry.entity';
+import { AgentVersionConfig } from '../agents/entities/agent-version-config.entity';
 
 @Injectable()
 export class SensorsService {
@@ -21,7 +22,27 @@ export class SensorsService {
         private clientsRepository: Repository<Client>,
         @InjectRepository(TelemetryEvent)
         private telemetryRepository: Repository<TelemetryEvent>,
+        @InjectRepository(AgentVersionConfig)
+        private versionConfigRepository: Repository<AgentVersionConfig>,
     ) { }
+
+    /**
+     * Compare two semver strings. Returns true if sensorVersion is strictly
+     * less than latestVersion (i.e. the sensor needs an update).
+     */
+    private isOutdated(sensorVersion: string | null | undefined, latestVersion: string): boolean {
+        if (!sensorVersion) return false;
+        try {
+            const parse = (v: string) => v.replace(/^v/, '').split('.').map(Number);
+            const [sM, sm, sp] = parse(sensorVersion);
+            const [lM, lm, lp] = parse(latestVersion);
+            if (sM !== lM) return sM < lM;
+            if (sm !== lm) return sm < lm;
+            return sp < lp;
+        } catch {
+            return false;
+        }
+    }
 
     /**
      * Auto-register a sensor using client API key (no JWT required)
@@ -97,6 +118,10 @@ export class SensorsService {
             order: { lastSeenAt: 'DESC' },
         });
 
+        // Fetch the published latest version once — used to compute updateAvailable per sensor
+        const versionConfig = await this.versionConfigRepository.findOne({ where: { id: 'current' } });
+        const latestVersion = versionConfig?.latestVersion ?? null;
+
         const todayStart = new Date();
         todayStart.setHours(0, 0, 0, 0);
 
@@ -108,9 +133,14 @@ export class SensorsService {
                         receivedAt: MoreThanOrEqual(todayStart),
                     }
                 });
+                const updateAvailable = latestVersion
+                    ? this.isOutdated(sensor.agentVersion, latestVersion)
+                    : false;
                 return {
                     ...sensor,
                     eventsToday,
+                    updateAvailable,
+                    latestVersion,
                 };
             })
         );

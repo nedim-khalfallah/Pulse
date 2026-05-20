@@ -5,6 +5,7 @@ import { Sensor } from './entities/sensor.entity';
 import { SensorMetadata } from './entities/sensor-metadata.entity';
 import { Client } from '../clients/entities/client.entity';
 import { TelemetryEvent } from '../telemetry/entities/telemetry.entity';
+import { AgentVersionConfig } from '../agents/entities/agent-version-config.entity';
 import { SensorsService } from './sensors.service';
 import { SensorsController } from './sensors.controller';
 import { HeartbeatMonitorService } from './heartbeat-monitor.service';
@@ -13,7 +14,7 @@ import { AgentsModule } from '../agents/agents.module';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([Sensor, SensorMetadata, Client, TelemetryEvent]),
+        TypeOrmModule.forFeature([Sensor, SensorMetadata, Client, TelemetryEvent, AgentVersionConfig]),
         ScheduleModule.forRoot(),
         DownloadModule,
         forwardRef(() => AgentsModule),

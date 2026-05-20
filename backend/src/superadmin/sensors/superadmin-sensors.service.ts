@@ -5,6 +5,7 @@ import { Sensor } from '../../sensors/entities/sensor.entity';
 import { SensorMetadata } from '../../sensors/entities/sensor-metadata.entity';
 import { RegisterSensorDto } from '../../sensors/dto/register-sensor.dto';
 import { TelemetryEvent } from '../../telemetry/entities/telemetry.entity';
+import { AgentVersionConfig } from '../../agents/entities/agent-version-config.entity';
 
 @Injectable()
 export class SuperAdminSensorsService {
@@ -15,7 +16,27 @@ export class SuperAdminSensorsService {
         private metadataRepository: Repository<SensorMetadata>,
         @InjectRepository(TelemetryEvent)
         private telemetryRepository: Repository<TelemetryEvent>,
+        @InjectRepository(AgentVersionConfig)
+        private versionConfigRepository: Repository<AgentVersionConfig>,
     ) { }
+
+    /**
+     * Compare two semver strings. Returns true if sensorVersion is strictly
+     * less than latestVersion (i.e. the sensor needs an update).
+     */
+    private isOutdated(sensorVersion: string | null | undefined, latestVersion: string): boolean {
+        if (!sensorVersion) return false;
+        try {
+            const parse = (v: string) => v.replace(/^v/, '').split('.').map(Number);
+            const [sM, sm, sp] = parse(sensorVersion);
+            const [lM, lm, lp] = parse(latestVersion);
+            if (sM !== lM) return sM < lM;
+            if (sm !== lm) return sm < lm;
+            return sp < lp;
+        } catch {
+            return false;
+        }
+    }
 
     /**
      * Find all sensors across all clients
@@ -33,11 +54,21 @@ export class SuperAdminSensorsService {
             where.sensorType = filters.type;
         }
 
-        return this.sensorsRepository.find({
+        const sensors = await this.sensorsRepository.find({
             where,
             relations: ['client', 'metadata'],
             order: { lastSeenAt: 'DESC' },
         });
+
+        // Fetch published latest version once
+        const versionConfig = await this.versionConfigRepository.findOne({ where: { id: 'current' } });
+        const latestVersion = versionConfig?.latestVersion ?? null;
+
+        return sensors.map(sensor => ({
+            ...sensor,
+            updateAvailable: latestVersion ? this.isOutdated(sensor.agentVersion, latestVersion) : false,
+            latestVersion,
+        }));
     }
 
     /**
