@@ -121,6 +121,32 @@ export const sensorsService = {
         const response = await apiClient.get('/superadmin/sensors/stats/overview');
         return response.data;
     },
+
+    /**
+     * Get VPS agent binary compilation status
+     */
+    async getVpsStatus(): Promise<any> {
+        const response = await apiClient.get('/agents/vps-status');
+        return response.data;
+    },
+
+    /**
+     * Publish new compiled agent version from VPS
+     */
+    async publishVpsUpdate(version: string): Promise<any> {
+        const response = await apiClient.post('/agents/publish-vps-update', { version });
+        return response.data;
+    },
+
+    /**
+     * Tell the Pulse agent on this sensor to update on its next poll
+     */
+    async triggerUpdate(id: string | number): Promise<{ status: string; message: string }> {
+        const response = await apiClient.post<{ status: string; message: string }>(
+            `/sensors/${id}/trigger-update`,
+        );
+        return response.data;
+    },
 };
 
 /**
