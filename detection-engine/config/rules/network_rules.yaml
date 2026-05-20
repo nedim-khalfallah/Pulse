@@ -374,3 +374,172 @@
     tactic: "Command and Control"
     technique: "T1572 - Protocol Tunneling"
 
+
+# --- FALLBACK RULES (Pulse Agent embedded network analyzer) ------------------
+# These rules use the generic event_types produced by the Pulse Agent embedded
+# TCP/UDP/DNS analyzers, complementing the specific-type rules above.
+
+- id: "NET-017"
+  name: "RDP Connection Detected"
+  description: "TCP connection to RDP port 3389 from {src_ip}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "connection_established"
+  conditions:
+    - field: "dst_port"
+      operator: "equals"
+      value: 3389
+  recommended_actions:
+    - "Verify RDP access is authorized"
+    - "Ensure MFA is enabled for RDP"
+    - "Consider VPN-only RDP access"
+  tags:
+    - "rdp"
+    - "lateral_movement"
+  mitre_attack:
+    tactic: "Lateral Movement"
+    technique: "T1021.001 - Remote Services: Remote Desktop Protocol"
+
+- id: "NET-018"
+  name: "FTP Connection to External Host"
+  description: "FTP connection from {src_ip} to {dst_ip}:{dst_port}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "connection_established"
+  conditions:
+    - field: "dst_port"
+      operator: "equals"
+      value: 21
+  recommended_actions:
+    - "Verify authorized FTP usage"
+    - "Investigate potential data transfer"
+  tags:
+    - "ftp"
+    - "exfiltration"
+  mitre_attack:
+    tactic: "Exfiltration"
+    technique: "T1048.003 - Exfiltration Over Alternative Protocol"
+
+- id: "NET-019"
+  name: "SSH on Non-Standard Port"
+  description: "SSH traffic on non-standard port {dst_port} from {src_ip}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "connection_established"
+  conditions:
+    - field: "dst_port"
+      operator: "!="
+      value: 22
+    - field: "details"
+      operator: "contains"
+      value: "SSH"
+  recommended_actions:
+    - "Investigate SSH tunneling or pivoting"
+    - "Verify the non-standard port is intentional"
+  tags:
+    - "ssh"
+    - "tunneling"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1572 - Protocol Tunneling"
+
+- id: "NET-020"
+  name: "SQL Injection in HTTP Request"
+  description: "SQL injection pattern detected in HTTP request to {host}{uri}"
+  severity: "critical"
+  sensor_type: "network"
+  event_type: "http_request"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "SQL injection"
+  recommended_actions:
+    - "Block source IP"
+    - "Review web application code"
+    - "Enable WAF rules"
+  tags:
+    - "web_attack"
+    - "sql_injection"
+  mitre_attack:
+    tactic: "Initial Access"
+    technique: "T1190 - Exploit Public-Facing Application"
+
+- id: "NET-021"
+  name: "XSS Attack in HTTP Request"
+  description: "Cross-site scripting pattern detected in HTTP request"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "http_request"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "XSS"
+  recommended_actions:
+    - "Sanitize user input"
+    - "Enable Content Security Policy"
+  tags:
+    - "web_attack"
+    - "xss"
+
+- id: "NET-022"
+  name: "HTTP CONNECT Tunnel"
+  description: "HTTP CONNECT tunneling from {src_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "http_request"
+  conditions:
+    - field: "method"
+      operator: "equals"
+      value: "CONNECT"
+  recommended_actions:
+    - "Investigate tunneling target"
+    - "Check for data exfiltration"
+    - "Review proxy policies"
+  tags:
+    - "tunneling"
+    - "proxy"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1572 - Protocol Tunneling"
+
+- id: "NET-023"
+  name: "UDP Amplification Attack"
+  description: "UDP amplification attack via port {dst_port} from {src_ip}"
+  severity: "high"
+  sensor_type: "network"
+  event_type: "udp_flow"
+  conditions:
+    - field: "details"
+      operator: "contains"
+      value: "amplification"
+  recommended_actions:
+    - "Rate limit UDP responses on amplification ports"
+    - "Disable unused services (NTP, DNS open resolver, SSDP)"
+    - "Contact ISP for upstream filtering"
+  tags:
+    - "amplification"
+    - "dos"
+  mitre_attack:
+    tactic: "Impact"
+    technique: "T1498.002 - Network Denial of Service: Reflection Amplification"
+
+- id: "NET-024"
+  name: "Suspicious DNS Query"
+  description: "Suspicious DNS query from {src_ip}: {query_name}"
+  severity: "medium"
+  sensor_type: "network"
+  event_type: "dns_query"
+  conditions:
+    - field: "is_suspicious"
+      operator: "equals"
+      value: true
+  recommended_actions:
+    - "Investigate the queried domain"
+    - "Check for DNS tunneling or C2 communication"
+    - "Block domain if confirmed malicious"
+  tags:
+    - "dns"
+    - "c2"
+  mitre_attack:
+    tactic: "Command and Control"
+    technique: "T1071.004 - Application Layer Protocol: DNS"

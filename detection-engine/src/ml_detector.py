@@ -47,7 +47,7 @@ _V3_NET_DIR     = _ML_V3_ROOT / "models" / "network"
 _V3_HOST_S1_DIR = _ML_V3_ROOT / "models" / "host" / "stage1"
 _V3_HOST_S2_DIR = _ML_V3_ROOT / "models" / "host" / "stage2"
 
-# host_features_v3.py lives alongside this file in src/
+# host_features_v3.py and network_features_v3.py live alongside this file in src/
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
@@ -253,30 +253,25 @@ class MLDetector:
 
     def _predict_network(self, event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """
-        Run V3 network stacked ensemble.  Any exception (incl. feature-name
-        mismatches) is caught, logged as a WARNING, and None is returned so
-        the engine continues without network ML scoring for that event.
+        Run V3 network stacked ensemble using the network_features_v3 extractor.
+        Any exception (incl. feature-name mismatches) is caught, logged as a
+        WARNING, and None is returned so the engine continues without network
+        ML scoring for that event.
         """
         try:
             _t0_net = time.perf_counter()  # [QA-06]
+            from network_features_v3 import build_network_feature_vector_v3
+
             feature_names: List[str] = self._net_metadata["feature_names"]
             classes: List[str]       = self._net_metadata["label_encoder_classes"]
             benign_idx: int          = classes.index("Benign") if "Benign" in classes else 0
 
-            # Sanity check: lightweight unified agent events lack deep packet inspection features.
-            # If the event is missing the vast majority of required ML features, skip inference
-            # to prevent it from evaluating as an all-zeros vector (which triggers false positive DoS).
-            present_features = sum(1 for f in feature_names if f in event)
-            if present_features < len(feature_names) // 2:
-                return None
+            # Build the 22-feature vector via the dedicated extractor.
+            # Unlike the old raw-dict lookup this always produces a valid vector
+            # (flow stats default to 0 when absent — safe, not false-positive).
+            x = build_network_feature_vector_v3(event, feature_names).reshape(1, -1)
 
-            # Build feature vector — simple dict lookup by canonical name
-            x = np.array(
-                [float(event.get(f, 0.0)) for f in feature_names],
-                dtype=np.float32,
-            ).reshape(1, -1)
-
-            # Stack RF + XGB [+ TabNet] OOF probabilities → 33 meta-features
+            # Stack RF + XGB [+ TabNet] OOF probabilities → meta-features
             base_probas = [
                 self._net_rf.predict_proba(x),
                 self._net_xgb.predict_proba(x),
@@ -309,20 +304,19 @@ class MLDetector:
             _net_ms = (time.perf_counter() - _t0_net) * 1000  # [QA-06]
             logger.debug("[qa-06] network inference %.2f ms", _net_ms)
             return {
-                "ml_class":            top_cls,
-                "ml_confidence":       round(top_prob, 4),
+                "ml_class":             top_cls,
+                "ml_confidence":        round(top_prob, 4),
                 "ml_attack_confidence": round(attack_conf, 4),
-                "ml_probabilities":    ml_probabilities,
-                "sensor_type":         "network",
-                "detection_source":    "ml",
-                "_infer_ms":           round(_net_ms, 2),  # [QA-06]
+                "ml_probabilities":     ml_probabilities,
+                "sensor_type":          "network",
+                "detection_source":     "ml",
+                "_infer_ms":            round(_net_ms, 2),  # [QA-06]
             }
 
         except Exception as exc:
             logger.warning(
                 f"[ml-v3] Network inference skipped — {type(exc).__name__}: {exc}. "
-                "Verify network sensor field names match V3 canonical schema "
-                "(duration, src_bytes, dst_bytes, …)."
+                "Check network_features_v3.py and sensor field names."
             )
             return None
 

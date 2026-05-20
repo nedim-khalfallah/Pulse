@@ -136,82 +136,211 @@ class TelemetryParser:
     def _parse_network_events(
         self, sensor_id: str, payload: Dict[str, Any]
     ) -> List[Dict[str, Any]]:
-        """Parse network sensor events."""
+        """Parse network sensor events with intelligent event_type enrichment.
+
+        If the sensor does not set event_type explicitly, heuristics derived
+        from payload fields are used to produce the specific event_type that
+        network detection rules expect (port_scan_detected, syn_flood_detected,
+        authentication_failure, suspicious_traffic, protocol_violation,
+        http_upload, http_tunnel). Flow stats are also forwarded so the ML
+        feature extractor (network_features_v3.py) can build a valid vector.
+        """
         events = []
 
-        # TCP events
+        # ── TCP events ────────────────────────────────────────────────────────
         for tcp_event in payload.get("tcp_events", []):
-            events.append(
-                {
-                    "sensor_id": sensor_id,
-                    "sensor_type": "network",
-                    "event_type": tcp_event.get("event_type") or "connection_established",
-                    "timestamp": tcp_event.get("timestamp_ms"),
-                    "src_ip": tcp_event.get("src_ip"),
-                    "dst_ip": tcp_event.get("dst_ip"),
-                    "src_port": tcp_event.get("src_port"),
-                    "dst_port": tcp_event.get("dst_port"),
-                    "protocol": "TCP",
-                    "tcp_flags": tcp_event.get("tcp_flags"),
-                    "connection_state": tcp_event.get("connection_state") or tcp_event.get("state"),
-                    "details": tcp_event.get("details", ""),
-                    "raw_event": tcp_event,
-                }
-            )
+            raw_type = tcp_event.get("event_type")
+            dst_port = tcp_event.get("dst_port") or 0
 
-        # UDP events
+            if not raw_type:
+                if tcp_event.get("is_scan") or tcp_event.get("scan_type"):
+                    raw_type = "port_scan_detected"
+                elif tcp_event.get("is_flood") or tcp_event.get("flood_type"):
+                    raw_type = "syn_flood_detected"
+                elif dst_port == 3389 and tcp_event.get("auth_failure"):
+                    raw_type = "authentication_failure"
+                else:
+                    raw_type = "connection_established"
+
+            details = tcp_event.get("details", "")
+            if not details:
+                tags_str = str(tcp_event.get("tags", [])).upper()
+                raw_str  = str(tcp_event).lower()
+                if "TOR" in tags_str:
+                    details = "TOR exit node"
+                elif any(kw in raw_str for kw in ("beacon", "cobaltstrike", "malleable")):
+                    details = "beacon"
+                elif any(kw in raw_str for kw in ("stratum", "mining", "cryptonight", "pool")):
+                    details = "mining pool"
+
+            events.append({
+                "sensor_id":        sensor_id,
+                "sensor_type":      "network",
+                "event_type":       raw_type,
+                "timestamp":        tcp_event.get("timestamp_ms"),
+                "src_ip":           tcp_event.get("src_ip"),
+                "dst_ip":           tcp_event.get("dst_ip"),
+                "src_port":         tcp_event.get("src_port"),
+                "dst_port":         dst_port,
+                "protocol":         "TCP",
+                "tcp_flags":        tcp_event.get("tcp_flags"),
+                "connection_state": tcp_event.get("connection_state") or tcp_event.get("state"),
+                # Flow stats for ML feature extractor
+                "duration":         tcp_event.get("duration"),
+                "src_bytes":        tcp_event.get("src_bytes"),
+                "dst_bytes":        tcp_event.get("dst_bytes"),
+                "src_pkts":         tcp_event.get("src_pkts"),
+                "dst_pkts":         tcp_event.get("dst_pkts"),
+                "pkt_len_mean":     tcp_event.get("pkt_len_mean"),
+                "pkt_len_std":      tcp_event.get("pkt_len_std"),
+                "iat_mean":         tcp_event.get("iat_mean"),
+                "iat_std":          tcp_event.get("iat_std"),
+                "details":          details,
+                "raw_event":        tcp_event,
+            })
+
+        # ── UDP events ────────────────────────────────────────────────────────
+        _AMP_PORTS = {53, 123, 1900, 19, 17, 520, 1434, 5353, 111, 161, 137}
+
         for udp_event in payload.get("udp_events", []):
-            events.append(
-                {
-                    "sensor_id": sensor_id,
-                    "sensor_type": "network",
-                    "event_type": udp_event.get("event_type") or "udp_flow",
-                    "timestamp": udp_event.get("timestamp_ms"),
-                    "src_ip": udp_event.get("src_ip") or udp_event.get("local_ip"),
-                    "dst_ip": udp_event.get("dst_ip") or udp_event.get("remote_ip"),
-                    "src_port": udp_event.get("src_port") or udp_event.get("local_port"),
-                    "dst_port": udp_event.get("dst_port") or udp_event.get("remote_port"),
-                    "protocol": "UDP",
-                    "details": udp_event.get("details", ""),
-                    "raw_event": udp_event,
-                }
-            )
+            raw_type = udp_event.get("event_type")
+            dst_port = udp_event.get("dst_port") or udp_event.get("remote_port") or 0
 
-        # HTTP events
+            if not raw_type:
+                if udp_event.get("is_amplification") or (
+                    dst_port in _AMP_PORTS
+                    and (udp_event.get("pkt_size") or 0) > 512
+                ):
+                    raw_type = "suspicious_traffic"
+                else:
+                    raw_type = "udp_flow"
+
+            details = udp_event.get("details", "")
+            if not details and raw_type == "suspicious_traffic":
+                details = "amplification"
+
+            events.append({
+                "sensor_id":    sensor_id,
+                "sensor_type":  "network",
+                "event_type":   raw_type,
+                "timestamp":    udp_event.get("timestamp_ms"),
+                "src_ip":       udp_event.get("src_ip") or udp_event.get("local_ip"),
+                "dst_ip":       udp_event.get("dst_ip") or udp_event.get("remote_ip"),
+                "src_port":     udp_event.get("src_port") or udp_event.get("local_port"),
+                "dst_port":     dst_port,
+                "protocol":     "UDP",
+                "src_bytes":    udp_event.get("src_bytes"),
+                "dst_bytes":    udp_event.get("dst_bytes"),
+                "src_pkts":     udp_event.get("src_pkts"),
+                "dst_pkts":     udp_event.get("dst_pkts"),
+                "pkt_len_mean": udp_event.get("pkt_len_mean"),
+                "pkt_len_std":  udp_event.get("pkt_len_std"),
+                "details":      details,
+                "raw_event":    udp_event,
+            })
+
+        # ── HTTP events ───────────────────────────────────────────────────────
+        _SQLI  = ("select ", "union ", "insert ", "drop ", "' or ", "1=1",
+                  "sleep(", "benchmark(", "xp_cmd", "exec(")
+        _XSS   = ("<script", "javascript:", "onerror=", "onload=",
+                  "alert(", "document.cookie")
+        _CLOUD = ("dropbox.com", "drive.google", "onedrive", "mega.nz",
+                  "sendspace", "wetransfer", "box.com")
+
         for http_event in payload.get("http_events", []):
-            events.append(
-                {
-                    "sensor_id": sensor_id,
-                    "sensor_type": "network",
-                    "event_type": http_event.get("event_type") or "http_request",
-                    "timestamp": http_event.get("timestamp_ms"),
-                    "src_ip": http_event.get("src_ip"),
-                    "dst_ip": http_event.get("dst_ip"),
-                    "method": http_event.get("method"),
-                    "uri": http_event.get("uri"),
-                    "host": http_event.get("host"),
-                    "user_agent": http_event.get("user_agent"),
-                    "details": http_event.get("details", ""),
-                    "raw_event": http_event,
-                }
-            )
+            raw_type = http_event.get("event_type")
+            method   = (http_event.get("method") or "").upper()
+            uri      = (http_event.get("uri") or "").lower()
+            host     = (http_event.get("host") or "").lower()
+            body_sz  = http_event.get("body_size") or http_event.get("src_bytes") or 0
+            combined = uri + " " + host
 
-        # DNS events
+            if not raw_type:
+                if method == "CONNECT" or http_event.get("is_tunnel"):
+                    raw_type = "http_tunnel"
+                elif http_event.get("is_upload") or (
+                    method in ("PUT", "POST")
+                    and body_sz > 500_000
+                    and any(d in host for d in _CLOUD)
+                ):
+                    raw_type = "http_upload"
+                elif any(p in combined for p in _SQLI):
+                    raw_type = "protocol_violation"
+                elif any(p in combined for p in _XSS):
+                    raw_type = "protocol_violation"
+                else:
+                    raw_type = "http_request"
+
+            details = http_event.get("details", "")
+            if not details:
+                if any(p in combined for p in _SQLI):
+                    details = "SQL injection"
+                elif any(p in combined for p in _XSS):
+                    details = "XSS"
+                elif raw_type == "http_tunnel":
+                    details = "tunnel"
+                elif raw_type == "http_upload" and any(d in host for d in _CLOUD):
+                    details = host
+
+            events.append({
+                "sensor_id":   sensor_id,
+                "sensor_type": "network",
+                "event_type":  raw_type,
+                "timestamp":   http_event.get("timestamp_ms"),
+                "src_ip":      http_event.get("src_ip"),
+                "dst_ip":      http_event.get("dst_ip"),
+                "method":      method,
+                "uri":         http_event.get("uri"),
+                "host":        http_event.get("host"),
+                "user_agent":  http_event.get("user_agent"),
+                "protocol":    "TCP",
+                "tcp_flags":   "ACK",
+                "src_bytes":   body_sz,
+                "dst_bytes":   http_event.get("dst_bytes"),
+                "src_pkts":    http_event.get("src_pkts"),
+                "dst_pkts":    http_event.get("dst_pkts"),
+                "details":     details,
+                "raw_event":   http_event,
+            })
+
+        # ── DNS events ────────────────────────────────────────────────────────
+        _C2_KW = ("malware", "c2", "botnet", "rat", "backdoor", "trojan",
+                  "cobalt", "beacon", "empire", "metasploit")
+
         for dns_event in payload.get("dns_events", []):
-            events.append(
-                {
-                    "sensor_id": sensor_id,
-                    "sensor_type": "network",
-                    "event_type": dns_event.get("event_type") or "dns_query",
-                    "timestamp": dns_event.get("timestamp_ms"),
-                    "src_ip": dns_event.get("src_ip"),
-                    "dst_ip": dns_event.get("dst_ip"),
-                    "query_name": dns_event.get("query_name"),
-                    "query_type": dns_event.get("query_type"),
-                    "is_suspicious": dns_event.get("is_suspicious", False),
-                    "details": dns_event.get("details", ""),
-                    "raw_event": dns_event,
-                }
-            )
+            raw_type = dns_event.get("event_type") or "dns_query"
+            query    = (dns_event.get("query_name") or "").lower()
+            details  = dns_event.get("details", "")
+            is_susp  = dns_event.get("is_suspicious", False)
+
+            if not is_susp:
+                # Long subdomain chains → DNS tunneling
+                if query.count(".") > 4 and len(query) > 60:
+                    is_susp = True
+                    details = details or "tunneling"
+                # Known C2/malware keyword in domain
+                elif any(kw in query for kw in _C2_KW):
+                    is_susp = True
+                    details = details or "malware"
+
+            events.append({
+                "sensor_id":    sensor_id,
+                "sensor_type":  "network",
+                "event_type":   raw_type,
+                "timestamp":    dns_event.get("timestamp_ms"),
+                "src_ip":       dns_event.get("src_ip"),
+                "dst_ip":       dns_event.get("dst_ip"),
+                "query_name":   dns_event.get("query_name"),
+                "query_type":   dns_event.get("query_type"),
+                "is_suspicious": is_susp,
+                "protocol":     "UDP",
+                "dst_port":     53,
+                "src_bytes":    len(query),
+                "dst_bytes":    0,
+                "src_pkts":     1,
+                "dst_pkts":     0,
+                "details":      details,
+                "raw_event":    dns_event,
+            })
 
         return events
