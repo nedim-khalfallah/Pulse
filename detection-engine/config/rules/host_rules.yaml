@@ -36,8 +36,8 @@
   event_type: "file_modified"
   conditions:
     - field: "file_path"
-      operator: "contains"
-      value: "System32"
+      operator: "regex"
+      value: '(?i)System32.*(\.(exe|dll|sys|ocx|cpl|scr|drv|efi|bat|cmd|vbs|ps1|js)$|[\\/]drivers[\\/]etc[\\/]hosts$)'
   recommended_actions:
     - "Verify file integrity"
     - "Investigate process that modified file"

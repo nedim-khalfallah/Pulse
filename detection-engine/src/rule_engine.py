@@ -202,6 +202,12 @@ class RuleEngine:
                 return value.lower() in event_value.lower()
             return False
 
+        # Operator: not_contains
+        if operator == "not_contains":
+            if isinstance(event_value, str):
+                return value.lower() not in event_value.lower()
+            return True
+
         # Operator: regex
         if operator == "regex":
             import re
