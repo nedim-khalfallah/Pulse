@@ -263,7 +263,7 @@ services:
       /bin/sh -c "
       mkdir -p /etc/letsencrypt/live/pulse.mediterasec.com &&
       if [ ! -f /etc/letsencrypt/live/pulse.mediterasec.com/fullchain.pem ]; then
-        echo 'Let\\'s Encrypt certs not found. Copying self-signed fallback...';
+        echo "Lets Encrypt certs not found. Copying self-signed fallback...";
         cp /etc/nginx/certs/self-signed.crt /etc/letsencrypt/live/pulse.mediterasec.com/fullchain.pem;
         cp /etc/nginx/certs/self-signed.key /etc/letsencrypt/live/pulse.mediterasec.com/privkey.pem;
       fi;
