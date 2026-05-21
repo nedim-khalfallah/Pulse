@@ -43,6 +43,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
                 userRoles: user.userRoles, // Keep original for backward compatibility
             };
         } catch (error) {
+            console.error('[JWT Strategy Error]', error);
             throw new UnauthorizedException('Invalid or expired token');
         }
     }

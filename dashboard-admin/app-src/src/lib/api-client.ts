@@ -73,6 +73,19 @@ apiClient.interceptors.response.use(
 
         // ── 401 Unauthorized: clear auth and redirect ─────────────────────
         if (error.response?.status === 401) {
+            if (typeof window !== 'undefined') {
+                try {
+                    localStorage.setItem('pulse_last_logout_reason', JSON.stringify({
+                        url: error.config?.url,
+                        method: error.config?.method,
+                        status: error.response?.status,
+                        data: error.response?.data,
+                        timestamp: new Date().toISOString()
+                    }));
+                } catch (e) {
+                    console.error('Failed to save logout reason to localStorage', e);
+                }
+            }
             clearAuth();
             if (typeof window !== 'undefined' && !error.config?.url?.endsWith('/auth/login')) {
                 window.location.href = '/login';

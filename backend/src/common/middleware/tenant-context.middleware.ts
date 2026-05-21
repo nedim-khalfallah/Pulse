@@ -76,7 +76,7 @@ export class TenantContextMiddleware implements NestMiddleware {
                     try {
                         await queryRunner.startTransaction();
                         await queryRunner.query(
-                            `SET LOCAL app.current_client_id = $1`,
+                            `SELECT set_config('app.current_client_id', $1, true)`,
                             [clientId!.toString()]
                         );
 
