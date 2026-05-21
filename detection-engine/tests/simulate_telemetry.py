@@ -199,18 +199,24 @@ def publish_telemetry(
     count: int = 3,
     interval: float = 2.0,
     include_suspicious: bool = True,
+    username: str = None,
+    password: str = None,
 ):
     """Publish simulated telemetry to MQTT broker."""
     print(f"{'=' * 50}")
     print("VetraGuard Telemetry Simulator")
     print(f"{'=' * 50}")
     print(f"Broker: {broker_host}:{broker_port}")
+    if username:
+        print(f"Username: {username}")
     print(f"Compression: {'enabled' if compress else 'disabled'}")
     print(f"Batches to send: {count}")
     print(f"Include suspicious events: {include_suspicious}")
     print()
 
     client = mqtt.Client(client_id="vetraguard_simulator")
+    if username:
+        client.username_pw_set(username, password)
 
     try:
         print(f"Connecting to MQTT broker...")
@@ -293,6 +299,12 @@ def main():
         "--port", type=int, default=1883, help="MQTT broker port (default: 1883)"
     )
     parser.add_argument(
+        "--username", default=None, help="MQTT broker username"
+    )
+    parser.add_argument(
+        "--password", default=None, help="MQTT broker password"
+    )
+    parser.add_argument(
         "--compress", action="store_true", help="Enable zlib compression"
     )
     parser.add_argument(
@@ -314,6 +326,8 @@ def main():
         count=args.count,
         interval=args.interval,
         include_suspicious=not args.benign_only,
+        username=args.username,
+        password=args.password,
     )
 
 
