@@ -198,6 +198,55 @@ class TestTelemetryParserNetworkEvents:
         assert event["domain"] == "malware.evil.com"
         assert event["is_suspicious"] is True
 
+    def test_parse_network_dns_events_whitelist_and_keywords(self):
+        """Test whitelisting and robust keyword boundaries for DNS events."""
+        payload = {
+            "sensor_id": "network-sensor-001",
+            "batch_id": 3,
+            "timestamp_ms": 1705700000000,
+            "tcp_events": [],
+            "udp_events": [],
+            "http_events": [],
+            "dns_events": [
+                {
+                    "event_type": "dns_query",
+                    "query_name": "beacons.gcp.gvt2.com",
+                    "is_suspicious": False,
+                },
+                {
+                    "event_type": "dns_query",
+                    "query_name": "integration.com",
+                    "is_suspicious": False,
+                },
+                {
+                    "event_type": "dns_query",
+                    "query_name": "beacons.evil.com",
+                    "is_suspicious": False,
+                },
+                {
+                    "event_type": "dns_query",
+                    "query_name": "rat-c2.net",
+                    "is_suspicious": False,
+                }
+            ],
+        }
+
+        events = self.parser.parse_batch("vetraguard/telemetry/network", payload)
+
+        assert len(events) == 4
+        # beacons.gcp.gvt2.com should be safe (whitelisted suffix)
+        assert events[0]["is_suspicious"] is False
+        
+        # integration.com should be safe (rat substring check bypass)
+        assert events[1]["is_suspicious"] is False
+        
+        # beacons.evil.com should be suspicious (beacon keyword)
+        assert events[2]["is_suspicious"] is True
+        
+        # rat-c2.net should be suspicious (rat and c2 keyword)
+        assert events[3]["is_suspicious"] is True
+
+
     def test_parse_network_http_events(self):
         """Test parsing network sensor HTTP events."""
         payload = {

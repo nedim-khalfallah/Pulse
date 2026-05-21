@@ -334,10 +334,37 @@ class TelemetryParser:
                 if query.count(".") > 4 and len(query) > 60:
                     is_susp = True
                     details = details or "tunneling"
-                # Known C2/malware keyword in domain
-                elif any(kw in query for kw in _C2_KW):
-                    is_susp = True
-                    details = details or "malware"
+                else:
+                    # Exclude known legitimate domains/suffixes to prevent false positives
+                    _SAFE_SUFFIXES = (
+                        ".google.com", ".gvt1.com", ".gvt2.com", ".googleapis.com", 
+                        ".gstatic.com", ".microsoft.com", ".live.com", ".windows.com", 
+                        ".azure.com", ".office.com", ".github.com", ".githubusercontent.com",
+                        ".gravatar.com", ".local", ".internal", ".pulse.local"
+                    )
+                    is_safe = query.endswith(_SAFE_SUFFIXES) or any(query == s.lstrip('.') for s in _SAFE_SUFFIXES)
+                    
+                    if not is_safe:
+                        import re
+                        tokens = set(re.split(r'[^a-zA-Z0-9]', query))
+                        suspicious_match = False
+                        for kw in _C2_KW:
+                            if kw in ("rat", "c2"):
+                                if kw in tokens:
+                                    suspicious_match = True
+                                    break
+                            elif kw == "beacon":
+                                if "beacon" in tokens or "beacons" in tokens:
+                                    suspicious_match = True
+                                    break
+                            else:
+                                if any(kw in token for token in tokens):
+                                    suspicious_match = True
+                                    break
+                                    
+                        if suspicious_match:
+                            is_susp = True
+                            details = details or "malware"
 
             events.append({
                 "sensor_id":    sensor_id,
