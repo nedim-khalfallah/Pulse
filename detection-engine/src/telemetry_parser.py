@@ -351,10 +351,13 @@ class TelemetryParser:
                 "is_suspicious": is_susp,
                 "protocol":     "UDP",
                 "dst_port":     53,
-                "src_bytes":    len(query),
-                "dst_bytes":    0,
-                "src_pkts":     1,
-                "dst_pkts":     0,
+                # DNS events have no meaningful flow statistics — set to None so
+                # the ML safety gate correctly rejects them rather than treating
+                # the query string length as a byte count.
+                "src_bytes":    None,
+                "dst_bytes":    None,
+                "src_pkts":     None,
+                "dst_pkts":     None,
                 "details":      details,
                 "raw_event":    dns_event,
             })

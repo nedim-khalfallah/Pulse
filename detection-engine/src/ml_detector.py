@@ -266,6 +266,18 @@ class MLDetector:
             classes: List[str]       = self._net_metadata["label_encoder_classes"]
             benign_idx: int          = classes.index("Benign") if "Benign" in classes else 0
 
+            # Skip non-flow event types. The network model was trained exclusively on
+            # TCP/UDP flow statistics (bytes, packets, inter-arrival times). Applying it
+            # to DNS queries, HTTP requests, or other structured protocol events produces
+            # highly confident but completely spurious classifications.
+            _NON_FLOW_EVENT_TYPES = {
+                "dns_query", "http_request", "http_upload", "http_tunnel",
+                "ftp_upload", "protocol_violation", "suspicious_traffic",
+                "authentication_failure",
+            }
+            if event.get("event_type") in _NON_FLOW_EVENT_TYPES:
+                return None
+
             # Skip events without any packet or byte metrics. An all-zeros or empty flow vector
             # is anomalous and gets misclassified as a high-confidence DoS attack by the tree models.
             try:
