@@ -170,6 +170,8 @@ export function adaptAlert(apiAlert: ApiAlert): Alert {
         'false_positive': 'dismissed'
     };
 
+    const ctx = apiAlert.context || {};
+
     return {
         id: apiAlert.id.toString(),
         severity: apiAlert.severity,
@@ -178,7 +180,26 @@ export function adaptAlert(apiAlert: ApiAlert): Alert {
         ruleDescription: apiAlert.description || '',
         timestamp: apiAlert.detectedAt,
         sensorId: apiAlert.sensorId.toString(),
-        matchedEvent: apiAlert.context,
+        matchedEvent: {
+            eventType: ctx.event_type || ctx.eventType || 'System Event',
+            sourceIp: ctx.source_ip || ctx.sourceIp || ctx.raw_event?.src_ip || ctx.raw_event?.source_ip || 'N/A',
+            destIp: ctx.destination_ip || ctx.destIp || ctx.raw_event?.dst_ip || ctx.raw_event?.destination_ip || 'N/A',
+            destPort: ctx.raw_event?.destination_port || ctx.raw_event?.dst_port || ctx.raw_event?.dest_port || ctx.destPort,
+            protocol: ctx.raw_event?.protocol || ctx.protocol,
+            processName: ctx.raw_event?.process_name || ctx.processName || (apiAlert.title.toLowerCase().includes('powershell') ? 'powershell.exe' : null) || (apiAlert.title.toLowerCase().includes('wmi') ? 'wmic.exe' : null),
+            processPath: ctx.raw_event?.process_path || ctx.processPath,
+            username: ctx.raw_event?.user || ctx.raw_event?.username || ctx.username || 'System/Network',
+            hostname: ctx.raw_event?.hostname || ctx.hostname,
+            filePath: ctx.raw_event?.file_path || ctx.filePath,
+            commandLine: ctx.raw_event?.command_line || ctx.raw_event?.CommandLine || ctx.commandLine,
+        },
+        sourceCountry: ctx.source_country || ctx.sourceCountry,
+        sourceCountryCode: ctx.source_country_code || ctx.sourceCountryCode,
+        sourceAsn: ctx.source_asn || ctx.sourceAsn,
+        sourceAsnOrg: ctx.source_asn_org || ctx.sourceAsnOrg,
+        isKnownIoc: ctx.is_known_ioc || ctx.isKnownIoc,
+        iocType: ctx.ioc_type || ctx.iocType,
+        iocSource: ctx.ioc_source || ctx.iocSource,
     };
 }
 

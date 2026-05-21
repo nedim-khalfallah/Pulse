@@ -58,7 +58,7 @@
   conditions:
     - field: "destination_port"
       operator: "in"
-      value: [4444, 5555, 8888, 9999]  # Common C2 ports
+      value: [4444, 5555]  # Common C2 ports
   recommended_actions:
     - "Block destination IP"
     - "Investigate process making connection"
@@ -77,9 +77,9 @@
   sensor_type: "host"
   event_type: "process_created"
   conditions:
-    - field: "details"
-      operator: "contains"
-      value: "privilege"
+    - field: "command_line"
+      operator: "regex"
+      value: "(?i)(juicypotato|printspoofer|sweetpotato|bypassuac|runasti|privilege::debug)"
   recommended_actions:
     - "Investigate user account"
     - "Review security logs"
@@ -91,9 +91,9 @@
     technique: "T1068 - Exploitation for Privilege Escalation"
 
 - id: "HOST-005"
-  name: "Suspicious Scheduled Task"
+  name: "Scheduled Task Created"
   description: "Scheduled task created: {details}"
-  severity: "high"
+  severity: "low"
   sensor_type: "host"
   event_type: "scheduled_task_created"
   conditions:
@@ -170,6 +170,9 @@
     - field: "process_name"
       operator: "regex"
       value: "(vss|backup|sql|msexchange|sophos|symantec|mcafee|defender)"
+    - field: "process_name"
+      operator: "not_contains"
+      value: "vssvc.exe"
   recommended_actions:
     - "Investigate process that terminated the service"
     - "Restart critical services"
@@ -263,6 +266,15 @@
     - field: "file_path"
       operator: "regex"
       value: "(Login Data|Cookies|logins\\.json|key4\\.db)"
+    - field: "process_name"
+      operator: "not_contains"
+      value: "chrome.exe"
+    - field: "process_name"
+      operator: "not_contains"
+      value: "msedge.exe"
+    - field: "process_name"
+      operator: "not_contains"
+      value: "firefox.exe"
   recommended_actions:
     - "Investigate process accessing browser data"
     - "Check for information stealer malware"
@@ -321,9 +333,9 @@
     technique: "T1570 - Lateral Tool Transfer"
 
 - id: "HOST-015"
-  name: "Multiple RDP Connections"
-  description: "Rapid RDP connections to multiple hosts - lateral movement suspected"
-  severity: "high"
+  name: "RDP Connection Initiated"
+  description: "RDP connection initiated"
+  severity: "low"
   sensor_type: "host"
   event_type: "connection_established"
   conditions:

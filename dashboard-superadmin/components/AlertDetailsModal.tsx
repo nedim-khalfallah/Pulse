@@ -167,11 +167,26 @@ export function AlertDetailsModal({ alert, isOpen, onClose, onUpdate, onDelete }
                         <div className="space-y-6">
                             <div className="grid grid-cols-2 gap-6">
                                 {[
-                                    alert.sourceIp && { label: 'Source IP', value: alert.sourceIp },
-                                    alert.destIp && { label: 'Destination IP', value: alert.destIp },
-                                    alert.sourcePort && { label: 'Source Port', value: alert.sourcePort },
-                                    alert.destPort && { label: 'Destination Port', value: alert.destPort },
-                                    alert.protocol && { label: 'Protocol', value: alert.protocol?.toUpperCase() },
+                                    (alert.sourceIp || alert.context?.source_ip || alert.context?.sourceIp || alert.context?.raw_event?.src_ip || alert.context?.raw_event?.source_ip) && {
+                                        label: 'Source IP',
+                                        value: alert.sourceIp || alert.context?.source_ip || alert.context?.sourceIp || alert.context?.raw_event?.src_ip || alert.context?.raw_event?.source_ip
+                                    },
+                                    (alert.destIp || alert.context?.destination_ip || alert.context?.destIp || alert.context?.raw_event?.dst_ip || alert.context?.raw_event?.destination_ip) && {
+                                        label: 'Destination IP',
+                                        value: alert.destIp || alert.context?.destination_ip || alert.context?.destIp || alert.context?.raw_event?.dst_ip || alert.context?.raw_event?.destination_ip
+                                    },
+                                    (alert.sourcePort || alert.context?.raw_event?.source_port || alert.context?.raw_event?.src_port || alert.context?.raw_event?.local_port || alert.context?.sourcePort) && {
+                                        label: 'Source Port',
+                                        value: alert.sourcePort || alert.context?.raw_event?.source_port || alert.context?.raw_event?.src_port || alert.context?.raw_event?.local_port || alert.context?.sourcePort
+                                    },
+                                    (alert.destPort || alert.context?.raw_event?.destination_port || alert.context?.raw_event?.dst_port || alert.context?.raw_event?.remote_port || alert.context?.destPort) && {
+                                        label: 'Destination Port',
+                                        value: alert.destPort || alert.context?.raw_event?.destination_port || alert.context?.raw_event?.dst_port || alert.context?.raw_event?.remote_port || alert.context?.destPort
+                                    },
+                                    (alert.protocol || alert.context?.raw_event?.protocol || alert.context?.protocol) && {
+                                        label: 'Protocol',
+                                        value: (alert.protocol || alert.context?.raw_event?.protocol || alert.context?.protocol)?.toUpperCase()
+                                    },
                                 ].filter(Boolean).map((item: any) => (
                                     <div key={item.label}>
                                         <h3 className="text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-1">{item.label}</h3>

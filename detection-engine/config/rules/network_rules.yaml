@@ -229,9 +229,9 @@
     technique: "T1567.002 - Exfiltration Over Web Service: Cloud Storage"
 
 - id: "NET-011"
-  name: "FTP Upload to External IP"
-  description: "FTP upload to external IP: {dst_ip}"
-  severity: "high"
+  name: "FTP Connection Established"
+  description: "FTP connection established to external IP: {dst_ip}"
+  severity: "low"
   sensor_type: "network"
   event_type: "ftp_upload"
   conditions:
@@ -277,9 +277,9 @@
     technique: "T1190 - Exploit Public-Facing Application"
 
 - id: "NET-013"
-  name: "RDP Brute Force Attack"
-  description: "RDP brute force attack from {src_ip}"
-  severity: "high"
+  name: "RDP Authentication Failure"
+  description: "RDP authentication failure from {src_ip}"
+  severity: "low"
   sensor_type: "network"
   event_type: "authentication_failure"
   conditions:
@@ -403,7 +403,7 @@
 - id: "NET-018"
   name: "FTP Connection to External Host"
   description: "FTP connection from {src_ip} to {dst_ip}:{dst_port}"
-  severity: "medium"
+  severity: "low"
   sensor_type: "network"
   event_type: "connection_established"
   conditions:
@@ -484,7 +484,7 @@
 - id: "NET-022"
   name: "HTTP CONNECT Tunnel"
   description: "HTTP CONNECT tunneling from {src_ip}"
-  severity: "high"
+  severity: "low"
   sensor_type: "network"
   event_type: "http_request"
   conditions:
