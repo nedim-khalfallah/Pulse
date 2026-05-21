@@ -58,7 +58,7 @@ class Database:
             sensor_serial: Sensor serial number or identifier
             
         Returns:
-            Tuple of (sensor_id, client_id) or (None, None) if not found
+            Tuple of (sensor_id, client_id, ip_address) or (None, None, None) if not found
         """
         # Check cache first
         if sensor_serial in self.sensor_client_cache:
@@ -66,7 +66,7 @@ class Database:
         
         if not self.conn:
             logger.warning("No database connection for sensor lookup")
-            return (None, None)
+            return (None, None, None)
         
         try:
             cursor = self.conn.cursor()
@@ -75,7 +75,7 @@ class Database:
             # Tolerant match: exact serial_number, prefixed serial_number, clean serial_number, or hostname fallback
             cursor.execute(
                 """
-                SELECT id, client_id FROM sensors 
+                SELECT id, client_id, ip_address FROM sensors 
                 WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) 
                   AND deleted_at IS NULL LIMIT 1
                 """,
@@ -85,18 +85,18 @@ class Database:
             cursor.close()
             
             if result:
-                sensor_id, client_id = result
+                sensor_id, client_id, ip_address = result
                 # Cache the result
-                self.sensor_client_cache[sensor_serial] = (sensor_id, client_id)
-                logger.debug(f"Cached sensor mapping: {sensor_serial} -> sensor_id={sensor_id}, client_id={client_id}")
-                return (sensor_id, client_id)
+                self.sensor_client_cache[sensor_serial] = (sensor_id, client_id, ip_address)
+                logger.debug(f"Cached sensor mapping: {sensor_serial} -> sensor_id={sensor_id}, client_id={client_id}, ip_address={ip_address}")
+                return (sensor_id, client_id, ip_address)
             else:
                 logger.warning(f"Sensor not found in database: {sensor_serial}")
-                return (None, None)
+                return (None, None, None)
                 
         except Exception as e:
             logger.error(f"Failed to lookup sensor {sensor_serial}: {e}")
-            return (None, None)
+            return (None, None, None)
     
     def _get_client_settings(self, client_id: int) -> dict:
         """
@@ -159,21 +159,28 @@ class Database:
             # Backend schema: client_id, sensor_id, signature_id, severity, current_state,
             #                 title, description, context, detected_at
             
-            # Get sensor_id and client_id from sensor serial number
+            # Get sensor_id, client_id, and sensor_ip from sensor serial number
             sensor_serial = alert.get("sensor_id")
-            sensor_id, client_id = self._get_sensor_info(sensor_serial)
+            sensor_id, client_id, sensor_ip = self._get_sensor_info(sensor_serial)
             
             if sensor_id is None or client_id is None:
                 logger.warning(f"Alert dropped: sensor {sensor_serial} not found in database. Please register sensor first.")
                 return
+
+            # Resolve source_ip: fallback to sensor_ip if missing, empty, or "N/A"
+            source_ip = alert.get("source_ip")
+            if not source_ip or source_ip == "N/A":
+                source_ip = sensor_ip or "N/A"
+
+            destination_ip = alert.get("destination_ip") or "N/A"
 
             # Build context JSONB with additional alert metadata
             context = {
                 "rule_id": alert.get("rule_id"),
                 "event_type": alert.get("event_type"),
                 "sensor_type": alert.get("sensor_type"),
-                "source_ip": alert.get("source_ip"),
-                "destination_ip": alert.get("destination_ip"),
+                "source_ip": source_ip,
+                "destination_ip": destination_ip,
                 "raw_event": alert.get("raw_event", {}),
                 "recommended_actions": alert.get("recommended_actions", []),
                 "tags": alert.get("tags", []),
@@ -331,8 +338,8 @@ class Database:
         try:
             from datetime import datetime, timezone
 
-            # Resolve sensor_id and client_id from serial number
-            sensor_id, client_id = self._get_sensor_info(sensor_serial)
+            # Resolve sensor_id, client_id, and sensor_ip from serial number
+            sensor_id, client_id, sensor_ip = self._get_sensor_info(sensor_serial)
             if sensor_id is None:
                 logger.warning(f"Telemetry event dropped: sensor {sensor_serial} not found in database.")
                 return

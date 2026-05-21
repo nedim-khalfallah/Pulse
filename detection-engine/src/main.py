@@ -299,6 +299,18 @@ class DetectionEngine:
             for event in events:
                 event["sensor_id"] = sensor_id  # Ensure sensor_id is in event for correlation
 
+                # Enrich with sensor's IP address if src_ip/source_ip is missing or N/A
+                if self.database and (not event.get("src_ip") or event.get("src_ip") in ("N/A", "")):
+                    _, _, sensor_ip = self.database._get_sensor_info(sensor_id)
+                    if sensor_ip:
+                        event["src_ip"] = sensor_ip
+                        event["source_ip"] = sensor_ip
+                        if isinstance(event.get("raw_event"), dict):
+                            if not event["raw_event"].get("src_ip") or event["raw_event"].get("src_ip") in ("N/A", ""):
+                                event["raw_event"]["src_ip"] = sensor_ip
+                            if not event["raw_event"].get("source_ip") or event["raw_event"].get("source_ip") in ("N/A", ""):
+                                event["raw_event"]["source_ip"] = sensor_ip
+
                 # Save raw telemetry event to the database
                 if self.database:
                     self.database.insert_telemetry_event(sensor_id, batch_id, event)

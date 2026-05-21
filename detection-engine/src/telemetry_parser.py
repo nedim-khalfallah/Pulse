@@ -347,6 +347,7 @@ class TelemetryParser:
                 "src_ip":       dns_event.get("src_ip"),
                 "dst_ip":       dns_event.get("dst_ip"),
                 "query_name":   dns_event.get("query_name"),
+                "domain":       dns_event.get("query_name"),
                 "query_type":   dns_event.get("query_type"),
                 "is_suspicious": is_susp,
                 "protocol":     "UDP",

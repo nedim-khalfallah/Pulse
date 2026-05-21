@@ -63,6 +63,16 @@ static VOID WINAPI DnsEtwCallback(PEVENT_RECORD record) {
     ev.query_type  = ReadWideProperty(record, L"QueryType");
     ev.protocol    = "DNS";
 
+    std::string server_list = ReadWideProperty(record, L"ServerList");
+    if (!server_list.empty()) {
+        size_t semi = server_list.find(';');
+        if (semi != std::string::npos) {
+            ev.dst_ip = server_list.substr(0, semi);
+        } else {
+            ev.dst_ip = server_list;
+        }
+    }
+
     // Mark tunneling heuristic: query_name > 100 chars
     if (ev.query_name.size() > 100) {
         ev.is_suspicious = true;

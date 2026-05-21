@@ -195,6 +195,7 @@ class TestTelemetryParserNetworkEvents:
         event = events[0]
         assert event["sensor_type"] == "network"
         assert event["query_name"] == "malware.evil.com"
+        assert event["domain"] == "malware.evil.com"
         assert event["is_suspicious"] is True
 
     def test_parse_network_http_events(self):
