@@ -52,7 +52,7 @@ alerts:
         - security@example.com
   escalation:
     require_rule_match: true
-    ml_only_min_confidence: 0.85
+    ml_only_min_confidence: 0.90
     hybrid_min_confidence: 0.55
 
 ml:
