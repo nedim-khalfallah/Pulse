@@ -312,6 +312,12 @@
     - field: "details"
       operator: "regex"
       value: "(stratum|mining|cryptonight|pool)"
+    - field: "src_ip"
+      operator: "not_equals"
+      value: "0.0.0.0"
+    - field: "dst_ip"
+      operator: "not_equals"
+      value: "0.0.0.0"
   recommended_actions:
     - "Investigate process making connection"
     - "Check for cryptominer malware"

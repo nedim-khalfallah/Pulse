@@ -163,6 +163,17 @@ class TelemetryParser:
                     raw_type = "connection_established"
 
             details = tcp_event.get("details", "")
+
+            # Sanitize pre-filled details: if the connection has uninitialized IPs
+            # (0.0.0.0), strip mining-related keywords so signature rules don't
+            # fire on placeholder/listening telemetry instead of real outbound traffic.
+            _MINING_KEYWORDS = ("stratum", "mining", "cryptonight", "pool", "mining pool")
+            dst_ip_raw = tcp_event.get("dst_ip", "") or ""
+            src_ip_raw = tcp_event.get("src_ip", "") or ""
+            _uninitialized = dst_ip_raw in ("0.0.0.0", "", "::") or src_ip_raw in ("0.0.0.0", "", "::")
+            if details and _uninitialized and any(kw in details.lower() for kw in _MINING_KEYWORDS):
+                details = ""
+
             if not details:
                 tags_str = str(tcp_event.get("tags", [])).upper()
                 raw_str  = str(tcp_event).lower()
@@ -172,9 +183,10 @@ class TelemetryParser:
                     details = "beacon"
                 elif any(kw in raw_str for kw in ("stratum", "mining", "cryptonight", "pool")):
                     dst_ip = tcp_event.get("dst_ip", "")
-                    is_valid_dest = dst_ip and dst_ip != "0.0.0.0"
+                    is_valid_dest = dst_ip and dst_ip not in ("0.0.0.0", "", "::")
+                    is_src_valid  = src_ip_raw and src_ip_raw not in ("0.0.0.0", "", "::")
                     is_generic_pool = "pool" in raw_str and any(g in raw_str for g in ("connection_pool", "threadpool", "pool_id", "dhcp_pool", "storage_pool", "host_pool", "client_pool"))
-                    if is_valid_dest and not is_generic_pool:
+                    if is_valid_dest and is_src_valid and not is_generic_pool:
                         details = "mining pool"
 
             events.append({
