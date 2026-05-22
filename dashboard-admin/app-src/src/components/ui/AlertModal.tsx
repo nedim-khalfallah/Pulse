@@ -215,6 +215,55 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                     </button>
                 </div>
 
+                {/* Horizontal Summary Strip */}
+                <div className={styles.metadataStrip}>
+                    <div className={styles.stripCol}>
+                        <span className={styles.stripLabel}>Target Host</span>
+                        <div className={styles.stripMainValue}>{hostname}</div>
+                        <span className={styles.stripSubValue}>Sensor {alert.sensorId} • OS: {rawEvent.os || 'Linux'}</span>
+                    </div>
+                    <div className={styles.stripCol}>
+                        <span className={styles.stripLabel}>Network Connection</span>
+                        <div className={styles.stripMainValue}>
+                            {matchedEvent.sourceIp || 'Host Event'}
+                            {matchedEvent.destIp && <span className={styles.stripArrow}> → </span>}
+                            {matchedEvent.destIp || ''}
+                        </div>
+                        <span className={styles.stripSubValue}>
+                            {matchedEvent.protocol || 'Local process telemetry'} {matchedEvent.destPort ? `(Port ${matchedEvent.destPort})` : ''}
+                        </span>
+                    </div>
+                    <div className={styles.stripCol}>
+                        <span className={styles.stripLabel}>Severity & Workflow</span>
+                        <div className={styles.stripBadgesRow}>
+                            <Badge variant={alert.severity}>{alert.severity}</Badge>
+                            <Badge variant={alert.status}>{alert.status}</Badge>
+                        </div>
+                        <span className={styles.stripSubValue}>Alert ID: #{alert.id}</span>
+                    </div>
+                    <div className={styles.stripCol}>
+                        <span className={styles.stripLabel}>Threat Context</span>
+                        <div className={styles.stripIntelRow}>
+                            {alert.isKnownIoc ? (
+                                <span className={styles.iocAlertBadge}>🚨 Known Malicious IOC</span>
+                            ) : (
+                                <span className={styles.iocSafeBadge}>🛡️ Verified Signature</span>
+                            )}
+                            {alert.sourceCountryCode && (
+                                <GeoIpBadge
+                                    countryCode={alert.sourceCountryCode}
+                                    country={alert.sourceCountry}
+                                    asn={alert.sourceAsn}
+                                    asnOrg={alert.sourceAsnOrg}
+                                />
+                            )}
+                        </div>
+                        <span className={styles.stripSubValue}>
+                            Detected: {new Date(alert.timestamp).toLocaleString()}
+                        </span>
+                    </div>
+                </div>
+
                 {/* Sub-Header Tabs */}
                 <div className={styles.tabContainer}>
                     <button 
@@ -235,287 +284,224 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
 
                 {/* Body Content */}
                 <div className={styles.content}>
-                    <div className={styles.modalGrid}>
-                        {/* LEFT COLUMN: Tab-specific Views */}
-                        <div className={styles.mainCol}>
-                            
-                            {activeTab === 'overview' && (
-                                <div className={styles.tabContentArea}>
-                                    {/* Incident Summary Card */}
-                                    <div className={styles.card}>
-                                        <div className={styles.cardHeader}>
-                                            <AlertTriangle className={styles.cardIconYellow} size={18} />
-                                            <h3 className={styles.cardTitle}>What Happened?</h3>
-                                        </div>
-                                        <div className={styles.cardBody}>
-                                            <p className={styles.narrativeBig}>
-                                                {getGeneralNarrative()}
-                                            </p>
-                                            <div className={styles.narrativeDetailBox}>
-                                                <span className={styles.narrativeMetaLabel}>Triggered Rule:</span>
-                                                <span className={styles.narrativeMetaValue}>{alert.ruleName}</span>
-                                            </div>
+                    <div className={styles.fullWidthLayout}>
+                        
+                        {activeTab === 'overview' && (
+                            <div className={styles.tabContentArea}>
+                                {/* Incident Summary Card */}
+                                <div className={styles.card}>
+                                    <div className={styles.cardHeader}>
+                                        <AlertTriangle className={styles.cardIconYellow} size={18} />
+                                        <h3 className={styles.cardTitle}>What Happened?</h3>
+                                    </div>
+                                    <div className={styles.cardBody}>
+                                        <p className={styles.narrativeBig}>
+                                            {getGeneralNarrative()}
+                                        </p>
+                                        <div className={styles.narrativeDetailBox}>
+                                            <span className={styles.narrativeMetaLabel}>Triggered Rule:</span>
+                                            <span className={styles.narrativeMetaValue}>{alert.ruleName}</span>
                                         </div>
                                     </div>
+                                </div>
 
-                                    {/* Intelligence Insights (ML / Decision) */}
-                                    <div className={styles.card}>
-                                        <div className={styles.cardHeader}>
-                                            <Cpu className={styles.cardIconTeal} size={18} />
-                                            <h3 className={styles.cardTitle}>Security Intelligence & ML Verdict</h3>
-                                        </div>
-                                        <div className={styles.cardBody}>
-                                            <div className={styles.intelGrid}>
-                                                <div className={styles.intelBox}>
-                                                    <span className={styles.intelLabel}>Engine Classification</span>
-                                                    <span className={styles.intelValue}>
-                                                        {ctx.ml_class || 'System Rule Verification'}
-                                                    </span>
-                                                </div>
-                                                <div className={styles.intelBox}>
-                                                    <span className={styles.intelLabel}>Confidence Level</span>
-                                                    <span className={styles.intelValue}>
-                                                        {ctx.ml_confidence ? `${(parseFloat(ctx.ml_confidence) * 100).toFixed(1)}%` : 'Rule-Based Verify'}
-                                                    </span>
-                                                </div>
-                                                <div className={styles.intelBox}>
-                                                    <span className={styles.intelLabel}>Detection Source</span>
-                                                    <span className={styles.intelValueCap}>
-                                                        {ctx.detection_source || 'Static Signature Match'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
+                                {/* Intelligence Insights (ML / Decision) */}
+                                <div className={styles.card}>
+                                    <div className={styles.cardHeader}>
+                                        <Cpu className={styles.cardIconTeal} size={18} />
+                                        <h3 className={styles.cardTitle}>Security Intelligence & ML Verdict</h3>
                                     </div>
-
-                                    {/* Guided Action Plan */}
-                                    <div className={styles.card}>
-                                        <div className={styles.cardHeader}>
-                                            <Check className={styles.cardIconGreen} size={18} />
-                                            <h3 className={styles.cardTitle}>Recommended Remediation Plan</h3>
-                                        </div>
-                                        <div className={styles.cardBody}>
-                                            <p className={styles.guideIntro}>
-                                                Follow these concrete action steps to contain and audit this threat:
-                                            </p>
-                                            <div className={styles.remediationChecklist}>
-                                                {getRecommendedActions().map((action, index) => (
-                                                    <label key={index} className={styles.checklistLabel}>
-                                                        <input type="checkbox" className={styles.checkboxInput} />
-                                                        <span className={styles.checklistText}>{action}</span>
-                                                    </label>
-                                                ))}
+                                    <div className={styles.cardBody}>
+                                        <div className={styles.intelGrid}>
+                                            <div className={styles.intelBox}>
+                                                <span className={styles.intelLabel}>Engine Classification</span>
+                                                <span className={styles.intelValue}>
+                                                    {ctx.ml_class || 'System Rule Verification'}
+                                                </span>
+                                            </div>
+                                            <div className={styles.intelBox}>
+                                                <span className={styles.intelLabel}>Confidence Level</span>
+                                                <span className={styles.intelValue}>
+                                                    {ctx.ml_confidence ? `${(parseFloat(ctx.ml_confidence) * 100).toFixed(1)}%` : 'Rule-Based Verify'}
+                                                </span>
+                                            </div>
+                                            <div className={styles.intelBox}>
+                                                <span className={styles.intelLabel}>Detection Source</span>
+                                                <span className={styles.intelValueCap}>
+                                                    {ctx.detection_source || 'Static Signature Match'}
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-                            )}
 
-                            {activeTab === 'forensics' && (
-                                <div className={styles.tabContentArea}>
-                                    {/* Execution Context & CLI */}
-                                    <div className={styles.card}>
-                                        <div className={styles.cardHeader}>
-                                            <Terminal className={styles.cardIconTeal} size={18} />
-                                            <h3 className={styles.cardTitle}>Process Execution Details</h3>
-                                        </div>
-                                        <div className={styles.cardBody}>
-                                            <div className={styles.processMetaGrid}>
-                                                <div className={styles.processField}>
-                                                    <span className={styles.processLabel}>Target Process</span>
-                                                    <span className={styles.processValue}><code>{processName}</code></span>
-                                                </div>
-                                                <div className={styles.processField}>
-                                                    <span className={styles.processLabel}>Trigger User</span>
-                                                    <span className={styles.processValue}><code>{username}</code></span>
-                                                </div>
-                                                <div className={styles.processField}>
-                                                    <span className={styles.processLabel}>Binary Execution Path</span>
-                                                    <span className={styles.processValue}><code>{matchedEvent.processPath || rawEvent.process_path || 'N/A'}</code></span>
-                                                </div>
-                                            </div>
-
-                                            <div className={styles.consoleBlockTitleArea}>
-                                                <span className={styles.consoleTitle}>Command Line Arguments</span>
-                                                <button 
-                                                    className={styles.copyBtn} 
-                                                    onClick={() => triggerCopy(commandLine, 'cli')}
-                                                >
-                                                    <Copy size={13} />
-                                                    {copiedId === 'cli' ? 'Copied!' : 'Copy CMD'}
-                                                </button>
-                                            </div>
-                                            <pre className={styles.consoleBlock}>
-                                                <code>{commandLine}</code>
-                                            </pre>
+                                {/* Guided Action Plan */}
+                                <div className={styles.card}>
+                                    <div className={styles.cardHeader}>
+                                        <Check className={styles.cardIconGreen} size={18} />
+                                        <h3 className={styles.cardTitle}>Recommended Remediation Plan</h3>
+                                    </div>
+                                    <div className={styles.cardBody}>
+                                        <p className={styles.guideIntro}>
+                                            Follow these concrete action steps to contain and audit this threat:
+                                        </p>
+                                        <div className={styles.remediationChecklist}>
+                                            {getRecommendedActions().map((action, index) => (
+                                                <label key={index} className={styles.checklistLabel}>
+                                                    <input type="checkbox" className={styles.checkboxInput} />
+                                                    <span className={styles.checklistText}>{action}</span>
+                                                </label>
+                                            ))}
                                         </div>
                                     </div>
+                                </div>
 
-                                    {/* Original Rule Details */}
-                                    <div className={styles.card}>
-                                        <div className={styles.cardHeader}>
-                                            <HelpCircle className={styles.cardIconTeal} size={18} />
-                                            <h3 className={styles.cardTitle}>Detection Logic Description</h3>
-                                        </div>
-                                        <div className={styles.cardBody}>
-                                            <div className={styles.analystReportCard}>
-                                                {renderMarkdown(alert.ruleDescription)}
-                                            </div>
-                                        </div>
+                                {/* Incident Audit History */}
+                                <div className={styles.card}>
+                                    <div className={styles.cardHeader}>
+                                        <BookOpen className={styles.cardIconTeal} size={18} />
+                                        <h3 className={styles.cardTitle}>Incident Audit History</h3>
                                     </div>
-
-                                    {/* MITRE ATT&CK Alignment */}
-                                    {ctx.mitre_attack && (ctx.mitre_attack.tactic || ctx.mitre_attack.technique_id) && (
-                                        <div className={styles.card}>
-                                            <div className={styles.cardHeader}>
-                                                <ShieldAlert className={styles.cardIconTeal} size={18} />
-                                                <h3 className={styles.cardTitle}>MITRE ATT&CK Mapping</h3>
-                                            </div>
-                                            <div className={styles.cardBody}>
-                                                <div className={styles.mitreGrid}>
-                                                    {ctx.mitre_attack.tactic && (
-                                                        <div className={styles.mitreBadgeItem}>
-                                                            <span className={styles.mitreLabel}>Tactic</span>
-                                                            <span className={styles.mitreBadge}>{ctx.mitre_attack.tactic}</span>
-                                                        </div>
-                                                    )}
-                                                    {ctx.mitre_attack.technique_id && (
-                                                        <div className={styles.mitreBadgeItem}>
-                                                            <span className={styles.mitreLabel}>Technique ID</span>
-                                                            <span className={styles.mitreBadgeRed}>{ctx.mitre_attack.technique_id}</span>
-                                                        </div>
-                                                    )}
-                                                    {ctx.mitre_attack.technique && (
-                                                        <div className={styles.mitreBadgeItem}>
-                                                            <span className={styles.mitreLabel}>Technique Name</span>
-                                                            <span className={styles.mitreBadgeText}>{ctx.mitre_attack.technique}</span>
-                                                        </div>
-                                                    )}
+                                    <div className={styles.cardBody}>
+                                        <div className={styles.auditTimeline}>
+                                            <div className={styles.auditStep}>
+                                                <div className={styles.auditBullet}></div>
+                                                <div className={styles.auditDetails}>
+                                                    <span className={styles.auditAction}>Incident Detected & Logged</span>
+                                                    <span className={styles.auditTime}>{new Date(alert.timestamp).toLocaleString()}</span>
                                                 </div>
                                             </div>
+                                            {alert.acknowledgedBy && (
+                                                <div className={styles.auditStep}>
+                                                    <div className={styles.auditBulletGreen}></div>
+                                                    <div className={styles.auditDetails}>
+                                                        <span className={styles.auditAction}>Acknowledged by <strong>{alert.acknowledgedBy}</strong></span>
+                                                        <span className={styles.auditTime}>{alert.acknowledgedAt ? new Date(alert.acknowledgedAt).toLocaleString() : ''}</span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {alert.dismissedBy && (
+                                                <div className={styles.auditStep}>
+                                                    <div className={styles.auditBulletRed}></div>
+                                                    <div className={styles.auditDetails}>
+                                                        <span className={styles.auditAction}>Dismissed by <strong>{alert.dismissedBy}</strong></span>
+                                                        <span className={styles.auditTime}>{alert.dismissedAt ? new Date(alert.dismissedAt).toLocaleString() : ''}</span>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
-                                    )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
-                                    {/* Raw JSON telemetry payload */}
-                                    <div className={styles.card}>
-                                        <div className={styles.cardHeader}>
-                                            <Cpu className={styles.cardIconTeal} size={18} />
-                                            <h3 className={styles.cardTitle}>Raw Telemetry Event</h3>
+                        {activeTab === 'forensics' && (
+                            <div className={styles.tabContentArea}>
+                                {/* Execution Context & CLI */}
+                                <div className={styles.card}>
+                                    <div className={styles.cardHeader}>
+                                        <Terminal className={styles.cardIconTeal} size={18} />
+                                        <h3 className={styles.cardTitle}>Process Execution Details</h3>
+                                    </div>
+                                    <div className={styles.cardBody}>
+                                        <div className={styles.processMetaGrid}>
+                                            <div className={styles.processField}>
+                                                <span className={styles.processLabel}>Target Process</span>
+                                                <span className={styles.processValue}><code>{processName}</code></span>
+                                            </div>
+                                            <div className={styles.processField}>
+                                                <span className={styles.processLabel}>Trigger User</span>
+                                                <span className={styles.processValue}><code>{username}</code></span>
+                                            </div>
+                                            <div className={styles.processField}>
+                                                <span className={styles.processLabel}>Binary Execution Path</span>
+                                                <span className={styles.processValue}><code>{matchedEvent.processPath || rawEvent.process_path || 'N/A'}</code></span>
+                                            </div>
+                                        </div>
+
+                                        <div className={styles.consoleBlockTitleArea}>
+                                            <span className={styles.consoleTitle}>Command Line Arguments</span>
                                             <button 
-                                                className={styles.copyJsonBtn} 
-                                                onClick={() => triggerCopy(JSON.stringify(rawEvent, null, 2), 'json')}
+                                                className={styles.copyBtn} 
+                                                onClick={() => triggerCopy(commandLine, 'cli')}
                                             >
                                                 <Copy size={13} />
-                                                {copiedId === 'json' ? 'Copied JSON!' : 'Copy JSON'}
+                                                {copiedId === 'cli' ? 'Copied!' : 'Copy CMD'}
                                             </button>
                                         </div>
+                                        <pre className={styles.consoleBlock}>
+                                            <code>{commandLine}</code>
+                                        </pre>
+                                    </div>
+                                </div>
+
+                                {/* Original Rule Details */}
+                                <div className={styles.card}>
+                                    <div className={styles.cardHeader}>
+                                        <HelpCircle className={styles.cardIconTeal} size={18} />
+                                        <h3 className={styles.cardTitle}>Detection Logic Description</h3>
+                                    </div>
+                                    <div className={styles.cardBody}>
+                                        <div className={styles.analystReportCard}>
+                                            {renderMarkdown(alert.ruleDescription)}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* MITRE ATT&CK Mapping */}
+                                {ctx.mitre_attack && (ctx.mitre_attack.tactic || ctx.mitre_attack.technique_id) && (
+                                    <div className={styles.card}>
+                                        <div className={styles.cardHeader}>
+                                            <ShieldAlert className={styles.cardIconTeal} size={18} />
+                                            <h3 className={styles.cardTitle}>MITRE ATT&CK Mapping</h3>
+                                        </div>
                                         <div className={styles.cardBody}>
-                                            <pre className={styles.jsonConsoleBlock}>
-                                                <code>{JSON.stringify(rawEvent, null, 2)}</code>
-                                            </pre>
+                                            <div className={styles.mitreGrid}>
+                                                {ctx.mitre_attack.tactic && (
+                                                    <div className={styles.mitreBadgeItem}>
+                                                        <span className={styles.mitreLabel}>Tactic</span>
+                                                        <span className={styles.mitreBadge}>{ctx.mitre_attack.tactic}</span>
+                                                    </div>
+                                                )}
+                                                {ctx.mitre_attack.technique_id && (
+                                                    <div className={styles.mitreBadgeItem}>
+                                                        <span className={styles.mitreLabel}>Technique ID</span>
+                                                        <span className={styles.mitreBadgeRed}>{ctx.mitre_attack.technique_id}</span>
+                                                    </div>
+                                                )}
+                                                {ctx.mitre_attack.technique && (
+                                                    <div className={styles.mitreBadgeItem}>
+                                                        <span className={styles.mitreLabel}>Technique Name</span>
+                                                        <span className={styles.mitreBadgeText}>{ctx.mitre_attack.technique}</span>
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            )}
+                                )}
 
-                        </div>
-
-                        {/* RIGHT COLUMN: Incident Metadata Panel (Persistent Sidebar) */}
-                        <div className={styles.sidebarCol}>
-                            {/* Incident Status */}
-                            <div className={styles.metaSection}>
-                                <h4 className={styles.sidebarSectionTitle}>Incident Status</h4>
-                                <div className={styles.metaGrid}>
-                                    <div className={styles.metaBox}>
-                                        <span className={styles.metaLabel}>Severity</span>
-                                        <Badge variant={alert.severity}>{alert.severity}</Badge>
+                                {/* Raw JSON telemetry payload */}
+                                <div className={styles.card}>
+                                    <div className={styles.cardHeader}>
+                                        <Cpu className={styles.cardIconTeal} size={18} />
+                                        <h3 className={styles.cardTitle}>Raw Telemetry Event</h3>
+                                        <button 
+                                            className={styles.copyJsonBtn} 
+                                            onClick={() => triggerCopy(JSON.stringify(rawEvent, null, 2), 'json')}
+                                        >
+                                            <Copy size={13} />
+                                            {copiedId === 'json' ? 'Copied JSON!' : 'Copy JSON'}
+                                        </button>
                                     </div>
-                                    <div className={styles.metaBox}>
-                                        <span className={styles.metaLabel}>Workflow</span>
-                                        <Badge variant={alert.status}>{alert.status}</Badge>
+                                    <div className={styles.cardBody}>
+                                        <pre className={styles.jsonConsoleBlock}>
+                                            <code>{JSON.stringify(rawEvent, null, 2)}</code>
+                                        </pre>
                                     </div>
                                 </div>
                             </div>
+                        )}
 
-                            {/* Telemetry Origin */}
-                            <div className={styles.metaSection}>
-                                <h4 className={styles.sidebarSectionTitle}>Origin & Telemetry</h4>
-                                <div className={styles.metaList}>
-                                    <div className={styles.metaRow}>
-                                        <span className={styles.metaLabel}>Alert ID</span>
-                                        <span className={styles.metaValue}>#{alert.id}</span>
-                                    </div>
-                                    <div className={styles.metaRow}>
-                                        <span className={styles.metaLabel}>Sensor ID</span>
-                                        <span className={styles.metaValue}>Sensor {alert.sensorId}</span>
-                                    </div>
-                                    <div className={styles.metaRow}>
-                                        <span className={styles.metaLabel}>Source IP</span>
-                                        <span className={styles.metaValue}><code>{matchedEvent.sourceIp || 'N/A'}</code></span>
-                                    </div>
-                                    <div className={styles.metaRow}>
-                                        <span className={styles.metaLabel}>Destination IP</span>
-                                        <span className={styles.metaValue}><code>{matchedEvent.destIp || 'N/A'}</code></span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* GeoIP Geographic Origin */}
-                            {(alert.sourceCountryCode || alert.sourceAsn) && (
-                                <div className={styles.metaSection}>
-                                    <h4 className={styles.sidebarSectionTitle}>Geographic Origin</h4>
-                                    <div className={styles.metaList}>
-                                        <div className={styles.metaRow}>
-                                            <span className={styles.metaLabel}>Origin Country</span>
-                                            <GeoIpBadge
-                                                countryCode={alert.sourceCountryCode}
-                                                country={alert.sourceCountry}
-                                                asn={alert.sourceAsn}
-                                                asnOrg={alert.sourceAsnOrg}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Threat Intelligence Indicator */}
-                            {alert.isKnownIoc && (
-                                <div className={styles.metaSection}>
-                                    <h4 className={styles.sidebarSectionTitle}>Threat Intelligence</h4>
-                                    <div className={styles.iocSection}>
-                                        <div className={styles.iocBadge}>
-                                            <ShieldAlert size={14} />
-                                            <span>Known Malicious IOC</span>
-                                        </div>
-                                        {alert.iocType && <p className={styles.iocDetailText}>Type: <strong>{alert.iocType}</strong></p>}
-                                        {alert.iocSource && <p className={styles.iocDetailText}>Source: <em>{alert.iocSource}</em></p>}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Audit Logging History */}
-                            <div className={styles.metaSection}>
-                                <h4 className={styles.sidebarSectionTitle}>Audit History</h4>
-                                <div className={styles.metaList}>
-                                    <div className={styles.metaRow}>
-                                        <span className={styles.metaLabel}>Detected</span>
-                                        <span className={styles.metaValue}>{new Date(alert.timestamp).toLocaleString()}</span>
-                                    </div>
-                                    {alert.acknowledgedBy && (
-                                        <div className={styles.metaRow}>
-                                            <span className={styles.metaLabel}>ACK by</span>
-                                            <span className={styles.metaValue}>{alert.acknowledgedBy}</span>
-                                        </div>
-                                    )}
-                                    {alert.acknowledgedAt && (
-                                        <div className={styles.metaRow}>
-                                            <span className={styles.metaLabel}>ACK at</span>
-                                            <span className={styles.metaValue}>{new Date(alert.acknowledgedAt).toLocaleString()}</span>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </div>
 
