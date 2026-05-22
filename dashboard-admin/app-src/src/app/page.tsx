@@ -1,367 +1,184 @@
 // @ts-nocheck
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import ReactGridLayout, { Layout, useContainerWidth } from 'react-grid-layout';
-import { Plus, Save } from 'lucide-react';
-import { useTranslation } from '@/i18n/provider';
-import {
-  LayoutItem,
-  WidgetType,
-  DEFAULT_LAYOUT,
-  WIDGET_REGISTRY,
-  saveLayout,
-  loadLayout,
-  generateWidgetId,
-  saveCustomLayout,
-  loadCustomLayouts,
-  deleteCustomLayout,
-  CustomLayout
-} from '@/lib/dashboard-config';
-
-// Widget imports
-import AlertsKPI from '@/components/widgets/AlertsKPI';
-import CriticalKPI from '@/components/widgets/CriticalKPI';
-import SensorsKPI from '@/components/widgets/SensorsKPI';
-import EventsKPI from '@/components/widgets/EventsKPI';
-import TrafficChartWidget from '@/components/widgets/TrafficChartWidget';
-import ThreatDistributionWidget from '@/components/widgets/ThreatDistributionWidget';
-import PriorityThreatsWidget from '@/components/widgets/PriorityThreatsWidget';
-import NetworkHealthWidget from '@/components/widgets/NetworkHealthWidget';
-import ClockWidget from '@/components/widgets/ClockWidget';
-import SystemHealthWidget from '@/components/widgets/SystemHealthWidget';
-import SecurityScoreWidget from '@/components/widgets/SecurityScoreWidget';
-import SecurityStatusWidget from '@/components/widgets/SecurityStatusWidget';
-import ActiveThreatsWidget from '@/components/widgets/ActiveThreatsWidget';
-import AlertsTimelineWidget from '@/components/widgets/AlertsTimelineWidget';
-import AnomaliesWidget from '@/components/widgets/AnomaliesWidget';
-import TopTalkersWidget from '@/components/widgets/TopTalkersWidget';
-import SuspiciousProcessesWidget from '@/components/widgets/SuspiciousProcessesWidget';
-import AiInsightWidget from '@/components/widgets/AiInsightWidget';
-import SecurityDigestWidget from '@/components/widgets/SecurityDigestWidget';
-import RecommendedActionsWidget from '@/components/widgets/RecommendedActionsWidget';
-import MlThreatClassWidget from '@/components/widgets/MlThreatClassWidget';
-
-// Dashboard UI components
-import WidgetContainer from '@/components/dashboard/WidgetContainer';
-import ModeToggle from '@/components/dashboard/ModeToggle';
-import AddWidgetMenu from '@/components/dashboard/AddWidgetMenu';
-import SaveLayoutModal from '@/components/dashboard/SaveLayoutModal';
-
+import { useState, useEffect, useCallback } from 'react';
+import { AlertTriangle, Radio, ShieldCheck, ShieldOff, RefreshCw } from 'lucide-react';
+import KpiCard from '@/components/dashboard/KpiCard';
+import RecentAlertsList from '@/components/dashboard/RecentAlertsList';
+import { metricsService, alertsService, healthService } from '@/lib/api-services';
 import styles from './page.module.css';
-import 'react-grid-layout/css/styles.css';
-import 'react-resizable/css/styles.css';
 
-// Widget component mapping
-const WIDGET_COMPONENTS: Record<WidgetType, React.ComponentType> = {
-  'alerts-kpi': AlertsKPI,
-  'critical-kpi': CriticalKPI,
-  'sensors-kpi': SensorsKPI,
-  'events-kpi': EventsKPI,
-  'traffic-chart': TrafficChartWidget,
-  'threat-distribution': ThreatDistributionWidget,
-  'priority-threats': PriorityThreatsWidget,
-  'network-health': NetworkHealthWidget,
-  'clock': ClockWidget,
-  'system-health': SystemHealthWidget,
-  'security-score': SecurityScoreWidget,
-  'security-status': SecurityStatusWidget,
-  'active-threats': ActiveThreatsWidget,
-  'alerts-timeline': AlertsTimelineWidget,
-  'anomaly-score': AnomaliesWidget,
-  'top-talkers': TopTalkersWidget,
-  'suspicious-processes': SuspiciousProcessesWidget,
-  'ai-insight': AiInsightWidget,
-  'security-digest': SecurityDigestWidget,
-  'recommended-actions': RecommendedActionsWidget,
-  'ml-threat-classes': MlThreatClassWidget,
-};
+const REFRESH_INTERVAL_MS = 20_000; // 20 seconds
 
 export default function DashboardPage() {
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [layout, setLayout] = useState<LayoutItem[]>(DEFAULT_LAYOUT);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [isTemplateMenuOpen, setIsTemplateMenuOpen] = useState(false);
-  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
-  const [customLayouts, setCustomLayouts] = useState<CustomLayout[]>([]);
-  const [currentLayoutName, setCurrentLayoutName] = useState<string>('🛡️ Pulse Unified Operations Console');
-  const { width, containerRef } = useContainerWidth();
-  const { t } = useTranslation();
+    // ── KPI state ────────────────────────────────────────────────────────────
+    const [alertsToday, setAlertsToday]         = useState<number | null>(null);
+    const [criticalOpen, setCriticalOpen]        = useState<number | null>(null);
+    const [sensorsOnline, setSensorsOnline]      = useState<number | null>(null);
+    const [sensorsTotal, setSensorsTotal]        = useState<number | null>(null);
+    const [systemHealthy, setSystemHealthy]      = useState<boolean | null>(null);
 
-  // Load saved layout on mount
-  useEffect(() => {
-    const savedLayout = loadLayout();
-    if (savedLayout) {
-      setLayout(savedLayout);
-    }
-    const savedName = localStorage.getItem('pulse-current-layout-name');
-    if (savedName) {
-      setCurrentLayoutName(savedName);
-    } else {
-      setCurrentLayoutName('🛡️ Pulse Unified Operations Console');
-    }
-    setCustomLayouts(loadCustomLayouts());
-    setMounted(true);
-  }, []);
+    // ── Recent alerts state ───────────────────────────────────────────────────
+    const [recentAlerts, setRecentAlerts]        = useState<any[]>([]);
+    const [alertsLoading, setAlertsLoading]      = useState(true);
+    const [kpiLoading, setKpiLoading]            = useState(true);
 
-  const handleResetToMasterLayout = () => {
-    setLayout(DEFAULT_LAYOUT);
-    saveLayout(DEFAULT_LAYOUT);
-    const name = '🛡️ Pulse Unified Operations Console';
-    setCurrentLayoutName(name);
-    localStorage.setItem('pulse-current-layout-name', name);
-    setIsTemplateMenuOpen(false);
-  };
+    // ── Refresh tracking ─────────────────────────────────────────────────────
+    const [lastRefreshed, setLastRefreshed]      = useState<Date>(new Date());
+    const [countdown, setCountdown]              = useState(REFRESH_INTERVAL_MS / 1000);
 
-  const handleSaveCustomLayout = (name: string) => {
-    saveCustomLayout(name, layout);
-    setCustomLayouts(loadCustomLayouts());
-    setCurrentLayoutName(name);
-    localStorage.setItem('pulse-current-layout-name', name);
-    setIsSaveModalOpen(false);
-  };
+    // ── Data fetching ─────────────────────────────────────────────────────────
+    const fetchAll = useCallback(async () => {
+        setKpiLoading(true);
+        setAlertsLoading(true);
 
-  const loadCustomLayout = (name: string) => {
-    const custom = customLayouts.find(l => l.name === name);
-    if (custom) {
-      setLayout(custom.layout);
-      saveLayout(custom.layout);
-      setCurrentLayoutName(name);
-      localStorage.setItem('pulse-current-layout-name', name);
-      setIsTemplateMenuOpen(false);
-    }
-  };
+        try {
+            const [metrics, health, alertsResult] = await Promise.allSettled([
+                metricsService.getDashboardMetrics(),
+                healthService.getHealth(),
+                alertsService.getAlerts({ pageSize: 5, page: 1 }),
+            ]);
 
-  const handleDeleteCustomLayout = (name: string) => {
-     deleteCustomLayout(name);
-     const updated = loadCustomLayouts();
-     setCustomLayouts(updated);
-     if (currentLayoutName === name) {
-       const defaultName = '🛡️ Pulse Unified Operations Console';
-       setCurrentLayoutName(defaultName);
-       localStorage.setItem('pulse-current-layout-name', defaultName);
-       setLayout(DEFAULT_LAYOUT);
-       saveLayout(DEFAULT_LAYOUT);
-     }
-   };
+            if (metrics.status === 'fulfilled') {
+                const m = metrics.value;
+                setAlertsToday(m.totalAlerts24h);
+                setCriticalOpen(m.criticalAlerts + m.highAlerts);
+                setSensorsOnline(m.activeSensors);
+                setSensorsTotal(m.totalSensors);
+            }
 
-  // Save layout when edit mode is toggled off
-  const handleModeChange = (editMode: boolean) => {
-    if (!editMode && isEditMode) {
-      // Exiting edit mode - save layout
-      saveLayout(layout);
-    }
-    setIsEditMode(editMode);
-    setIsMenuOpen(false);
-  };
+            if (health.status === 'fulfilled') {
+                setSystemHealthy(health.value?.status === 'ok');
+            }
 
-  // Handle layout changes from react-grid-layout
-  const handleLayoutChange = (newLayout: any) => {
-    if (!isEditMode) return;
+            if (alertsResult.status === 'fulfilled') {
+                setRecentAlerts(alertsResult.value.alerts.slice(0, 5));
+            }
+        } catch (err) {
+            console.error('Dashboard fetch error:', err);
+        } finally {
+            setKpiLoading(false);
+            setAlertsLoading(false);
+            setLastRefreshed(new Date());
+            setCountdown(REFRESH_INTERVAL_MS / 1000);
+        }
+    }, []);
 
-    const updatedLayout = layout.map(item => {
-      const gridItem = newLayout.find((l: any) => l.i === item.i);
-      if (gridItem) {
-        return {
-          ...item,
-          x: (gridItem as any).x,
-          y: (gridItem as any).y,
-          w: (gridItem as any).w,
-          h: (gridItem as any).h
-        };
-      }
-      return item;
-    });
+    // Initial load
+    useEffect(() => {
+        fetchAll();
+    }, [fetchAll]);
 
-    setLayout(updatedLayout);
-  };
+    // Auto-refresh every 20 seconds
+    useEffect(() => {
+        const interval = setInterval(fetchAll, REFRESH_INTERVAL_MS);
+        return () => clearInterval(interval);
+    }, [fetchAll]);
 
-  // Add new widget
-  const handleAddWidget = (type: WidgetType) => {
-    const config = WIDGET_REGISTRY[type];
-    const newWidget: LayoutItem = {
-      i: generateWidgetId(type),
-      type,
-      x: 0,
-      y: Infinity, // Add to bottom
-      w: config.defaultSize.w,
-      h: config.defaultSize.h
-    };
+    // Countdown ticker
+    useEffect(() => {
+        const tick = setInterval(() => {
+            setCountdown(prev => (prev > 1 ? prev - 1 : REFRESH_INTERVAL_MS / 1000));
+        }, 1000);
+        return () => clearInterval(tick);
+    }, [lastRefreshed]);
 
-    setLayout([...layout, newWidget]);
-    setIsMenuOpen(false);
-  };
+    // ── Derived status signals ────────────────────────────────────────────────
+    const sensorsStatus =
+        sensorsOnline === null ? 'neutral'
+        : sensorsOnline === sensorsTotal ? 'ok'
+        : sensorsOnline === 0 ? 'critical'
+        : 'warning';
 
-  // Remove widget
-  const handleRemoveWidget = (id: string) => {
-    setLayout(layout.filter(item => item.i !== id));
-  };
+    const alertsStatus =
+        alertsToday === null ? 'neutral'
+        : alertsToday === 0 ? 'ok'
+        : alertsToday > 10 ? 'critical'
+        : 'warning';
 
-  // Convert layout to react-grid-layout format
-  const gridLayout = useMemo(() => {
-    return layout.map(item => ({
-      i: item.i,
-      x: item.x,
-      y: item.y,
-      w: item.w,
-      h: item.h,
-      minW: WIDGET_REGISTRY[item.type].minSize.w,
-      minH: WIDGET_REGISTRY[item.type].minSize.h
-    }));
-  }, [layout]);
+    const criticalStatus =
+        criticalOpen === null ? 'neutral'
+        : criticalOpen === 0 ? 'ok'
+        : 'critical';
 
-  if (!mounted) {
+    const healthStatus =
+        systemHealthy === null ? 'neutral'
+        : systemHealthy ? 'ok'
+        : 'critical';
+
     return (
-      <div className={styles.dashboard}>
-        <div className={styles.loading}>{t('dashboard.loading')}</div>
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.dashboard}>
-      <div className={styles.header}>
-        <div>
-          <h1 className={styles.title}>{t('dashboard.title')}</h1>
-          <p className={styles.subtitle}>
-            {t('dashboard.subtitle')}
-            {!isEditMode && (
-              <span style={{ marginLeft: '1rem', color: 'var(--text-tertiary)' }}>
-                • {t('dashboard.layout')}: <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{currentLayoutName}</span>
-              </span>
-            )}
-          </p>
-        </div>
-        <div className={styles.actions}>
-          {isEditMode && (
-            <>
-              <button
-                className={styles.addWidgetBtn}
-                onClick={() => setIsMenuOpen(true)}
-              >
-                <Plus size={16} />
-                {t('dashboard.addWidget')}
-              </button>
-              <button
-                className={styles.addWidgetBtn}
-                onClick={() => setIsSaveModalOpen(true)}
-              >
-                <Save size={16} />
-                {t('dashboard.saveLayout')}
-              </button>
-              <div className={styles.templateSwitcher}>
-                <button
-                  className={styles.addWidgetBtn}
-                  onClick={() => setIsTemplateMenuOpen(!isTemplateMenuOpen)}
-                  style={{ background: 'var(--bg-elevated)' }}
-                >
-                  {t('dashboard.layoutTemplates') || 'Layout Options'}
-                </button>
-                {isTemplateMenuOpen && (
-                  <div className={styles.templateDropdown}>
-                    <div className={styles.dropdownHeader}>System Preset</div>
-                    <button
-                      className={styles.templateItem}
-                      onClick={handleResetToMasterLayout}
-                    >
-                      🛡️ Pulse Unified Operations Console
-                    </button>
-                    
-                    <div className={styles.dropdownHeader} style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--border-primary)' }}>Saved Layouts</div>
-                    {customLayouts.length === 0 ? (
-                      <div className={styles.emptySavedText}>No saved layouts</div>
-                    ) : (
-                      customLayouts.map((custom) => (
-                        <div key={custom.name} className={styles.customLayoutItem}>
-                          <button
-                            className={styles.templateItem}
-                            onClick={() => loadCustomLayout(custom.name)}
-                            style={{ flex: 1, paddingRight: '4px' }}
-                          >
-                            📁 {custom.name}
-                          </button>
-                          <button
-                            className={styles.deleteLayoutBtn}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteCustomLayout(custom.name);
-                            }}
-                            title="Delete custom layout"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-          <ModeToggle isEditMode={isEditMode} onChange={handleModeChange} />
-        </div>
-      </div>
-
-      <div 
-        ref={containerRef}
-        className={`${styles.gridContainer} ${isEditMode ? styles.editMode : ''}`}
-      >
-        {width > 0 && (
-          <ReactGridLayout
-            className={styles.grid}
-            layout={gridLayout}
-            width={width}
-            cols={12}
-            rowHeight={100}
-            isDraggable={isEditMode}
-            isResizable={isEditMode}
-            static={!isEditMode}
-            onLayoutChange={handleLayoutChange}
-            draggableHandle={`.${styles.dragHandle}`}
-            margin={[16, 16]}
-            containerPadding={[0, 0]}
-            compactType="vertical"
-            preventCollision={false}
-            useCSSTransforms={true}
-            isDroppable={false}
-          >
-            {layout.map((item) => {
-              const WidgetComponent = WIDGET_COMPONENTS[item.type];
-              const widgetConfig = WIDGET_REGISTRY[item.type];
-
-              return (
-                <div
-                  key={item.i}
-                  className={isEditMode ? styles.dragHandle : styles.staticWidget}
-                  style={{ pointerEvents: isEditMode ? 'auto' : 'auto' }}
-                >
-                  <WidgetContainer
-                    id={item.i}
-                    title={t(`widgets.${item.type.replace(/-/g, '')}.name`).includes('widgets.') ? widgetConfig.name : t(`widgets.${item.type.replace(/-/g, '')}.name`)}
-                    isEditMode={isEditMode}
-                    onRemove={() => handleRemoveWidget(item.i)}
-                  >
-                    <WidgetComponent />
-                  </WidgetContainer>
+        <div className={styles.overview}>
+            {/* ── Header ──────────────────────────────────────────────────── */}
+            <div className={styles.overviewHeader}>
+                <div>
+                    <h1 className={styles.overviewTitle}>Security Overview</h1>
+                    <p className={styles.overviewSubtitle}>
+                        Your system's current security status at a glance
+                    </p>
                 </div>
-              );
-            })}
-          </ReactGridLayout>
-        )}
-      </div>
+                <div className={styles.refreshInfo}>
+                    <span className={styles.lastRefreshed}>
+                        Last updated {lastRefreshed.toLocaleTimeString()}
+                    </span>
+                    <button
+                        className={styles.refreshBtn}
+                        onClick={fetchAll}
+                        title="Refresh now"
+                    >
+                        <RefreshCw size={14} />
+                        Refreshing in {countdown}s
+                    </button>
+                </div>
+            </div>
 
-      <AddWidgetMenu
-        isOpen={isMenuOpen}
-        onClose={() => setIsMenuOpen(false)}
-        onAddWidget={handleAddWidget}
-      />
+            {/* ── KPI Cards ────────────────────────────────────────────────── */}
+            <div className={styles.statusBar}>
+                <KpiCard
+                    icon={<AlertTriangle size={22} />}
+                    value={alertsToday ?? '—'}
+                    label="Alerts Today"
+                    subLabel="Security events in the last 24 hours"
+                    status={alertsStatus}
+                    isLoading={kpiLoading}
+                />
+                <KpiCard
+                    icon={<ShieldOff size={22} />}
+                    value={criticalOpen ?? '—'}
+                    label="Critical / Unresolved"
+                    subLabel="High-priority alerts needing attention"
+                    status={criticalStatus}
+                    isLoading={kpiLoading}
+                />
+                <KpiCard
+                    icon={<Radio size={22} />}
+                    value={sensorsOnline !== null && sensorsTotal !== null
+                        ? `${sensorsOnline} / ${sensorsTotal}`
+                        : '—'}
+                    label="Sensors Online"
+                    subLabel={sensorsOnline === sensorsTotal ? 'All sensors reporting' : 'Some sensors offline'}
+                    status={sensorsStatus}
+                    isLoading={kpiLoading}
+                />
+                <KpiCard
+                    icon={<ShieldCheck size={22} />}
+                    value={systemHealthy === null ? '—' : systemHealthy ? 'Healthy' : 'Degraded'}
+                    label="System Health"
+                    subLabel="Backend and detection engine status"
+                    status={healthStatus}
+                    isLoading={kpiLoading}
+                />
+            </div>
 
-      <SaveLayoutModal
-        isOpen={isSaveModalOpen}
-        onClose={() => setIsSaveModalOpen(false)}
-        onSave={handleSaveCustomLayout}
-      />
-    </div>
-  );
+            {/* ── Recent Alerts ────────────────────────────────────────────── */}
+            <div className={styles.recentSection}>
+                <div className={styles.sectionHeader}>
+                    <h2 className={styles.sectionTitle}>Recent Activity</h2>
+                    <p className={styles.sectionSubtitle}>
+                        The 5 most recent security alerts — click any row to view all alerts
+                    </p>
+                </div>
+                <RecentAlertsList alerts={recentAlerts} isLoading={alertsLoading} />
+            </div>
+        </div>
+    );
 }
