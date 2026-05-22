@@ -43,6 +43,7 @@ export interface Alert {
     isKnownIoc?: boolean;
     iocType?: string;
     iocSource?: string;
+    context?: any;
 }
 
 // ============================================

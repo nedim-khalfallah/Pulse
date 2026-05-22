@@ -200,6 +200,7 @@ export function adaptAlert(apiAlert: ApiAlert): Alert {
         isKnownIoc: ctx.is_known_ioc || ctx.isKnownIoc,
         iocType: ctx.ioc_type || ctx.iocType,
         iocSource: ctx.ioc_source || ctx.iocSource,
+        context: apiAlert.context,
     };
 }
 
