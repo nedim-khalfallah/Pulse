@@ -161,10 +161,10 @@ export default function DashboardPage() {
                 />
                 <KpiCard
                     icon={<ShieldCheck size={22} />}
-                    value={systemHealthy === null ? '—' : systemHealthy ? 'Healthy' : 'Degraded'}
-                    label="System Health"
-                    subLabel="Backend and detection engine status"
-                    status={healthStatus}
+                    value={sensorsOnline === null || sensorsTotal === null ? '—' : (sensorsOnline === sensorsTotal ? 'Healthy' : 'Degraded')}
+                    label="Sensors Health"
+                    subLabel={sensorsOnline === sensorsTotal ? 'All sensors reporting' : 'Some sensors offline'}
+                    status={sensorsStatus}
                     isLoading={kpiLoading}
                 />
             </div>

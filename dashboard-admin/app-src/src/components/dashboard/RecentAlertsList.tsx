@@ -79,7 +79,7 @@ export default function RecentAlertsList({ alerts, isLoading }: RecentAlertsList
                             {SEVERITY_LABELS[severityKey] ?? alert.severity}
                         </span>
                         <span className={styles.description}>
-                            {alert.ruleDescription || alert.ruleName || 'Security alert detected'}
+                            <strong>{alert.ruleName}</strong> — Sensor {alert.sensorId}
                         </span>
                         <span className={styles.time}>{timeAgoStr}</span>
                         <span className={`${styles.state} ${styles[`state_${stateKey}`]}`}>

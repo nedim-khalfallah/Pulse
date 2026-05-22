@@ -135,7 +135,7 @@ export default function NotificationsMenu({ onClose, onMarkRead }: { onClose: ()
                                         {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                     </span>
                                 </div>
-                                <p className={styles.message}>{notification.ruleDescription || 'No description'}</p>
+                                <p className={styles.message}>Sensor {notification.sensorId}</p>
                             </div>
                             <button
                                 className={styles.deleteBtn}

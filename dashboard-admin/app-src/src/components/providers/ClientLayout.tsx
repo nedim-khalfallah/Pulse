@@ -65,6 +65,8 @@ interface Toast {
     severity?: string;
     timestamp: Date;
     isExiting?: boolean;
+    sensorId?: string;
+    alertId?: string;
 }
 
 // Synthetic sound pop generator via Web Audio API (Zero dependencies, offline friendly)
@@ -112,6 +114,7 @@ const playPopSound = (isAlert = false) => {
 function LiveNotificationToastManager() {
     const [toasts, setToasts] = useState<Toast[]>([]);
     const { isAuthenticated } = useAuth();
+    const router = useRouter();
 
     useEffect(() => {
         if (!isAuthenticated) {
@@ -154,6 +157,7 @@ function LiveNotificationToastManager() {
                         type: 'sensor',
                         hostname: hostname || `Sensor #${id}`,
                         status: status || 'unknown',
+                        sensorId: id ? String(id) : undefined,
                         timestamp: new Date()
                     }
                 ]);
@@ -162,11 +166,11 @@ function LiveNotificationToastManager() {
                     setToasts(prev =>
                         prev.map(t => t.id === toastId ? { ...t, isExiting: true } : t)
                     );
-                }, 5600);
+                }, 14600);
 
                 setTimeout(() => {
                     setToasts(prev => prev.filter(t => t.id !== toastId));
-                }, 6000);
+                }, 15000);
             }
         });
 
@@ -187,6 +191,8 @@ function LiveNotificationToastManager() {
                         type: 'alert',
                         alertTitle: alertData.ruleName || 'Security Threat Alert',
                         alertSeverity: alertData.severity || 'medium',
+                        alertId: alertData.id ? String(alertData.id) : undefined,
+                        sensorId: alertData.sensorId ? String(alertData.sensorId) : undefined,
                         timestamp: new Date()
                     }
                 ]);
@@ -195,11 +201,11 @@ function LiveNotificationToastManager() {
                     setToasts(prev =>
                         prev.map(t => t.id === toastId ? { ...t, isExiting: true } : t)
                     );
-                }, 5600);
+                }, 14600);
 
                 setTimeout(() => {
                     setToasts(prev => prev.filter(t => t.id !== toastId));
-                }, 6000);
+                }, 15000);
             }
         });
 
@@ -230,11 +236,11 @@ function LiveNotificationToastManager() {
                     setToasts(prev =>
                         prev.map(t => t.id === toastId ? { ...t, isExiting: true } : t)
                     );
-                }, 5600);
+                }, 14600);
 
                 setTimeout(() => {
                     setToasts(prev => prev.filter(t => t.id !== toastId));
-                }, 6000);
+                }, 15000);
             }
         });
 
@@ -265,11 +271,11 @@ function LiveNotificationToastManager() {
                     setToasts(prev =>
                         prev.map(t => t.id === toastId ? { ...t, isExiting: true } : t)
                     );
-                }, 5600);
+                }, 14600);
 
                 setTimeout(() => {
                     setToasts(prev => prev.filter(t => t.id !== toastId));
-                }, 6000);
+                }, 15000);
             }
         });
 
@@ -323,6 +329,11 @@ function LiveNotificationToastManager() {
                     return (
                         <div
                             key={toast.id}
+                            className="clickable-toast"
+                            onClick={() => {
+                                const url = toast.sensorId ? `/sensors/${toast.sensorId}` : '/sensors';
+                                router.push(url);
+                            }}
                             style={{
                                 pointerEvents: 'auto',
                                 background: 'var(--bg-secondary)',
@@ -370,7 +381,10 @@ function LiveNotificationToastManager() {
                                 </div>
                             </div>
                             <button
-                                onClick={() => removeToast(toast.id)}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeToast(toast.id);
+                                }}
                                 style={{
                                     background: 'none',
                                     border: 'none',
@@ -382,7 +396,9 @@ function LiveNotificationToastManager() {
                                     justifyContent: 'center',
                                     borderRadius: '50%',
                                     transition: 'all 0.2s',
-                                    alignSelf: 'flex-start'
+                                    alignSelf: 'flex-start',
+                                    position: 'relative',
+                                    zIndex: 10
                                 }}
                                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
                                 onMouseOut={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
@@ -402,6 +418,10 @@ function LiveNotificationToastManager() {
                     return (
                         <div
                             key={toast.id}
+                            className="clickable-toast"
+                            onClick={() => {
+                                router.push('/alerts');
+                            }}
                             style={{
                                 pointerEvents: 'auto',
                                 background: 'var(--bg-secondary)',
@@ -449,7 +469,10 @@ function LiveNotificationToastManager() {
                                 </div>
                             </div>
                             <button
-                                onClick={() => removeToast(toast.id)}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeToast(toast.id);
+                                }}
                                 style={{
                                     background: 'none',
                                     border: 'none',
@@ -461,7 +484,9 @@ function LiveNotificationToastManager() {
                                     justifyContent: 'center',
                                     borderRadius: '50%',
                                     transition: 'all 0.2s',
-                                    alignSelf: 'flex-start'
+                                    alignSelf: 'flex-start',
+                                    position: 'relative',
+                                    zIndex: 10
                                 }}
                                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
                                 onMouseOut={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
@@ -480,6 +505,10 @@ function LiveNotificationToastManager() {
                     return (
                         <div
                             key={toast.id}
+                            className="clickable-toast"
+                            onClick={() => {
+                                router.push('/alerts');
+                            }}
                             style={{
                                 pointerEvents: 'auto',
                                 background: 'var(--bg-secondary)',
@@ -527,7 +556,10 @@ function LiveNotificationToastManager() {
                                 </div>
                             </div>
                             <button
-                                onClick={() => removeToast(toast.id)}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeToast(toast.id);
+                                }}
                                 style={{
                                     background: 'none',
                                     border: 'none',
@@ -539,7 +571,9 @@ function LiveNotificationToastManager() {
                                     justifyContent: 'center',
                                     borderRadius: '50%',
                                     transition: 'all 0.2s',
-                                    alignSelf: 'flex-start'
+                                    alignSelf: 'flex-start',
+                                    position: 'relative',
+                                    zIndex: 10
                                 }}
                                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
                                 onMouseOut={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
@@ -558,6 +592,10 @@ function LiveNotificationToastManager() {
                     return (
                         <div
                             key={toast.id}
+                            className="clickable-toast"
+                            onClick={() => {
+                                router.push('/logs');
+                            }}
                             style={{
                                 pointerEvents: 'auto',
                                 background: 'var(--bg-secondary)',
@@ -605,7 +643,10 @@ function LiveNotificationToastManager() {
                                 </div>
                             </div>
                             <button
-                                onClick={() => removeToast(toast.id)}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeToast(toast.id);
+                                }}
                                 style={{
                                     background: 'none',
                                     border: 'none',
@@ -617,7 +658,9 @@ function LiveNotificationToastManager() {
                                     justifyContent: 'center',
                                     borderRadius: '50%',
                                     transition: 'all 0.2s',
-                                    alignSelf: 'flex-start'
+                                    alignSelf: 'flex-start',
+                                    position: 'relative',
+                                    zIndex: 10
                                 }}
                                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
                                 onMouseOut={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
@@ -649,6 +692,18 @@ function LiveNotificationToastManager() {
                         opacity: 0;
                         transform: translateY(15px) scale(0.95);
                     }
+                }
+                .clickable-toast {
+                    cursor: pointer;
+                    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s, box-shadow 0.2s;
+                }
+                .clickable-toast:hover {
+                    transform: translateY(-2px) scale(1.01);
+                    box-shadow: 0 16px 35px rgba(0, 0, 0, 0.35);
+                    border-color: rgba(255, 255, 255, 0.25) !important;
+                }
+                .clickable-toast:active {
+                    transform: translateY(0) scale(0.99);
                 }
             `}</style>
         </div>
