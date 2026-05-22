@@ -49,6 +49,25 @@ class Database:
         except Exception as e:
             logger.error(f"Failed to connect to database: {e}")
             self.conn = None
+
+    def ensure_connection(self) -> bool:
+        """Ensure database connection is active; try to reconnect if not."""
+        if self.conn:
+            try:
+                if self.conn.closed == 0:
+                    return True
+            except Exception:
+                pass
+            
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+            self.conn = None
+
+        logger.info("Database connection not active. Attempting to reconnect...")
+        self.connect()
+        return self.conn is not None
     
     def _get_sensor_info(self, sensor_serial: str) -> tuple:
         """
@@ -64,7 +83,7 @@ class Database:
         if sensor_serial in self.sensor_client_cache:
             return self.sensor_client_cache[sensor_serial]
         
-        if not self.conn:
+        if not self.ensure_connection():
             logger.warning("No database connection for sensor lookup")
             return (None, None, None)
         
@@ -112,7 +131,7 @@ class Database:
         if client_id in self.client_settings_cache:
             return self.client_settings_cache[client_id]
         
-        if not self.conn:
+        if not self.ensure_connection():
             return {"store_telemetry_events": False, "telemetry_retention_days": 30}
         
         try:
@@ -148,7 +167,7 @@ class Database:
         Args:
             alert: Alert dictionary from detection engine
         """
-        if not self.conn:
+        if not self.ensure_connection():
             logger.warning("No database connection, cannot insert alert")
             return
 
@@ -236,7 +255,7 @@ class Database:
 
     def get_recent_alerts(self, limit: int = 100) -> list:
         """Get recent alerts from database using backend schema."""
-        if not self.conn:
+        if not self.ensure_connection():
             return []
 
         try:
@@ -264,7 +283,7 @@ class Database:
         Update sensor heartbeat and last seen time in the database.
         This ensures the backend's HeartbeatMonitorService sees the sensor as 'active'.
         """
-        if not self.conn:
+        if not self.ensure_connection():
             return
 
         try:
@@ -304,7 +323,7 @@ class Database:
         Explicitly mark a sensor as offline in the database.
         Usually called when an MQTT LWT (Last Will) message is received.
         """
-        if not self.conn:
+        if not self.ensure_connection():
             return
 
         try:
@@ -332,7 +351,7 @@ class Database:
         """
         Insert a raw telemetry event into the telemetry_events database table.
         """
-        if not self.conn:
+        if not self.ensure_connection():
             return
 
         try:
