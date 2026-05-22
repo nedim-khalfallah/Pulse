@@ -365,6 +365,11 @@ export class AgentsService {
             return password === enginePass;
         }
 
+        // Mock / Dev agent username fallback
+        if (username === 'sensor-user') {
+            return password === 'sensor-password';
+        }
+
         // 2. Query SensorMetadata JSONB for the username and password match
         try {
             const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
