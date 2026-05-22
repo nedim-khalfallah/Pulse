@@ -3,9 +3,10 @@
 import { X, Check, XCircle, ShieldAlert, Trash2, BookOpen, Terminal, Copy, AlertTriangle, Cpu, HelpCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import styles from './AlertModal.module.css';
-import { Alert } from '@/lib/types';
+import { Alert, Sensor } from '@/lib/types';
 import Badge from './Badge';
 import GeoIpBadge from './GeoIpBadge';
+import { sensorsService } from '@/lib/api-services';
 
 interface AlertModalProps {
     alert: Alert;
@@ -20,6 +21,7 @@ interface AlertModalProps {
 export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDismiss, onDelete, actionLoading }: AlertModalProps) {
     const [activeTab, setActiveTab] = useState<'overview' | 'forensics'>('overview');
     const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [sensorData, setSensorData] = useState<Sensor | null>(null);
 
     useEffect(() => {
         if (isOpen) {
@@ -33,6 +35,30 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
         };
     }, [isOpen]);
 
+    useEffect(() => {
+        if (!isOpen || !alert?.sensorId) {
+            setSensorData(null);
+            return;
+        }
+
+        let isMounted = true;
+        async function fetchSensor() {
+            try {
+                const data = await sensorsService.getSensorById(alert.sensorId);
+                if (isMounted) {
+                    setSensorData(data);
+                }
+            } catch (err) {
+                console.error('Failed to fetch sensor details:', err);
+            }
+        }
+        fetchSensor();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [alert?.sensorId, isOpen]);
+
     if (!isOpen || !alert) return null;
 
     const isActioning = actionLoading === alert.id;
@@ -43,7 +69,9 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     const rawEvent = ctx.raw_event || {};
     const matchedEvent = alert.matchedEvent || {};
 
-    const hostname = matchedEvent.hostname || rawEvent.hostname || 'Unknown Host';
+    const hostname = matchedEvent.hostname || rawEvent.hostname || sensorData?.hostname || 'Unknown Host';
+    const rawOs = rawEvent.os || sensorData?.os || 'Linux';
+    const displayOs = rawOs ? (rawOs.charAt(0).toUpperCase() + rawOs.slice(1)) : 'Linux';
     const username = matchedEvent.username || rawEvent.username || 'System/Network';
     const processName = matchedEvent.processName || rawEvent.process_name || 'System Process';
     const commandLine = matchedEvent.commandLine || rawEvent.command_line || 'N/A';
@@ -220,7 +248,7 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                     <div className={styles.stripCol}>
                         <span className={styles.stripLabel}>Target Host</span>
                         <div className={styles.stripMainValue}>{hostname}</div>
-                        <span className={styles.stripSubValue}>Sensor {alert.sensorId} • OS: {rawEvent.os || 'Linux'}</span>
+                        <span className={styles.stripSubValue}>Sensor {alert.sensorId} • OS: {displayOs}</span>
                     </div>
                     <div className={styles.stripCol}>
                         <span className={styles.stripLabel}>Network Connection</span>
