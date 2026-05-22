@@ -237,4 +237,21 @@ export class EmailService {
         await this.transporter.sendMail({ from, to: email, subject, html });
         this.logger.log(`Password reset email sent to ${email}`);
     }
+
+    /**
+     * Send weekly protection digest email
+     */
+    async sendWeeklyDigestEmail(recipientEmail: string, clientName: string, html: string): Promise<void> {
+        const subject = `🛡️ Pulse Weekly Protection Digest for ${clientName}`;
+        const from = this.configService.get<string>('EMAIL_FROM', 'Pulse by MediteraSec <noreply@mediterasec.com>');
+        await this.transporter.sendMail({
+            from,
+            to: recipientEmail,
+            subject,
+            html,
+            headers: { 'X-Mailer': 'Pulse Security Platform', 'X-Priority': '3' },
+        });
+        this.logger.log(`Weekly digest email sent to ${recipientEmail}`);
+    }
 }
+

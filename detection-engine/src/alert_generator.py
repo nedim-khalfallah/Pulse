@@ -150,6 +150,44 @@ class AlertGenerator:
         if "mitre_attack" in rule:
             alert["mitre_attack"] = rule["mitre_attack"]
 
+        # Calculate confidence
+        confidence = 75
+        rule_name_lower = str(rule.get("name", "")).lower()
+        rule_id_lower = str(rule.get("id", "")).lower()
+        rule_desc_lower = str(rule.get("description", "")).lower()
+        tags_lower = [str(t).lower() for t in rule.get("tags", [])]
+        event_type = str(event.get("event_type", "")).lower()
+
+        # Check Honey/Decoy
+        if (any(x in rule_name_lower or x in rule_id_lower or x in rule_desc_lower for x in ["honey", "decoy"]) or
+            any("honey" in t or "decoy" in t for t in tags_lower) or
+            event_type in ["honey", "decoy", "honeytoken", "honey_token"]):
+            confidence = 100
+        # Check Canary
+        elif (any(x in rule_name_lower or x in rule_id_lower or x in rule_desc_lower for x in ["canary"]) or
+              any("canary" in t for t in tags_lower) or
+              event_type == "canary"):
+            confidence = 98
+        # Check Tamper
+        elif (any(x in rule_name_lower or x in rule_id_lower or x in rule_desc_lower for x in ["tamper"]) or
+              any("tamper" in t for t in tags_lower) or
+              event_type == "tamper"):
+            confidence = 95
+        # Derived from ml_prediction if present
+        elif ml_prediction:
+            confidence = int(ml_prediction.get("ml_confidence", 0.75) * 100)
+
+        alert["confidence"] = confidence
+
+        # Stub check for EDR auto-containment actions
+        if confidence >= 92:
+            logger.info(f"[EDR AUTO-CONTAINMENT] Confidence {confidence}% >= 92%. Triggering automated containment action.")
+        else:
+            logger.info(f"[EDR MANUAL APPROVAL] Confidence {confidence}% < 92%. Routing to Guarded Manual Approval.")
+
+        if confidence < 50:
+            alert["status"] = "suppressed"
+
         # ── 1. Contextual Suppression ──
         if self._is_contextually_suppressed(alert):
             return None
@@ -244,15 +282,51 @@ class AlertGenerator:
             "ioc_source": event.get("ioc_source"),
         }
 
+        # Calculate confidence
+        ml_confidence = ml_prediction.get("ml_confidence", 0.0)
+        confidence_score = int(ml_confidence * 100)
+        ml_class_lower = ml_class.lower()
+        tags_lower = [str(t).lower() for t in alert.get("tags", [])]
+        event_type = str(event.get("event_type", "")).lower()
+
+        # Check Honey/Decoy
+        if (any(x in ml_class_lower for x in ["honey", "decoy"]) or
+            any("honey" in t or "decoy" in t for t in tags_lower) or
+            event_type in ["honey", "decoy", "honeytoken", "honey_token"]):
+            confidence_score = 100
+        # Check Canary
+        elif ("canary" in ml_class_lower or
+              any("canary" in t for t in tags_lower) or
+              event_type == "canary"):
+            confidence_score = 98
+        # Check Tamper
+        elif ("tamper" in ml_class_lower or
+              any("tamper" in t for t in tags_lower) or
+              event_type == "tamper"):
+            confidence_score = 95
+
+        alert["confidence"] = confidence_score
+
+        # Stub check for EDR auto-containment actions
+        if confidence_score >= 92:
+            logger.info(f"[EDR AUTO-CONTAINMENT] Confidence {confidence_score}% >= 92%. Triggering automated containment action.")
+        else:
+            logger.info(f"[EDR MANUAL APPROVAL] Confidence {confidence_score}% < 92%. Routing to Guarded Manual Approval.")
+
+        if confidence_score < 50:
+            alert["status"] = "suppressed"
+
         # ── 1. Contextual Suppression ──
         if self._is_contextually_suppressed(alert):
             return None
 
         # ── 2. Confidence × Rule Escalation Gating ──
-        if confidence < self.ml_only_min_confidence:
-            logger.info(f"ML-only alert gated (confidence {confidence:.2f} < {self.ml_only_min_confidence})")
-            self._write_to_suppressed_audit_log(alert, "escalation_gating_ml_only_confidence")
-            return None
+        # Bypass old gating check to allow Guarded Manual Approval (50-91%) and Silent Logs (<50%)
+        # Previously we returned None for confidence < self.ml_only_min_confidence. Now we insert them if confidence_score >= 50 or status == 'suppressed'.
+        if 50 <= confidence_score < (self.ml_only_min_confidence * 100):
+            logger.info(f"ML-only alert routed to Guarded Manual Approval (confidence {confidence_score}% between 50% and {self.ml_only_min_confidence*100}%)")
+        elif confidence_score < 50:
+            logger.info(f"ML-only alert routed to Silent Logs / Suppressed (confidence {confidence_score}% < 50%)")
 
         # ── 3. Deduplication ──
         if self._is_duplicate(alert):

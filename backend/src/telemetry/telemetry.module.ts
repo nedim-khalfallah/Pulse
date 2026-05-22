@@ -7,9 +7,11 @@ import { TelemetryController } from './telemetry.controller';
 import { TelemetryGateway } from './telemetry.gateway';
 import { Client } from '../clients/entities/client.entity';
 import { ApiKeyGuard } from '../auth/guards/api-key.guard';
+import { Sensor } from '../sensors/entities/sensor.entity';
+import { Alert } from '../alerts/entities/alert.entity';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([TelemetryEvent, TelemetryBatch, Client])],
+    imports: [TypeOrmModule.forFeature([TelemetryEvent, TelemetryBatch, Client, Sensor, Alert])],
     controllers: [TelemetryController],
     providers: [TelemetryService, ApiKeyGuard, TelemetryGateway],
 })

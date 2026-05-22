@@ -44,5 +44,29 @@ export class TelemetryController {
 
         return this.telemetryService.ingestBatch(createBatchDto, sensorId);
     }
+
+    /**
+     * Report agent tampering attempt.
+     */
+    @Post('tamper')
+    @UseGuards(ApiKeyGuard)
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for sensor authentication' })
+    @ApiOperation({ summary: 'Report agent tampering attempt' })
+    tamper(@Request() req, @Body() body: any) {
+        const clientId = req.client?.id;
+        return this.telemetryService.handleTamperAlert(clientId, body);
+    }
+
+    /**
+     * Report canary file modification.
+     */
+    @Post('canary')
+    @UseGuards(ApiKeyGuard)
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for sensor authentication' })
+    @ApiOperation({ summary: 'Report canary file modification' })
+    canary(@Request() req, @Body() body: any) {
+        const clientId = req.client?.id;
+        return this.telemetryService.handleCanaryAlert(clientId, body);
+    }
 }
 

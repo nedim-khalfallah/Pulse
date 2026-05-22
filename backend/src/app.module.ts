@@ -2,6 +2,7 @@ import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuditLoggerInterceptor } from './common/interceptors/audit-logger.interceptor';
 import { AuthModule } from './auth/auth.module';
@@ -22,9 +23,11 @@ import { IntegrationsModule } from './integrations/integrations.module';
 import { MlModule } from './ml/ml.module';
 import { AgentsModule } from './agents/agents.module';
 import { DownloadModule } from './download/download.module';
+import { ThreatIntelModule } from './threat-intel/threat-intel.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TenantContextMiddleware } from './common/middleware/tenant-context.middleware';
+
 
 @Module({
   imports: [
@@ -34,7 +37,11 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
       envFilePath: '.env',
     }),
 
+    // Cron job scheduler
+    ScheduleModule.forRoot(),
+
     // Rate Limiting - Multiple tiers for security
+
     ThrottlerModule.forRoot({
       throttlers: [
         {
@@ -91,6 +98,7 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
     MlModule,
     AgentsModule,
     DownloadModule,
+    ThreatIntelModule,
   ],
   controllers: [AppController],
   providers: [

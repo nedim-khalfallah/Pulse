@@ -218,6 +218,8 @@ class Database:
                 "is_known_ioc": alert.get("is_known_ioc", False),
                 "ioc_type": alert.get("ioc_type"),
                 "ioc_source": alert.get("ioc_source"),
+                # Confidence score
+                "confidence": alert.get("confidence", 75),
             }
 
             cursor.execute(
