@@ -68,5 +68,17 @@ export class TelemetryController {
         const clientId = req.client?.id;
         return this.telemetryService.handleCanaryAlert(clientId, body);
     }
+
+    /**
+     * Report honey token (deception) access.
+     */
+    @Post('deception')
+    @UseGuards(ApiKeyGuard)
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for sensor authentication' })
+    @ApiOperation({ summary: 'Report decoy honey token access' })
+    deception(@Request() req, @Body() body: any) {
+        const clientId = req.client?.id;
+        return this.telemetryService.handleDeceptionAlert(clientId, body);
+    }
 }
 

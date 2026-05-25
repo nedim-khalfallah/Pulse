@@ -15,6 +15,7 @@ import {
     BarChart2,
     Users,
     CreditCard,
+    Flame,
 } from 'lucide-react';
 import { useTranslation } from '@/i18n/provider';
 import styles from './Sidebar.module.css';
@@ -32,6 +33,7 @@ const navItems: NavItem[] = [
     { href: '/health', labelKey: 'nav.health', icon: <Activity size={20} /> },
     { href: '/logs', labelKey: 'nav.systemLogs', icon: <FileText size={20} /> },
     { href: '/reports', labelKey: 'nav.reports', icon: <BarChart2 size={20} /> },
+    { href: '/simulator', labelKey: 'nav.simulator', icon: <Flame size={20} /> },
     { href: '/users', labelKey: 'nav.users', icon: <Users size={20} /> },
     { href: '/subscription', labelKey: 'nav.subscription', icon: <CreditCard size={20} /> },
     { href: '/profile', labelKey: 'nav.profile', icon: <User size={20} /> },

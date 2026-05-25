@@ -267,14 +267,14 @@ class DetectionEngine:
                     if topic.endswith("/heartbeat"):
                         logger.info(f"💓 HEARTBEAT from {sensor_id}")
                         if self.database:
-                            self.database.update_sensor_heartbeat(sensor_id)
+                            self.database.update_sensor_heartbeat(sensor_id, payload=payload)
                         return
                     elif topic.endswith("/status"):
                         is_online = payload.get("online", True)
                         logger.info(f"📡 STATUS from {sensor_id}: {'ONLINE' if is_online else 'OFFLINE'}")
                         if self.database:
                             if is_online:
-                                self.database.update_sensor_heartbeat(sensor_id)
+                                self.database.update_sensor_heartbeat(sensor_id, payload=payload)
                             else:
                                 self.database.mark_sensor_offline(sensor_id)
                         return
@@ -286,7 +286,7 @@ class DetectionEngine:
 
             # Update sensor status in DB (mark as online)
             if self.database:
-                self.database.update_sensor_heartbeat(sensor_id)
+                self.database.update_sensor_heartbeat(sensor_id, payload=payload)
 
             # Parse telemetry batch
             events = self.telemetry_parser.parse_batch(topic, payload)

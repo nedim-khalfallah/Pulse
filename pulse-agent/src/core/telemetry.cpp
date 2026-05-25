@@ -34,15 +34,15 @@ std::string TimeUtils::NowIso8601() {
 
 static std::string HostEventTypeStr(HostEventType t) {
     switch (t) {
-    case HostEventType::PROCESS_CREATE:    return "process_created";
-    case HostEventType::PROCESS_TERMINATE: return "process_terminated";
-    case HostEventType::FILE_CREATE:       return "file_created";
-    case HostEventType::FILE_MODIFY:       return "file_modified";
-    case HostEventType::FILE_DELETE:       return "file_deleted";
-    case HostEventType::NETWORK_CONNECT:   return "connection_established";
-    case HostEventType::NETWORK_DISCONNECT:return "connection_terminated";
-    case HostEventType::USER_LOGON:        return "user_logged_in";
-    case HostEventType::USER_LOGOFF:       return "user_logged_out";
+    case HostEventType::HOST_PROCESS_CREATE:    return "process_created";
+    case HostEventType::HOST_PROCESS_TERMINATE: return "process_terminated";
+    case HostEventType::HOST_FILE_CREATE:       return "file_created";
+    case HostEventType::HOST_FILE_MODIFY:       return "file_modified";
+    case HostEventType::HOST_FILE_DELETE:       return "file_deleted";
+    case HostEventType::HOST_NETWORK_CONNECT:   return "connection_established";
+    case HostEventType::HOST_NETWORK_DISCONNECT:return "connection_terminated";
+    case HostEventType::HOST_USER_LOGON:        return "user_logged_in";
+    case HostEventType::HOST_USER_LOGOFF:       return "user_logged_out";
     default:                               return "unknown";
     }
 }
@@ -86,8 +86,8 @@ std::vector<uint8_t> HostBatch::Serialize() const {
         // Event format 2 (present tense) for older DB rules
         json ev2 = ev1;
         std::string type_str_present;
-        if (e.type == HostEventType::PROCESS_CREATE) type_str_present = "process_create";
-        else if (e.type == HostEventType::PROCESS_TERMINATE) type_str_present = "process_terminate";
+        if (e.type == HostEventType::HOST_PROCESS_CREATE) type_str_present = "process_create";
+        else if (e.type == HostEventType::HOST_PROCESS_TERMINATE) type_str_present = "process_terminate";
         else type_str_present = type_str_past;
         
         ev2["type"]       = type_str_present;

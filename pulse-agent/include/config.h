@@ -89,6 +89,7 @@ struct AgentConfig {
     // Identity (from provisioning response)
     std::string agent_id;
     std::string tenant_id;
+    std::string api_key;
 
     // MQTT (from provisioning response)
     MqttConfig mqtt;
@@ -101,6 +102,7 @@ struct AgentConfig {
     LoggingConfig            logging;
 };
 
+
 // ── Config manager ───────────────────────────────────────────────────────────
 class ConfigManager {
 public:
@@ -110,6 +112,8 @@ public:
     static bool       LoadConfig(const std::string& path, AgentConfig& out);
     static bool       ValidateConfig(const AgentConfig& config);
     static AgentConfig GetDefaultConfig();
+    static bool       IsConfigTampered();
+
 
 private:
     static void SetDefaults(AgentConfig& config);

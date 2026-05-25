@@ -140,4 +140,38 @@ export class TelemetryService {
 
         return this.alertsRepository.save(alert);
     }
+
+    async handleDeceptionAlert(clientId: string, body: any) {
+        const sensor = await this.resolveSensor(clientId, body);
+
+        // Save to telemetry logs
+        const telemetryEvent = this.telemetryRepository.create({
+            sensorId: sensor.id,
+            batchId: 0,
+            eventType: 'deception',
+            payload: body,
+            eventTimestamp: new Date(),
+            receivedAt: new Date(),
+        });
+        await this.telemetryRepository.save(telemetryEvent);
+
+        // Inject alert into alerts pipeline
+        const alert = this.alertsRepository.create({
+            sensorId: sensor.id,
+            clientId: clientId,
+            severity: 'critical',
+            currentState: 'new',
+            title: 'Suspicious Decoy Honey Token Read',
+            description: 'A decoy credentials file (Honey Token) was accessed by an unauthorized process, indicating active credential harvesting or reconnaissance.',
+            context: {
+                confidence: 100,
+                eventType: 'deception',
+                details: body,
+                detection_source: 'honey_tokens',
+            },
+            detectedAt: new Date(),
+        });
+
+        return this.alertsRepository.save(alert);
+    }
 }

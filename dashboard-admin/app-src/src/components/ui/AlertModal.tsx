@@ -22,6 +22,59 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     const [activeTab, setActiveTab] = useState<'overview' | 'forensics'>('overview');
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [sensorData, setSensorData] = useState<Sensor | null>(null);
+    const [edrStatus, setEdrStatus] = useState<{
+        isolate?: 'pending' | 'success' | 'failed';
+        quarantine?: 'pending' | 'success' | 'failed';
+    }>({});
+    const [edrMessage, setEdrMessage] = useState<string | null>(null);
+
+    const getConfidenceScore = (a: any) => {
+        if (a.context?.confidence !== undefined) {
+            return parseFloat(a.context.confidence);
+        }
+        if (a.context?.ml_confidence !== undefined) {
+            return parseFloat(a.context.ml_confidence) * 100;
+        }
+        if (a.severity === 'critical') return 95;
+        if (a.severity === 'high') return 85;
+        if (a.severity === 'medium') return 65;
+        return 40;
+    };
+
+    const confidence = getConfidenceScore(alert);
+    const isMediumConfidence = confidence >= 50 && confidence <= 91;
+
+    const handleIsolateHost = async () => {
+        if (!alert.sensorId) return;
+        setEdrStatus(prev => ({ ...prev, isolate: 'pending' }));
+        setEdrMessage(null);
+        try {
+            await sensorsService.controlAgent(alert.sensorId, 'isolate', { enabled: true });
+            setEdrStatus(prev => ({ ...prev, isolate: 'success' }));
+            setEdrMessage('Host isolation command successfully sent to agent.');
+        } catch (err: any) {
+            console.error('Failed to isolate host:', err);
+            setEdrStatus(prev => ({ ...prev, isolate: 'failed' }));
+            setEdrMessage(err.message || 'Failed to dispatch isolation command.');
+        }
+    };
+
+    const handleQuarantineFile = async () => {
+        if (!alert.sensorId) return;
+        const filePath = alert.matchedEvent?.filePath || alert.matchedEvent?.processPath || '';
+        if (!filePath) return;
+        setEdrStatus(prev => ({ ...prev, quarantine: 'pending' }));
+        setEdrMessage(null);
+        try {
+            await sensorsService.controlAgent(alert.sensorId, 'quarantine', { filePath });
+            setEdrStatus(prev => ({ ...prev, quarantine: 'success' }));
+            setEdrMessage(`Quarantine request sent for: ${filePath}`);
+        } catch (err: any) {
+            console.error('Failed to quarantine file:', err);
+            setEdrStatus(prev => ({ ...prev, quarantine: 'failed' }));
+            setEdrMessage(err.message || 'Failed to dispatch quarantine command.');
+        }
+    };
 
     useEffect(() => {
         if (isOpen) {
@@ -332,6 +385,61 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Guarded Manual Action / EDR Action Panel */}
+                                {isMediumConfidence && (
+                                    <div className={`${styles.card} ${styles.edrCard}`}>
+                                        <div className={styles.cardHeader}>
+                                            <Shield className={styles.cardIconTeal} size={18} />
+                                            <h3 className={styles.cardTitle}>Guarded Manual Action Required</h3>
+                                            <span className={styles.confidenceBadge}>{confidence.toFixed(0)}% Confidence Threat</span>
+                                        </div>
+                                        <div className={styles.cardBody}>
+                                            <p className={styles.edrIntro}>
+                                                VetraGuard has routed this incident to manual approval because the threat confidence is in the guarded band ({confidence.toFixed(0)}%). 
+                                                You can execute immediate out-of-band containment actions:
+                                            </p>
+                                            
+                                            <div className={styles.edrActionsGrid}>
+                                                <button
+                                                    className={`${styles.edrBtn} ${styles.isolateBtn} ${edrStatus.isolate === 'pending' ? styles.loading : ''}`}
+                                                    onClick={handleIsolateHost}
+                                                    disabled={edrStatus.isolate === 'pending' || edrStatus.isolate === 'success'}
+                                                >
+                                                    <ShieldAlert size={16} />
+                                                    {edrStatus.isolate === 'pending' ? 'Isolating Host...' : edrStatus.isolate === 'success' ? 'Host Isolated ✓' : 'Isolate Host'}
+                                                </button>
+
+                                                <button
+                                                    className={`${styles.edrBtn} ${styles.quarantineBtn} ${edrStatus.quarantine === 'pending' ? styles.loading : ''}`}
+                                                    onClick={handleQuarantineFile}
+                                                    disabled={edrStatus.quarantine === 'pending' || edrStatus.quarantine === 'success' || !(matchedEvent.filePath || matchedEvent.processPath)}
+                                                    title={!(matchedEvent.filePath || matchedEvent.processPath) ? 'No file path associated with this alert' : ''}
+                                                >
+                                                    <XCircle size={16} />
+                                                    {edrStatus.quarantine === 'pending' ? 'Quarantining...' : edrStatus.quarantine === 'success' ? 'File Quarantined ✓' : 'Quarantine File'}
+                                                </button>
+
+                                                {onDismiss && (
+                                                    <button
+                                                        className={`${styles.edrBtn} ${styles.dismissBtn}`}
+                                                        onClick={() => onDismiss(alert)}
+                                                        disabled={isDismissed}
+                                                    >
+                                                        <Check size={16} />
+                                                        {isDismissed ? 'Alert Dismissed' : 'Dismiss Alert'}
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {edrMessage && (
+                                                <div className={`${styles.edrFeedback} ${edrMessage.includes('failed') || edrMessage.includes('Failed') ? styles.edrFeedbackError : styles.edrFeedbackSuccess}`}>
+                                                    {edrMessage}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Intelligence Insights (ML / Decision) */}
                                 <div className={styles.card}>

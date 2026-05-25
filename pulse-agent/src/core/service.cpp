@@ -1,6 +1,7 @@
 #include "service.h"
 #include <iostream>
 #include <sstream>
+#include <fstream>
 
 namespace pulse {
 
@@ -126,11 +127,23 @@ void WindowsService::ReportStatus(DWORD state, DWORD exit_code, DWORD wait_hint)
 // ── Logging to Windows Event Log ─────────────────────────────────────────────
 
 static void WriteEventLog(WORD type, const std::string& message) {
+    // 1. Write to Event Log
     HANDLE h = RegisterEventSourceA(nullptr, "PulseAgent");
-    if (!h) return;
-    const char* arr[] = { message.c_str() };
-    ReportEventA(h, type, 0, 0, nullptr, 1, 0, arr, nullptr);
-    DeregisterEventSource(h);
+    if (h) {
+        const char* arr[] = { message.c_str() };
+        ReportEventA(h, type, 0, 0, nullptr, 1, 0, arr, nullptr);
+        DeregisterEventSource(h);
+    }
+
+    // 2. Write to File Log
+    std::ofstream f("C:\\ProgramData\\MediteraSec\\Pulse\\agent.log", std::ios::app);
+    if (f.is_open()) {
+        if (type == EVENTLOG_ERROR_TYPE) f << "[ERROR] ";
+        else if (type == EVENTLOG_WARNING_TYPE) f << "[WARN] ";
+        else f << "[INFO] ";
+        f << message << "\n";
+        f.close();
+    }
 }
 
 void WindowsService::LogInfo   (const std::string& m) { WriteEventLog(EVENTLOG_INFORMATION_TYPE, m); }

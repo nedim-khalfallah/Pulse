@@ -44,6 +44,10 @@ set(SOURCES
     src/core/service.cpp
     src/core/update_checker.cpp
     src/core/auto_registration.cpp
+    src/core/bloom_filter.cpp
+    src/core/threat_intel_sync.cpp
+    src/core/deception_manager.cpp
+    src/core/posture_auditor.cpp
     # Host collectors
     src/host_collectors/process_collector.cpp
     src/host_collectors/file_collector.cpp
@@ -52,6 +56,7 @@ set(SOURCES
     src/network_analyzers/dns_collector.cpp
     src/network_analyzers/tcp_analyzer.cpp
     src/network_analyzers/udp_analyzer.cpp
+    src/network_analyzers/dns_proxy.cpp
 )
 
 set(HEADERS
@@ -63,15 +68,27 @@ set(HEADERS
     include/service.h
     include/update_checker.h
     include/auto_registration.h
+    include/bloom_filter.h
+    include/threat_intel_sync.h
+    include/deception_manager.h
+    include/posture_auditor.h
     include/host_collectors/process_collector.h
     include/host_collectors/file_collector.h
     include/host_collectors/network_collector.h
     include/network_analyzers/dns_collector.h
     include/network_analyzers/tcp_analyzer.h
     include/network_analyzers/udp_analyzer.h
+    include/dns_proxy.h
 )
 
 add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS})
+
+# Watchdog target
+add_executable(pulse-watchdog src/watchdog/watchdog.cpp)
+target_compile_definitions(pulse-watchdog PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+if(MSVC)
+    target_compile_options(pulse-watchdog PRIVATE /W4 /WX- /MP /permissive-)
+endif()
 
 # ─── Include paths ────────────────────────────────────────────────────────────
 target_include_directories(${PROJECT_NAME} PRIVATE
@@ -123,4 +140,4 @@ if(BUILD_TESTS)
 endif()
 
 # ─── Install ──────────────────────────────────────────────────────────────────
-install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+install(TARGETS ${PROJECT_NAME} pulse-watchdog RUNTIME DESTINATION bin)

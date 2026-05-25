@@ -788,8 +788,316 @@
     color: #0f172a;
 }
 
+:global(.light) .overviewTitle,
+:global([data-theme="light"]) .overviewTitle {
+    color: #0f172a;
+}
+
 :global(.light) .recentSection,
 :global([data-theme="light"]) .recentSection {
     background: #ffffff;
     border-color: rgba(0,0,0,0.07);
-}
+}
+
+/* ── Proof of Value Sections ─────────────────────────────────────────── */
+.middleSection {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    gap: 1.25rem;
+}
+
+@media (max-width: 950px) {
+    .middleSection {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Shield widget */
+.shieldHero {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 0.25rem 0;
+}
+
+.shieldPulseWrapper {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(103, 192, 144, 0.1);
+}
+
+.shieldPulseIcon {
+    color: var(--color-sage, #67c090);
+    z-index: 2;
+}
+
+.shieldPulseRing {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 2px solid rgba(103, 192, 144, 0.2);
+    animation: shieldPulseAnim 2.5s infinite ease-out;
+}
+
+@keyframes shieldPulseAnim {
+    0% {
+        transform: scale(0.9);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.25);
+        opacity: 0;
+    }
+}
+
+.shieldNumberCol {
+    display: flex;
+    flex-direction: column;
+}
+
+.shieldCountText {
+    font-family: var(--font-display, inherit);
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+}
+
+.shieldLabelText {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 4px;
+}
+
+.shieldDivider {
+    height: 1px;
+    background: var(--border-primary, rgba(255,255,255,0.06));
+    margin: 1.25rem 0;
+    width: 100%;
+}
+
+.shieldMetricsList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.shieldMetricRow {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.shieldMetricLabelRow {
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+}
+
+.shieldMetricIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 0.5rem;
+}
+
+.shieldMetricLabel {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.shieldMetricCount {
+    margin-left: auto;
+    font-family: var(--font-mono, monospace);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.shieldProgressBarBg {
+    height: 6px;
+    background: var(--border-primary, rgba(255,255,255,0.06));
+    border-radius: var(--radius-full, 3px);
+    width: 100%;
+    overflow: hidden;
+}
+
+.shieldProgressBarFill {
+    height: 100%;
+    border-radius: var(--radius-full, 3px);
+    transition: width 0.6s ease-out;
+}
+
+/* Posture health widget */
+.healthScoreRow {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+}
+
+.gaugeWrapper {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    flex-shrink: 0;
+}
+
+.gaugeSvg {
+    transform: rotate(-90deg);
+}
+
+.gaugeText {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.gaugeScore {
+    font-family: var(--font-display, inherit);
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text-primary);
+}
+
+.gaugeLabel {
+    font-family: var(--font-sans);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 2px;
+}
+
+.healthRatingCol {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.ratingBadge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius-sm, 4px);
+    letter-spacing: 0.05em;
+}
+
+.badgeSuccess {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+}
+
+.badgeWarning {
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+}
+
+.badgeDanger {
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+}
+
+.healthScoreDesc {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+    margin: 0;
+}
+
+/* Recommendations hygiene checklist */
+.recommendationsList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.recommendationsTitle {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin: 0 0 0.25rem 0;
+}
+
+.allClearRow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 12.5px;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.04);
+    padding: 0.65rem 1rem;
+    border-radius: var(--radius-md, 8px);
+    border: 1px dashed rgba(16, 185, 129, 0.2);
+}
+
+.allClearIcon {
+    flex-shrink: 0;
+}
+
+.recommendationRows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.recRow {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-md, 8px);
+    background: var(--bg-primary, rgba(255,255,255,0.02));
+    border: 1px solid var(--border-primary, rgba(255,255,255,0.05));
+    font-size: 12.5px;
+    transition: all var(--transition-fast);
+}
+
+.recRow:hover {
+    border-color: var(--border-medium, rgba(255,255,255,0.12));
+}
+
+.recDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.recRow.critical .recDot { background: #ef4444; }
+.recRow.warning .recDot { background: #f59e0b; }
+.recRow.info .recDot { background: #38bdf8; }
+
+.recText {
+    color: var(--text-secondary);
+    flex: 1;
+    line-height: 1.35;
+}
+
+.recPenalty {
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.recRow.critical .recPenalty { color: #f87171; }
+.recRow.warning .recPenalty { color: #fbbf24; }
+.recRow.info .recPenalty { color: #7dd3fc; }

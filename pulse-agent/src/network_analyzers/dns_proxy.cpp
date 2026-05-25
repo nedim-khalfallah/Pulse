@@ -1,0 +1,317 @@
+#include "dns_proxy.h"
+#include "service.h"
+#include <iostream>
+#include <algorithm>
+#include <sstream>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
+
+#pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "iphlpapi.lib")
+
+namespace pulse {
+
+static std::string ParseDnsName(const uint8_t* buf, int size, int& offset) {
+    std::string name;
+    int curr = offset;
+    bool first = true;
+    while (curr < size) {
+        uint8_t len = buf[curr];
+        if (len == 0) {
+            curr++;
+            break;
+        }
+        if ((len & 0xC0) == 0xC0) {
+            if (curr + 1 >= size) return "";
+            int ptr = ((len & 0x3F) << 8) | buf[curr + 1];
+            int temp_offset = ptr;
+            std::string target = ParseDnsName(buf, size, temp_offset);
+            if (!first && !target.empty()) name += ".";
+            name += target;
+            curr += 2;
+            break;
+        } else {
+            curr++;
+            if (curr + len > size) return "";
+            if (!first) name += ".";
+            name.append(reinterpret_cast<const char*>(buf + curr), len);
+            curr += len;
+            first = false;
+        }
+    }
+    offset = curr;
+    return name;
+}
+
+DnsProxy::DnsProxy(std::shared_ptr<BloomFilter> filter) : filter_(filter) {}
+
+DnsProxy::~DnsProxy() {
+    Stop();
+}
+
+void DnsProxy::Start() {
+    if (running_) return;
+    running_ = true;
+    server_thread_ = std::make_unique<std::thread>(&DnsProxy::RunServer, this);
+}
+
+void DnsProxy::Stop() {
+    if (!running_) return;
+    running_ = false;
+    if (server_thread_ && server_thread_->joinable()) {
+        server_thread_->join();
+    }
+    server_thread_.reset();
+}
+
+std::vector<DnsQueryEvent> DnsProxy::GetEvents() {
+    std::lock_guard<std::mutex> lk(events_mutex_);
+    return std::exchange(pending_events_, {});
+}
+
+void DnsProxy::HijackDns() {
+    ULONG outBufLen = 15000;
+    PIP_ADAPTER_ADDRESSES addresses = (PIP_ADAPTER_ADDRESSES)malloc(outBufLen);
+    ULONG flags = GAA_FLAG_INCLUDE_ALL_INTERFACES;
+    if (GetAdaptersAddresses(AF_INET, flags, nullptr, addresses, &outBufLen) == ERROR_BUFFER_OVERFLOW) {
+        free(addresses);
+        addresses = (PIP_ADAPTER_ADDRESSES)malloc(outBufLen);
+    }
+
+    if (GetAdaptersAddresses(AF_INET, flags, nullptr, addresses, &outBufLen) == NO_ERROR) {
+        for (PIP_ADAPTER_ADDRESSES curr = addresses; curr != nullptr; curr = curr->Next) {
+            if (curr->OperStatus == IfOperStatusUp && curr->IfType != IF_TYPE_SOFTWARE_LOOPBACK) {
+                std::wstring wname = curr->FriendlyName;
+                std::string friendlyName(wname.begin(), wname.end());
+
+                AdapterDnsInfo info;
+                info.friendly_name = friendlyName;
+                info.is_dhcp = true;
+
+                IP_ADAPTER_DNS_SERVER_ADDRESS* dns = curr->FirstDnsServerAddress;
+                while (dns != nullptr) {
+                    sockaddr_in* sa = (sockaddr_in*)dns->Address.lpSockaddr;
+                    char ipStr[64] = {0};
+                    inet_ntop(AF_INET, &(sa->sin_addr), ipStr, sizeof(ipStr));
+                    if (strlen(ipStr) > 0) {
+                        info.dns_servers.push_back(ipStr);
+                    }
+                    dns = dns->Next;
+                }
+
+                original_dns_settings_[friendlyName] = info;
+
+                // Hijack to 127.0.0.1
+                std::string cmd = "netsh interface ipv4 set dns name=\"" + friendlyName + "\" static 127.0.0.1 primary";
+                system(cmd.c_str());
+                WindowsService::LogInfo("[DnsProxy] Hijacked DNS for adapter: " + friendlyName + " to 127.0.0.1");
+            }
+        }
+    }
+    free(addresses);
+}
+
+void DnsProxy::RestoreDns() {
+    for (auto const& [name, info] : original_dns_settings_) {
+        std::string cmd;
+        if (info.dns_servers.empty()) {
+            cmd = "netsh interface ipv4 set dns name=\"" + name + "\" dhcp";
+            system(cmd.c_str());
+            WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + name + " to DHCP");
+        } else {
+            cmd = "netsh interface ipv4 set dns name=\"" + name + "\" static " + info.dns_servers[0] + " primary";
+            system(cmd.c_str());
+            for (size_t i = 1; i < info.dns_servers.size(); ++i) {
+                std::string cmdAdd = "netsh interface ipv4 add dns name=\"" + name + "\" " + info.dns_servers[i] + " index=" + std::to_string(i + 1);
+                system(cmdAdd.c_str());
+            }
+            WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + name + " to original static servers");
+        }
+    }
+    original_dns_settings_.clear();
+}
+
+void DnsProxy::RunServer() {
+    WSADATA wsaData;
+    if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
+        WindowsService::LogError("[DnsProxy] WSAStartup failed");
+        return;
+    }
+
+    SOCKET serverSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (serverSocket == INVALID_SOCKET) {
+        WindowsService::LogError("[DnsProxy] socket creation failed");
+        WSACleanup();
+        return;
+    }
+
+    BOOL optval = TRUE;
+    setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, (const char*)&optval, sizeof(optval));
+
+    sockaddr_in serverAddr{};
+    serverAddr.sin_family = AF_INET;
+    serverAddr.sin_addr.s_addr = inet_addr("127.0.0.1");
+    serverAddr.sin_port = htons(53);
+
+    if (bind(serverSocket, (sockaddr*)&serverAddr, sizeof(serverAddr)) == SOCKET_ERROR) {
+        WindowsService::LogError("[DnsProxy] bind to 127.0.0.1:53 failed. Port 53 might be in use.");
+        closesocket(serverSocket);
+        WSACleanup();
+        return;
+    }
+
+    WindowsService::LogInfo("[DnsProxy] DNS UDP Proxy listening on 127.0.0.1:53");
+
+    HijackDns();
+
+    std::vector<uint8_t> buffer(4096);
+    while (running_) {
+        fd_set readfds;
+        FD_ZERO(&readfds);
+        FD_SET(serverSocket, &readfds);
+
+        timeval tv{};
+        tv.tv_sec = 1;
+        tv.tv_usec = 0;
+
+        int sel = select(0, &readfds, nullptr, nullptr, &tv);
+        if (sel == SOCKET_ERROR) {
+            break;
+        }
+        if (sel == 0) {
+            continue;
+        }
+
+        sockaddr_in clientAddr{};
+        int clientAddrLen = sizeof(clientAddr);
+        int bytesReceived = recvfrom(serverSocket, reinterpret_cast<char*>(buffer.data()), static_cast<int>(buffer.size()), 0,
+                                     (sockaddr*)&clientAddr, &clientAddrLen);
+
+        if (bytesReceived <= 12) {
+            continue;
+        }
+
+        int offset = 12;
+        std::string domain = ParseDnsName(buffer.data(), bytesReceived, offset);
+
+        if (domain.empty()) {
+            continue;
+        }
+
+        bool block = filter_->Contains(domain);
+
+        if (block) {
+            int questionEnd = offset + 4;
+            if (questionEnd > bytesReceived) {
+                continue;
+            }
+
+            std::vector<uint8_t> response(questionEnd + 16);
+            memcpy(response.data(), buffer.data(), questionEnd);
+
+            response[2] = 0x81;
+            response[3] = 0x80;
+
+            response[6] = 0x00;
+            response[7] = 0x01;
+
+            response[questionEnd]     = 0xC0;
+            response[questionEnd + 1] = 0x0C;
+            response[questionEnd + 2] = 0x00;
+            response[questionEnd + 3] = 0x01;
+            response[questionEnd + 4] = 0x00;
+            response[questionEnd + 5] = 0x01;
+            response[questionEnd + 6] = 0x00;
+            response[questionEnd + 7] = 0x00;
+            response[questionEnd + 8] = 0x00;
+            response[questionEnd + 9] = 0x3C;
+            response[questionEnd + 10] = 0x00;
+            response[questionEnd + 11] = 0x04;
+            response[questionEnd + 12] = 127;
+            response[questionEnd + 13] = 0;
+            response[questionEnd + 14] = 0;
+            response[questionEnd + 15] = 2;
+
+            sendto(serverSocket, reinterpret_cast<const char*>(response.data()), static_cast<int>(response.size()), 0,
+                   (sockaddr*)&clientAddr, clientAddrLen);
+
+            DnsQueryEvent ev{};
+            ev.timestamp_ms = TimeUtils::NowMs();
+            ev.query_name = domain;
+            ev.query_type = "A";
+            ev.answers = {"127.0.0.2"};
+            ev.src_ip = "127.0.0.1";
+            ev.dst_ip = "127.0.0.1";
+            ev.is_suspicious = true;
+            ev.details = "blocked_by_pre_execution_intel";
+            ev.protocol = "DNS";
+
+            {
+                std::lock_guard<std::mutex> lk(events_mutex_);
+                pending_events_.push_back(ev);
+            }
+
+            WindowsService::LogWarning("[DnsProxy] Intercepted and blocked blacklisted domain: " + domain);
+        } else {
+            std::string upstreamIP = "8.8.8.8";
+            for (auto const& [name, info] : original_dns_settings_) {
+                if (!info.dns_servers.empty()) {
+                    upstreamIP = info.dns_servers[0];
+                    break;
+                }
+            }
+
+            SOCKET clientSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+            if (clientSocket != INVALID_SOCKET) {
+                DWORD timeoutVal = 2000;
+                setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeoutVal, sizeof(timeoutVal));
+
+                sockaddr_in upstreamAddr{};
+                upstreamAddr.sin_family = AF_INET;
+                upstreamAddr.sin_addr.s_addr = inet_addr(upstreamIP.c_str());
+                upstreamAddr.sin_port = htons(53);
+
+                int sent = sendto(clientSocket, reinterpret_cast<const char*>(buffer.data()), bytesReceived, 0,
+                                  (sockaddr*)&upstreamAddr, sizeof(upstreamAddr));
+                if (sent != SOCKET_ERROR) {
+                    std::vector<uint8_t> upstreamBuf(4096);
+                    sockaddr_in fromAddr{};
+                    int fromAddrLen = sizeof(fromAddr);
+                    int recvLen = recvfrom(clientSocket, reinterpret_cast<char*>(upstreamBuf.data()), static_cast<int>(upstreamBuf.size()), 0,
+                                           (sockaddr*)&fromAddr, &fromAddrLen);
+                    if (recvLen > 0) {
+                        sendto(serverSocket, reinterpret_cast<const char*>(upstreamBuf.data()), recvLen, 0,
+                               (sockaddr*)&clientAddr, clientAddrLen);
+                    }
+                }
+                closesocket(clientSocket);
+            }
+        }
+    }
+
+    RestoreDns();
+    closesocket(serverSocket);
+    WSACleanup();
+}
+
+void DnsProxy::InjectSimulatedBlock(const std::string& domain) {
+    DnsQueryEvent ev{};
+    ev.timestamp_ms = TimeUtils::NowMs();
+    ev.query_name = domain;
+    ev.query_type = "A";
+    ev.answers = {"127.0.0.2"};
+    ev.src_ip = "127.0.0.1";
+    ev.dst_ip = "127.0.0.1";
+    ev.is_suspicious = true;
+    ev.details = "blocked_by_pre_execution_intel";
+    ev.protocol = "DNS";
+
+    {
+        std::lock_guard<std::mutex> lk(events_mutex_);
+        pending_events_.push_back(ev);
+    }
+    WindowsService::LogInfo("[DnsProxy] Injected simulated DNS block event for: " + domain);
+}
+
+} // namespace pulse

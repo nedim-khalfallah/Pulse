@@ -108,12 +108,12 @@ void FileCollector::WatchDirectory(const std::string& dir_path) {
             if (!IsExcluded(full_path)) {
                 HostEventType type;
                 switch (info->Action) {
-                case FILE_ACTION_ADDED:           type = HostEventType::FILE_CREATE; break;
-                case FILE_ACTION_MODIFIED:        type = HostEventType::FILE_MODIFY; break;
-                case FILE_ACTION_REMOVED:         type = HostEventType::FILE_DELETE; break;
-                case FILE_ACTION_RENAMED_OLD_NAME: type = HostEventType::FILE_DELETE; break;
-                case FILE_ACTION_RENAMED_NEW_NAME: type = HostEventType::FILE_CREATE; break;
-                default:                          type = HostEventType::FILE_MODIFY; break;
+                case FILE_ACTION_ADDED:           type = HostEventType::HOST_FILE_CREATE; break;
+                case FILE_ACTION_MODIFIED:        type = HostEventType::HOST_FILE_MODIFY; break;
+                case FILE_ACTION_REMOVED:         type = HostEventType::HOST_FILE_DELETE; break;
+                case FILE_ACTION_RENAMED_OLD_NAME: type = HostEventType::HOST_FILE_DELETE; break;
+                case FILE_ACTION_RENAMED_NEW_NAME: type = HostEventType::HOST_FILE_CREATE; break;
+                default:                          type = HostEventType::HOST_FILE_MODIFY; break;
                 }
                 OnFileChange(full_path, info->Action);
             }
@@ -181,10 +181,10 @@ void FileCollector::OnFileChange(const std::string& path, DWORD action, DWORD pi
     FileEvent ev{};
     switch (action) {
     case FILE_ACTION_ADDED:
-    case FILE_ACTION_RENAMED_NEW_NAME: ev.type = HostEventType::FILE_CREATE;  break;
+    case FILE_ACTION_RENAMED_NEW_NAME: ev.type = HostEventType::HOST_FILE_CREATE;  break;
     case FILE_ACTION_REMOVED:
-    case FILE_ACTION_RENAMED_OLD_NAME: ev.type = HostEventType::FILE_DELETE;  break;
-    default:                           ev.type = HostEventType::FILE_MODIFY;  break;
+    case FILE_ACTION_RENAMED_OLD_NAME: ev.type = HostEventType::HOST_FILE_DELETE;  break;
+    default:                           ev.type = HostEventType::HOST_FILE_MODIFY;  break;
     }
     ev.timestamp  = std::chrono::system_clock::now();
     ev.file_path  = path;

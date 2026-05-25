@@ -280,7 +280,7 @@ class Database:
             logger.error(f"Failed to get recent alerts: {e}")
             return []
 
-    def update_sensor_heartbeat(self, sensor_serial: str, ip_address: str = None):
+    def update_sensor_heartbeat(self, sensor_serial: str, ip_address: str = None, payload: dict = None):
         """
         Update sensor heartbeat and last seen time in the database.
         This ensures the backend's HeartbeatMonitorService sees the sensor as 'active'.
@@ -292,27 +292,66 @@ class Database:
             cursor = self.conn.cursor()
             prefixed = f"pulse-agent-{sensor_serial}" if not sensor_serial.startswith("pulse-agent-") else sensor_serial
             clean_serial = sensor_serial.replace("pulse-agent-", "")
-            if ip_address:
-                cursor.execute(
-                    """
-                    UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active', ip_address = %s 
-                    WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
-                    """,
-                    (ip_address, sensor_serial, prefixed, clean_serial, clean_serial)
-                )
-            else:
-                cursor.execute(
-                    """
-                    UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active' 
-                    WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL
-                    """,
-                    (sensor_serial, prefixed, clean_serial, clean_serial)
-                )
             
-            if cursor.rowcount == 0:
-                logger.debug(f"Heartbeat update: No active sensor found with serial {sensor_serial}")
-            else:
+            # Resolve sensor ID first
+            cursor.execute(
+                "SELECT id, hostname FROM sensors WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) AND deleted_at IS NULL",
+                (sensor_serial, prefixed, clean_serial, clean_serial)
+            )
+            row = cursor.fetchone()
+            
+            if row:
+                sensor_id = row[0]
+                
+                # Update sensors table
+                if ip_address:
+                    cursor.execute(
+                        "UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active', ip_address = %s WHERE id = %s",
+                        (ip_address, sensor_id)
+                    )
+                else:
+                    cursor.execute(
+                        "UPDATE sensors SET last_heartbeat_at = NOW(), last_seen_at = NOW(), status = 'active' WHERE id = %s",
+                        (sensor_id,)
+                    )
+                
+                # Update software_version or hostname if available in payload
+                if payload:
+                    version = payload.get("version")
+                    os_version = payload.get("os")
+                    
+                    if version or os_version:
+                        cursor.execute(
+                            "UPDATE sensors SET software_version = COALESCE(%s, software_version), os = COALESCE(%s, os) WHERE id = %s",
+                            (version, os_version, sensor_id)
+                        )
+                    
+                    # Update posture in metadata
+                    if "posture" in payload:
+                        import json
+                        posture_data = payload["posture"]
+                        
+                        # Fetch existing metadata
+                        cursor.execute("SELECT id, metadata FROM sensor_metadata WHERE sensor_id = %s", (sensor_id,))
+                        meta_row = cursor.fetchone()
+                        
+                        if meta_row:
+                            meta_id = meta_row[0]
+                            existing_meta = meta_row[1] or {}
+                            existing_meta["posture"] = posture_data
+                            cursor.execute(
+                                "UPDATE sensor_metadata SET metadata = %s, updated_at = NOW() WHERE id = %s",
+                                (json.dumps(existing_meta), meta_id)
+                            )
+                        else:
+                            new_meta = {"posture": posture_data}
+                            cursor.execute(
+                                "INSERT INTO sensor_metadata (sensor_id, metadata, created_at, updated_at) VALUES (%s, %s, NOW(), NOW())",
+                                (sensor_id, json.dumps(new_meta))
+                            )
                 logger.debug(f"Updated heartbeat for sensor {sensor_serial}")
+            else:
+                logger.debug(f"Heartbeat update: No active sensor found with serial {sensor_serial}")
                 
             self.conn.commit()
             cursor.close()

@@ -95,7 +95,7 @@ static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEve
             if (eventId == 4688 || eventId == 4689) {
                 ProcessEvent ev{};
                 ev.timestamp = std::chrono::system_clock::now();
-                ev.type = (eventId == 4688) ? HostEventType::PROCESS_CREATE : HostEventType::PROCESS_TERMINATE;
+                ev.type = (eventId == 4688) ? HostEventType::HOST_PROCESS_CREATE : HostEventType::HOST_PROCESS_TERMINATE;
 
                 if (eventId == 4688) {
                     std::wstring wExePath = GetStringVal(pRenderedValues[1]);

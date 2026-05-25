@@ -306,6 +306,108 @@ export class AgentsService {
         return { status: 'ok', message: 'Update flag set and OTA push command sent to agent.' };
     }
 
+    async triggerSimulation(sensorId: number, type: string): Promise<{ status: string; message: string }> {
+        const sensor = await this.sensorRepo.findOne({ where: { id: sensorId } });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor ${sensorId} not found`);
+        }
+
+        const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+
+        const payload = {
+            command: 'simulate',
+            type,
+        };
+
+        const host = this.configService.get<string>('MQTT_HOST') ?? '127.0.0.1';
+        const port = parseInt(this.configService.get<string>('MQTT_PORT') ?? '1883', 10);
+        const username = 'engine';
+        const password = this.configService.get<string>('MQTT_PASSWORD') ?? 'engine-dev-password';
+
+        try {
+            this.logger.log(`Connecting to Mosquitto at mqtt://${host}:${port} as ${username}...`);
+            const client = mqtt.connect(`mqtt://${host}:${port}`, {
+                username,
+                password,
+                connectTimeout: 5000,
+            });
+
+            client.on('connect', () => {
+                const topic = `pulse/agents/${agentId}/commands`;
+                this.logger.log(`MQTT connected. Publishing simulate command to ${topic}...`);
+                client.publish(topic, JSON.stringify(payload), { qos: 1 }, (err) => {
+                    if (err) {
+                        this.logger.error(`MQTT publish failed: ${err.message}`);
+                    } else {
+                        this.logger.log(`Successfully pushed simulate command to topic ${topic} via MQTT.`);
+                    }
+                    client.end();
+                });
+            });
+
+            client.on('error', (err) => {
+                this.logger.error(`MQTT client connection error: ${err.message}`);
+                client.end();
+            });
+        } catch (e) {
+            this.logger.error(`Failed to publish MQTT simulation command: ${e}`);
+        }
+
+        this.logger.log(`Simulation of type ${type} triggered for sensorId=${sensorId}`);
+        return { status: 'ok', message: `Simulation of type ${type} triggered successfully.` };
+    }
+
+    async controlAgent(sensorId: number, command: string, payload?: any): Promise<{ status: string; message: string }> {
+        const sensor = await this.sensorRepo.findOne({ where: { id: sensorId } });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor ${sensorId} not found`);
+        }
+
+        const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+
+        const mqttPayload = {
+            command,
+            ...payload,
+        };
+
+        const host = this.configService.get<string>('MQTT_HOST') ?? '127.0.0.1';
+        const port = parseInt(this.configService.get<string>('MQTT_PORT') ?? '1883', 10);
+        const username = 'engine';
+        const password = this.configService.get<string>('MQTT_PASSWORD') ?? 'engine-dev-password';
+
+        try {
+            this.logger.log(`Connecting to Mosquitto at mqtt://${host}:${port} as ${username}...`);
+            const client = mqtt.connect(`mqtt://${host}:${port}`, {
+                username,
+                password,
+                connectTimeout: 5000,
+            });
+
+            client.on('connect', () => {
+                const topic = `pulse/agents/${agentId}/commands`;
+                this.logger.log(`MQTT connected. Publishing ${command} command to ${topic}...`);
+                client.publish(topic, JSON.stringify(mqttPayload), { qos: 1 }, (err) => {
+                    if (err) {
+                        this.logger.error(`MQTT publish failed: ${err.message}`);
+                    } else {
+                        this.logger.log(`Successfully pushed ${command} command to topic ${topic} via MQTT.`);
+                    }
+                    client.end();
+                });
+            });
+
+            client.on('error', (err) => {
+                this.logger.error(`MQTT client connection error: ${err.message}`);
+                client.end();
+            });
+        } catch (e) {
+            this.logger.error(`Failed to publish MQTT control command: ${e}`);
+        }
+
+        this.logger.log(`Control command ${command} triggered for sensorId=${sensorId}`);
+        return { status: 'ok', message: `Control command ${command} triggered successfully.` };
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // T0.7 — Heartbeat: update agent_version on the sensor row
     // ─────────────────────────────────────────────────────────────────────────

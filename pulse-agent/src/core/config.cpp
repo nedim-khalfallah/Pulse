@@ -1,27 +1,164 @@
 #include "config.h"
 #include <fstream>
 #include <iostream>
+#include <algorithm>
+#include <cctype>
 #include <nlohmann/json.hpp>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <bcrypt.h>
+
+#pragma comment(lib, "bcrypt.lib")
 
 using json = nlohmann::json;
 
 namespace pulse {
 
+static bool g_config_tampered = false;
+
+bool ConfigManager::IsConfigTampered() {
+    return g_config_tampered;
+}
+
+static std::string ComputeHMACSHA256(const std::string& data, const std::string& key) {
+    BCRYPT_ALG_HANDLE hAlg = NULL;
+    BCRYPT_HASH_HANDLE hHash = NULL;
+    DWORD cbCmd = 0, cbHash = 0, cbHashObject = 0;
+    PBYTE pbHashObject = NULL;
+    PBYTE pbHash = NULL;
+    std::string hexResult = "";
+
+    NTSTATUS status = BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, NULL, BCRYPT_ALG_HANDLE_HMAC_FLAG);
+    if (status < 0) return "";
+
+    status = BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, (PBYTE)&cbHashObject, sizeof(DWORD), &cbCmd, 0);
+    if (status < 0) {
+        BCryptCloseAlgorithmProvider(hAlg, 0);
+        return "";
+    }
+
+    status = BCryptGetProperty(hAlg, BCRYPT_HASH_LENGTH, (PBYTE)&cbHash, sizeof(DWORD), &cbCmd, 0);
+    if (status < 0) {
+        BCryptCloseAlgorithmProvider(hAlg, 0);
+        return "";
+    }
+
+    pbHashObject = (PBYTE)HeapAlloc(GetProcessHeap(), 0, cbHashObject);
+    pbHash = (PBYTE)HeapAlloc(GetProcessHeap(), 0, cbHash);
+
+    if (pbHashObject && pbHash) {
+        status = BCryptCreateHash(hAlg, &hHash, pbHashObject, cbHashObject, (PUCHAR)key.data(), (ULONG)key.size(), 0);
+        if (status >= 0) {
+            status = BCryptHashData(hHash, (PUCHAR)data.data(), (ULONG)data.size(), 0);
+            if (status >= 0) {
+                status = BCryptFinishHash(hHash, pbHash, cbHash, 0);
+                if (status >= 0) {
+                    char hex[3]{};
+                    for (DWORD i = 0; i < cbHash; ++i) {
+                        sprintf_s(hex, "%02x", pbHash[i]);
+                        hexResult += hex;
+                    }
+                }
+            }
+            BCryptDestroyHash(hHash);
+        }
+    }
+
+    if (pbHashObject) HeapFree(GetProcessHeap(), 0, pbHashObject);
+    if (pbHash) HeapFree(GetProcessHeap(), 0, pbHash);
+    BCryptCloseAlgorithmProvider(hAlg, 0);
+
+    return hexResult;
+}
+
+static bool ReadFileContent(const std::string& path, std::string& out_content) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f.is_open()) return false;
+    out_content.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    return true;
+}
+
+static bool WriteFileContent(const std::string& path, const std::string& content) {
+    std::ofstream f(path, std::ios::binary);
+    if (!f.is_open()) return false;
+    f.write(content.data(), content.size());
+    return true;
+}
+
 bool ConfigManager::LoadConfig(const std::string& path, AgentConfig& out) {
     SetDefaults(out);
-    try {
-        std::ifstream f(path);
-        if (!f.is_open()) {
-            std::cerr << "[Config] Cannot open: " << path << "\n";
-            return false;
-        }
 
-        json j;
-        f >> j;
+    std::string config_path = path;
+    std::string sig_path = path;
+    size_t pos = sig_path.find(".json");
+    if (pos != std::string::npos) {
+        sig_path.replace(pos, 5, ".sig");
+    } else {
+        sig_path += ".sig";
+    }
+
+    std::string backup_path = path;
+    if (pos != std::string::npos) {
+        backup_path.replace(pos, 5, ".backup");
+    } else {
+        backup_path += ".backup";
+    }
+
+    std::string backup_sig_path = backup_path + ".sig";
+    const std::string key = "VetraGuardConfigSignatureKey2026";
+
+    // Read the file data
+    std::string config_data;
+    if (!ReadFileContent(config_path, config_data)) {
+        std::cerr << "[Config] Cannot read: " << config_path << "\n";
+        return false;
+    }
+
+    std::string computed_sig = ComputeHMACSHA256(config_data, key);
+
+    // Check if signature file exists
+    std::string expected_sig;
+    if (!ReadFileContent(sig_path, expected_sig)) {
+        // Signature file does not exist, initial config setup
+        std::cout << "[Config] Signature file not found. Writing new signature and creating backup...\n";
+        WriteFileContent(sig_path, computed_sig);
+        WriteFileContent(backup_path, config_data);
+        WriteFileContent(backup_sig_path, computed_sig);
+    } else {
+        // Trim whitespace from expected signature
+        expected_sig.erase(expected_sig.begin(), std::find_if(expected_sig.begin(), expected_sig.end(), [](unsigned char ch) {
+            return !std::isspace(ch);
+        }));
+        expected_sig.erase(std::find_if(expected_sig.rbegin(), expected_sig.rend(), [](unsigned char ch) {
+            return !std::isspace(ch);
+        }).base(), expected_sig.end());
+
+        if (computed_sig != expected_sig) {
+            std::cerr << "[Config] Signature mismatch! Configuration has been modified or tampered with. Restoring backup...\n";
+            g_config_tampered = true;
+
+            // Attempt rollback to backup
+            std::string backup_data, backup_sig;
+            if (ReadFileContent(backup_path, backup_data) && ReadFileContent(backup_sig_path, backup_sig)) {
+                WriteFileContent(config_path, backup_data);
+                WriteFileContent(sig_path, backup_sig);
+                config_data = backup_data;
+                std::cerr << "[Config] Backup successfully restored.\n";
+            } else {
+                std::cerr << "[Config] CRITICAL: Backup config or signature is missing. Cannot restore.\n";
+                return false;
+            }
+        }
+    }
+
+    try {
+        json j = json::parse(config_data);
 
         // Identity
         out.agent_id  = j.value("agent_id",  "");
         out.tenant_id = j.value("tenant_id", "");
+        out.api_key   = j.value("api_key", "");
+
 
         // MQTT (written by WPF wizard from provisioning response)
         if (j.contains("mqtt")) {

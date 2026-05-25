@@ -235,6 +235,7 @@ export function adaptSensor(apiSensor: ApiSensor | SensorWithMetadata): Sensor {
         // T4.1 — Pulse agent version
         agentVersion: apiSensor.agentVersion ?? null,
         updateAvailable: apiSensor.settings?.pendingUpdate === true,
+        metadata: (apiSensor as any).metadata?.metadata || (apiSensor as any).metadata || null,
     };
 }
 

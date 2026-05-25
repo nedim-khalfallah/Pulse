@@ -18,15 +18,15 @@ namespace pulse {
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum class HostEventType : uint8_t {
-    PROCESS_CREATE    = 1,
-    PROCESS_TERMINATE = 2,
-    FILE_CREATE       = 3,
-    FILE_MODIFY       = 4,
-    FILE_DELETE       = 5,
-    NETWORK_CONNECT   = 6,
-    NETWORK_DISCONNECT = 7,
-    USER_LOGON        = 8,
-    USER_LOGOFF       = 9,
+    HOST_PROCESS_CREATE    = 1,
+    HOST_PROCESS_TERMINATE = 2,
+    HOST_FILE_CREATE       = 3,
+    HOST_FILE_MODIFY       = 4,
+    HOST_FILE_DELETE       = 5,
+    HOST_NETWORK_CONNECT   = 6,
+    HOST_NETWORK_DISCONNECT = 7,
+    HOST_USER_LOGON        = 8,
+    HOST_USER_LOGOFF       = 9,
 };
 
 struct ProcessEvent {

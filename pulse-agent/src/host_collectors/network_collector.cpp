@@ -66,7 +66,7 @@ void NetworkCollector::SnapshotConnections() {
             if (row.dwState != MIB_TCP_STATE_ESTAB) continue;
 
             NetworkEvent ev{};
-            ev.type           = HostEventType::NETWORK_CONNECT;
+            ev.type           = HostEventType::HOST_NETWORK_CONNECT;
             ev.timestamp      = std::chrono::system_clock::now();
             ev.process_id     = row.dwOwningPid;
             ev.local_address  = Ipv4ToString(row.dwLocalAddr);
@@ -93,7 +93,7 @@ void NetworkCollector::SnapshotConnections() {
             auto& row = tbl->table[i];
 
             NetworkEvent ev{};
-            ev.type          = HostEventType::NETWORK_CONNECT;
+            ev.type          = HostEventType::HOST_NETWORK_CONNECT;
             ev.timestamp     = std::chrono::system_clock::now();
             ev.process_id    = row.dwOwningPid;
             ev.local_address = Ipv4ToString(row.dwLocalAddr);

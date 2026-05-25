@@ -278,6 +278,25 @@ export const sensorsService = {
     },
 
     /**
+     * Send control/EDR command to the Pulse Agent
+     */
+    async controlAgent(
+        sensorId: string | number,
+        command: 'isolate' | 'quarantine' | 'terminate_process',
+        payload?: any
+    ): Promise<{ status: string; message: string }> {
+        const response = await apiClient.post<{ status: string; message: string }>(
+            '/agents/control',
+            {
+                sensorId: typeof sensorId === 'string' ? parseInt(sensorId, 10) : sensorId,
+                command,
+                payload,
+            }
+        );
+        return response.data;
+    },
+
+    /**
      * Get VPS agent binary compilation status
      */
     async getVpsStatus(): Promise<any> {
