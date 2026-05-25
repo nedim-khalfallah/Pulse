@@ -40,8 +40,9 @@ COPY --from=builder   /app/dist         ./dist
 COPY --from=builder   /app/package.json ./package.json
 
 # Pre-create directories the backend writes to at runtime
-RUN mkdir -p /app/reports /app/logs \
- && chown -R pulse:pulse /app/reports /app/logs
+RUN mkdir -p /app/reports /app/logs /app/data/threat-intel \
+ && chown -R pulse:pulse /app/reports /app/logs /app/data
+
 
 # Drop to non-root
 USER pulse
