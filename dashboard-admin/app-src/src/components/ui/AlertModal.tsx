@@ -29,6 +29,7 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     const [edrMessage, setEdrMessage] = useState<string | null>(null);
 
     const getConfidenceScore = (a: any) => {
+        if (!a) return 0;
         if (a.context?.confidence !== undefined) {
             return parseFloat(a.context.confidence);
         }
@@ -42,10 +43,10 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     };
 
     const confidence = getConfidenceScore(alert);
-    const isMediumConfidence = confidence >= 50 && confidence <= 91;
+    const isMediumConfidence = alert && confidence >= 50 && confidence <= 91;
 
     const handleIsolateHost = async () => {
-        if (!alert.sensorId) return;
+        if (!alert?.sensorId) return;
         setEdrStatus(prev => ({ ...prev, isolate: 'pending' }));
         setEdrMessage(null);
         try {
@@ -60,8 +61,8 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     };
 
     const handleQuarantineFile = async () => {
-        if (!alert.sensorId) return;
-        const filePath = alert.matchedEvent?.filePath || alert.matchedEvent?.processPath || '';
+        if (!alert?.sensorId) return;
+        const filePath = alert?.matchedEvent?.filePath || alert?.matchedEvent?.processPath || '';
         if (!filePath) return;
         setEdrStatus(prev => ({ ...prev, quarantine: 'pending' }));
         setEdrMessage(null);
@@ -75,6 +76,7 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
             setEdrMessage(err.message || 'Failed to dispatch quarantine command.');
         }
     };
+
 
     useEffect(() => {
         if (isOpen) {
