@@ -9,15 +9,19 @@
 
 namespace pulse {
 
-ThreatIntelSync::ThreatIntelSync(std::shared_ptr<BloomFilter> filter, const std::string& agent_id, const std::string& api_key)
+ThreatIntelSync::ThreatIntelSync(std::shared_ptr<BloomFilter> filter, const std::string& agent_id, const std::string& api_key, const std::string& api_url)
     : filter_(filter), agent_id_(agent_id), api_key_(api_key) {
-    // Get base URL from environment or fallback
-    char env_val[512] = {0};
-    DWORD len = GetEnvironmentVariableA("PULSE_API_URL", env_val, sizeof(env_val));
-    if (len > 0 && len < sizeof(env_val)) {
-        base_url_ = std::string(env_val);
+    if (!api_url.empty()) {
+        base_url_ = api_url;
     } else {
-        base_url_ = "https://api.mediterasec.com";
+        // Get base URL from environment or fallback
+        char env_val[512] = {0};
+        DWORD len = GetEnvironmentVariableA("PULSE_API_URL", env_val, sizeof(env_val));
+        if (len > 0 && len < sizeof(env_val)) {
+            base_url_ = std::string(env_val);
+        } else {
+            base_url_ = "https://api.mediterasec.com";
+        }
     }
 
     // Ensure ProgramData dir exists

@@ -90,6 +90,7 @@ struct AgentConfig {
     std::string agent_id;
     std::string tenant_id;
     std::string api_key;
+    std::string api_url;
 
     // MQTT (from provisioning response)
     MqttConfig mqtt;

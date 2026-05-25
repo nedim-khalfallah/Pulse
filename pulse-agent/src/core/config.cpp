@@ -158,6 +158,7 @@ bool ConfigManager::LoadConfig(const std::string& path, AgentConfig& out) {
         out.agent_id  = j.value("agent_id",  "");
         out.tenant_id = j.value("tenant_id", "");
         out.api_key   = j.value("api_key", "");
+        out.api_url   = j.value("api_url", "");
 
 
         // MQTT (written by WPF wizard from provisioning response)
@@ -283,6 +284,8 @@ AgentConfig ConfigManager::GetDefaultConfig() {
 void ConfigManager::SetDefaults(AgentConfig& c) {
     c.agent_id  = "";
     c.tenant_id = "";
+    c.api_key   = "";
+    c.api_url   = "";
 
     c.mqtt.broker_host               = "mqtt.mediterasec.com";
     c.mqtt.broker_port               = 443;

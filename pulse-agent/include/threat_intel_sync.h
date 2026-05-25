@@ -10,7 +10,7 @@ namespace pulse {
 
 class ThreatIntelSync {
 public:
-    ThreatIntelSync(std::shared_ptr<BloomFilter> filter, const std::string& agent_id, const std::string& api_key);
+    ThreatIntelSync(std::shared_ptr<BloomFilter> filter, const std::string& agent_id, const std::string& api_key, const std::string& api_url = "");
     ~ThreatIntelSync();
 
     void Start();

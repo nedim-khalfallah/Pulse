@@ -54,6 +54,7 @@ using json = nlohmann::json;
 // ── Global components ─────────────────────────────────────────────────────────
 
 static pulse::AgentConfig                      g_config;
+static std::string                             g_api_url = "https://api.mediterasec.com";
 static std::unique_ptr<pulse::PulseMqttClient> g_mqtt;
 static PulseBatcher*                           g_batcher = nullptr;
 static std::unique_ptr<pulse::Compressor>      g_compressor;
@@ -398,16 +399,22 @@ static void AgentStartActual() {
         return;
     }
 
-    if (ConfigManager::IsConfigTampered()) {
-        WindowsService::LogWarning("Unauthorized attempt to modify configuration detected! Reverted to backup config.");
-        
-        std::string base_url = "https://api.mediterasec.com";
+    if (!g_config.api_url.empty()) {
+        g_api_url = g_config.api_url;
+    } else {
         char env_val[512] = {0};
         DWORD len = GetEnvironmentVariableA("PULSE_API_URL", env_val, sizeof(env_val));
         if (len > 0 && len < sizeof(env_val)) {
-            base_url = std::string(env_val);
+            g_api_url = std::string(env_val);
+        } else {
+            g_api_url = "https://api.mediterasec.com";
         }
-        std::string url = base_url + "/api/v1/telemetry/tamper";
+    }
+
+    if (ConfigManager::IsConfigTampered()) {
+        WindowsService::LogWarning("Unauthorized attempt to modify configuration detected! Reverted to backup config.");
+        
+        std::string url = g_api_url + "/api/v1/telemetry/tamper";
         
         nlohmann::json j;
         j["serialNumber"] = g_config.agent_id;
@@ -420,13 +427,7 @@ static void AgentStartActual() {
     if (g_restarted_by_watchdog) {
         WindowsService::LogWarning("Unauthorized attempt to disable VetraGuard sensor blocked. Reporting watchdog restart to telemetry...");
         
-        std::string base_url = "https://api.mediterasec.com";
-        char env_val[512] = {0};
-        DWORD len = GetEnvironmentVariableA("PULSE_API_URL", env_val, sizeof(env_val));
-        if (len > 0 && len < sizeof(env_val)) {
-            base_url = std::string(env_val);
-        }
-        std::string url = base_url + "/api/v1/telemetry/tamper";
+        std::string url = g_api_url + "/api/v1/telemetry/tamper";
         
         nlohmann::json j;
         j["serialNumber"] = g_config.agent_id;
@@ -448,19 +449,12 @@ static void AgentStartActual() {
     g_mqtt       = std::make_unique<PulseMqttClient>(g_config.mqtt, agent_id);
     g_updater    = std::make_unique<UpdateChecker>(
                        agent_id, PULSE_AGENT_VERSION,
-                       "https://api.mediterasec.com");
-
-    std::string api_url = "https://api.mediterasec.com";
-    char env_val[512] = {0};
-    DWORD len = GetEnvironmentVariableA("PULSE_API_URL", env_val, sizeof(env_val));
-    if (len > 0 && len < sizeof(env_val)) {
-        api_url = std::string(env_val);
-    }
+                       g_api_url);
 
     g_bloom_filter = std::make_shared<BloomFilter>();
-    g_threat_intel = std::make_unique<ThreatIntelSync>(g_bloom_filter, agent_id, g_config.api_key);
+    g_threat_intel = std::make_unique<ThreatIntelSync>(g_bloom_filter, agent_id, g_config.api_key, g_api_url);
     g_dns_proxy    = std::make_unique<DnsProxy>(g_bloom_filter);
-    g_deception    = std::make_unique<DeceptionManager>(api_url, agent_id, g_config.api_key);
+    g_deception    = std::make_unique<DeceptionManager>(g_api_url, agent_id, g_config.api_key);
     g_posture      = std::make_unique<PostureAuditor>();
 
     // 3. MQTT callbacks
@@ -636,8 +630,18 @@ int main(int argc, char* argv[]) {
             // Silent update mode: launched by wizard after a re-run
             // Load config and immediately trigger update check
             if (AutoRegistration::LoadWizardConfig(g_config)) {
+                std::string api_url = "https://api.mediterasec.com";
+                if (!g_config.api_url.empty()) {
+                    api_url = g_config.api_url;
+                } else {
+                    char env_val[512] = {0};
+                    DWORD len = GetEnvironmentVariableA("PULSE_API_URL", env_val, sizeof(env_val));
+                    if (len > 0 && len < sizeof(env_val)) {
+                        api_url = std::string(env_val);
+                    }
+                }
                 UpdateChecker uc(g_config.agent_id, PULSE_AGENT_VERSION,
-                                 "https://api.mediterasec.com");
+                                 api_url);
                 uc.CheckAndApply();
             }
             return 0;
