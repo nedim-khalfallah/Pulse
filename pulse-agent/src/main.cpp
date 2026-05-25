@@ -70,6 +70,7 @@ static std::unique_ptr<pulse::PostureAuditor>    g_posture;
 static HANDLE g_watchdog_process = nullptr;
 static std::unique_ptr<std::thread> g_watchdog_monitor_thread;
 static bool g_restarted_by_watchdog = false;
+static DWORD g_watchdog_pid = 0;
 
 // Host collectors
 static std::unique_ptr<pulse::ProcessCollector> g_proc;
@@ -278,7 +279,17 @@ static void WatchdogMonitorLoop() {
     GetModuleFileNameA(nullptr, agent_path, MAX_PATH);
     DWORD agent_pid = GetCurrentProcessId();
 
-    StartWatchdog(agent_path, agent_pid);
+    if (g_restarted_by_watchdog && g_watchdog_pid != 0) {
+        g_watchdog_process = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, g_watchdog_pid);
+        if (g_watchdog_process) {
+            WindowsService::LogInfo("[main] Attached to existing watchdog process. PID: " + std::to_string(g_watchdog_pid));
+        } else {
+            WindowsService::LogError("[main] Failed to attach to existing watchdog process: " + std::to_string(GetLastError()));
+            StartWatchdog(agent_path, agent_pid);
+        }
+    } else {
+        StartWatchdog(agent_path, agent_pid);
+    }
 
     while (g_running) {
         if (g_watchdog_process == nullptr) {
@@ -649,6 +660,9 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--restarted-by-watchdog") {
             WindowsService::LogWarning("PulseAgent was restarted by the watchdog process!");
             g_restarted_by_watchdog = true;
+            if (argc > 2) {
+                g_watchdog_pid = std::stoul(argv[2]);
+            }
             // Run the actual agent engine directly since we are not running under SCM
             AgentStart();
             while (g_running) {

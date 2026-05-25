@@ -41,7 +41,7 @@ int main(int argc, char* argv[]) {
             STARTUPINFOA si{};
             si.cb = sizeof(si);
             PROCESS_INFORMATION pi{};
-            std::string cmd = "\"" + agentPath + "\" --restarted-by-watchdog";
+            std::string cmd = "\"" + agentPath + "\" --restarted-by-watchdog " + std::to_string(GetCurrentProcessId());
 
             BOOL success = CreateProcessA(
                 nullptr,

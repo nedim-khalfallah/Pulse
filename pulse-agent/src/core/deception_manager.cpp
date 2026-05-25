@@ -113,10 +113,39 @@ bool DeceptionManager::Deploy() {
     }
 
     // 2. Honey Tokens
-    char user_profile[MAX_PATH]{};
-    DWORD len = GetEnvironmentVariableA("USERPROFILE", user_profile, sizeof(user_profile));
-    if (len > 0 && len < sizeof(user_profile)) {
-        std::string profile_str(user_profile);
+    std::vector<std::string> target_dirs;
+    
+    // Find all user directories in C:\Users to place decoys in real user profiles
+    WIN32_FIND_DATAA find_data;
+    HANDLE hFind = FindFirstFileA("C:\\Users\\*", &find_data);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                std::string name = find_data.cFileName;
+                if (name != "." && name != ".." && name != "Public" && name != "Default" && name != "Default User" && name != "All Users") {
+                    target_dirs.push_back("C:\\Users\\" + name);
+                }
+            }
+        } while (FindNextFileA(hFind, &find_data));
+        FindClose(hFind);
+    }
+    
+    // Fallback to USERPROFILE if no user dirs found
+    if (target_dirs.empty()) {
+        char user_profile[MAX_PATH]{};
+        DWORD len = GetEnvironmentVariableA("USERPROFILE", user_profile, sizeof(user_profile));
+        if (len > 0 && len < sizeof(user_profile)) {
+            target_dirs.push_back(std::string(user_profile));
+        }
+    }
+
+    // Clean up old decoys in systemprofile (if we are SYSTEM) to avoid background scan spam
+    DeleteFileA("C:\\WINDOWS\\system32\\config\\systemprofile\\.aws\\credentials");
+    DeleteFileA("C:\\WINDOWS\\system32\\config\\systemprofile\\.ssh\\id_rsa");
+
+    honey_token_paths_.clear();
+
+    for (const auto& profile_str : target_dirs) {
         std::string aws_dir = profile_str + "\\.aws";
         std::string ssh_dir = profile_str + "\\.ssh";
 
@@ -126,17 +155,14 @@ bool DeceptionManager::Deploy() {
         std::string aws_creds = aws_dir + "\\credentials";
         std::string ssh_key = ssh_dir + "\\id_rsa";
 
-        honey_token_paths_ = { aws_creds, ssh_key };
-
         std::ofstream f_aws(aws_creds);
         if (f_aws.is_open()) {
             f_aws << "[default]\n";
             f_aws << "aws_access_key_id = AKIAIOSFODNN7EXAMPLE\n";
             f_aws << "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n";
             f_aws.close();
+            honey_token_paths_.push_back(aws_creds);
             WindowsService::LogInfo("[DeceptionManager] Deployed decoy AWS credentials at " + aws_creds);
-        } else {
-            WindowsService::LogError("[DeceptionManager] Failed to create AWS decoy credentials");
         }
 
         std::ofstream f_ssh(ssh_key);
@@ -146,12 +172,9 @@ bool DeceptionManager::Deploy() {
             f_ssh << "NhAAAAAwEAAQAAAYEA0G56K3W1/2Byp3t6L4Fm/y6/nDeaP9s4xWf8pC0uM1b9y2Y9Zt8d\n";
             f_ssh << "-----END OPENSSH PRIVATE KEY-----\n";
             f_ssh.close();
+            honey_token_paths_.push_back(ssh_key);
             WindowsService::LogInfo("[DeceptionManager] Deployed decoy SSH key at " + ssh_key);
-        } else {
-            WindowsService::LogError("[DeceptionManager] Failed to create SSH decoy key");
         }
-    } else {
-        WindowsService::LogError("[DeceptionManager] Failed to get USERPROFILE environment variable");
     }
 
     return true;
@@ -161,28 +184,53 @@ void DeceptionManager::Start() {
     if (running_) return;
     running_ = true;
 
-    // We watch three folders:
+    // We watch folders:
     // 1. C:\Users\Public\Documents (for canary files)
-    // 2. %USERPROFILE%\.aws (for AWS decoy creds)
-    // 3. %USERPROFILE%\.ssh (for SSH decoy key)
+    // 2. C:\Users\<user>\.aws and C:\Users\<user>\.ssh (for decoy credentials & keys)
 
     // Canary Directory
     std::string public_docs = "C:\\Users\\Public\\Documents";
     watch_threads_.push_back(std::make_unique<std::thread>(&DeceptionManager::WatchDirectory, this, public_docs,
         std::vector<std::string>{"salary_2026.xlsx", "000_financial_records.pdf", "payroll_backup.docx"}, false));
 
-    // Honey token directories
-    char user_profile[MAX_PATH]{};
-    DWORD len = GetEnvironmentVariableA("USERPROFILE", user_profile, sizeof(user_profile));
-    if (len > 0 && len < sizeof(user_profile)) {
-        std::string profile_str(user_profile);
+    // Find all user directories in C:\Users to watch in real user profiles
+    std::vector<std::string> target_dirs;
+    WIN32_FIND_DATAA find_data;
+    HANDLE hFind = FindFirstFileA("C:\\Users\\*", &find_data);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                std::string name = find_data.cFileName;
+                if (name != "." && name != ".." && name != "Public" && name != "Default" && name != "Default User" && name != "All Users") {
+                    target_dirs.push_back("C:\\Users\\" + name);
+                }
+            }
+        } while (FindNextFileA(hFind, &find_data));
+        FindClose(hFind);
+    }
+    
+    if (target_dirs.empty()) {
+        char user_profile[MAX_PATH]{};
+        DWORD len = GetEnvironmentVariableA("USERPROFILE", user_profile, sizeof(user_profile));
+        if (len > 0 && len < sizeof(user_profile)) {
+            target_dirs.push_back(std::string(user_profile));
+        }
+    }
+    
+    for (const auto& profile_str : target_dirs) {
         std::string aws_dir = profile_str + "\\.aws";
         std::string ssh_dir = profile_str + "\\.ssh";
-
-        watch_threads_.push_back(std::make_unique<std::thread>(&DeceptionManager::WatchDirectory, this, aws_dir,
-            std::vector<std::string>{"credentials"}, true));
-        watch_threads_.push_back(std::make_unique<std::thread>(&DeceptionManager::WatchDirectory, this, ssh_dir,
-            std::vector<std::string>{"id_rsa"}, true));
+        
+        if (GetFileAttributesA(aws_dir.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            watch_threads_.push_back(std::make_unique<std::thread>(&DeceptionManager::WatchDirectory, this, aws_dir,
+                std::vector<std::string>{"credentials"}, true));
+            WindowsService::LogInfo("[DeceptionManager] Monitoring directory: " + aws_dir);
+        }
+        if (GetFileAttributesA(ssh_dir.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            watch_threads_.push_back(std::make_unique<std::thread>(&DeceptionManager::WatchDirectory, this, ssh_dir,
+                std::vector<std::string>{"id_rsa"}, true));
+            WindowsService::LogInfo("[DeceptionManager] Monitoring directory: " + ssh_dir);
+        }
     }
 }
 
