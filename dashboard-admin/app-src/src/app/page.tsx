@@ -2,7 +2,8 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, Radio, ShieldCheck, ShieldOff, RefreshCw, Shield, Flame, Zap, CheckCircle2, Server, HelpCircle, Activity } from 'lucide-react';
+import { AlertTriangle, Radio, ShieldCheck, ShieldOff, RefreshCw, Shield, Flame, Zap, CheckCircle2, Server, HelpCircle, Activity, ShieldAlert } from 'lucide-react';
+
 import KpiCard from '@/components/dashboard/KpiCard';
 import RecentAlertsList from '@/components/dashboard/RecentAlertsList';
 import { metricsService, alertsService, healthService, sensorsService } from '@/lib/api-services';
