@@ -126,7 +126,7 @@ export default function DashboardPage() {
         if (sensorsList.length === 0) {
             recommendations.push({
                 id: 'no-sensors',
-                text: 'Deploy your first VetraGuard Pulse Agent sensor to secure endpoints.',
+                text: 'Deploy your first Pulse Agent sensor to secure endpoints.',
                 penalty: 20,
                 type: 'critical',
             });
@@ -284,13 +284,13 @@ export default function DashboardPage() {
                 <div className={styles.heroStatusContent}>
                     <h2 className={styles.heroStatusTitle}>
                         {isSafe 
-                            ? 'VetraGuard Active & Protecting' 
+                            ? 'Pulse Active & Protecting' 
                             : 'Security Attention Required'}
                     </h2>
                     <p className={styles.heroStatusDesc}>
                         {isSafe 
                             ? 'All endpoints are reporting optimal security posture configuration. No active intrusions or anomalies detected.' 
-                            : 'VetraGuard has flagged security compliance drift or unresolved alerts on your protected hosts.'}
+                            : 'Pulse has flagged security compliance drift or unresolved alerts on your protected hosts.'}
                     </p>
                     <div className={styles.heroStatusChips}>
                         <span className={styles.statusChip}>
@@ -359,7 +359,7 @@ export default function DashboardPage() {
                                 <p className={styles.complianceDesc}>
                                     {healthScore === 100 
                                         ? 'All endpoints are reporting optimal security posture configuration.'
-                                        : 'VetraGuard has identified security posture drift. Apply recommendations below to restore compliance.'}
+                                        : 'Pulse has identified security posture drift. Apply recommendations below to restore compliance.'}
                                 </p>
                             </div>
                         </div>
@@ -461,7 +461,7 @@ export default function DashboardPage() {
                         <div className={styles.cardHeader}>
                             <div className={styles.cardTitleWrap}>
                                 <Shield className={styles.cardIcon} size={18} />
-                                <h3 className={styles.cardTitle}>VetraGuard Pulse Shield</h3>
+                                <h3 className={styles.cardTitle}>Pulse Shield</h3>
                             </div>
                             <span className={styles.cardSubtitle}>Blocked events summary</span>
                         </div>
@@ -529,7 +529,7 @@ export default function DashboardPage() {
                                 </button>
                                 {faqOpen['canary'] && (
                                     <div className={styles.faqAnswer}>
-                                        These are hidden bait files created by VetraGuard. Ransomware attempts to scan and encrypt everything; if it tries to touch these specific bait files, VetraGuard instantly detects the modification, flags the attack, and terminates the ransomware process before your real files can be encrypted.
+                                        These are hidden bait files created by Pulse. Ransomware attempts to scan and encrypt everything; if it tries to touch these specific bait files, Pulse instantly detects the modification, flags the attack, and terminates the ransomware process before your real files can be encrypted.
                                     </div>
                                 )}
                             </div>
@@ -541,7 +541,7 @@ export default function DashboardPage() {
                                 </button>
                                 {faqOpen['isolate'] && (
                                     <div className={styles.faqAnswer}>
-                                        It locks down all network communications on that computer except its secure connection to the VetraGuard server. Use this if a machine is actively compromised to stop malware from spreading across your network while you investigate.
+                                        It locks down all network communications on that computer except its secure connection to the Pulse server. Use this if a machine is actively compromised to stop malware from spreading across your network while you investigate.
                                     </div>
                                 )}
                             </div>

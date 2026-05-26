@@ -5,8 +5,22 @@
 
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-const API_URL = rawApiUrl.endsWith('/api/v1') ? rawApiUrl : `${rawApiUrl}/api/v1`;
+export function getRawApiUrl(): string {
+    if (typeof window !== 'undefined') {
+        const { hostname, origin, port } = window.location;
+        if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '3000') {
+            return 'http://localhost:3001';
+        }
+        return origin;
+    }
+    return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+}
+
+export function getApiUrl(): string {
+    const raw = getRawApiUrl();
+    return raw.endsWith('/api/v1') ? raw : `${raw}/api/v1`;
+}
+
 const API_TIMEOUT = parseInt(process.env.NEXT_PUBLIC_API_TIMEOUT || '10000', 10);
 
 // Token storage keys
@@ -17,7 +31,7 @@ const USER_KEY = 'pulse_user';
  * Create axios instance with default configuration
  */
 const apiClient: AxiosInstance = axios.create({
-    baseURL: API_URL,
+    baseURL: getApiUrl(),
     timeout: API_TIMEOUT,
     headers: {
         'Content-Type': 'application/json',
@@ -29,6 +43,7 @@ const apiClient: AxiosInstance = axios.create({
  */
 apiClient.interceptors.request.use(
     (config: InternalAxiosRequestConfig) => {
+        config.baseURL = getApiUrl();
         const token = getToken();
         if (token && config.headers) {
             config.headers.Authorization = `Bearer ${token}`;

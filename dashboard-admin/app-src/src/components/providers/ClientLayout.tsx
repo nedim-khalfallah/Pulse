@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useState, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
-import { getToken } from '@/lib/api-client';
+import { getToken, getRawApiUrl } from '@/lib/api-client';
 import { Wifi, WifiOff, AlertTriangle, X, ShieldAlert } from 'lucide-react';
 import { I18nProvider } from '@/i18n/provider';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
@@ -125,7 +125,7 @@ function LiveNotificationToastManager() {
         const token = getToken();
         if (!token) return;
 
-        const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const rawApiUrl = getRawApiUrl();
         const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
 
         const socket = io(`${baseUrl}/notifications`, {

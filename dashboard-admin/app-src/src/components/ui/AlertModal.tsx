@@ -143,7 +143,7 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
         let message = `A ${severityWord} severity security incident has been flagged on system "${hostname}". `;
 
         if (alert.severity === 'critical') {
-            message += `VetraGuard Security AI identified high-risk indicators suggesting potential privilege exploitation or adversary tooling. Action should be taken immediately to prevent data access or system takeover.`;
+            message += `Pulse Security AI identified high-risk indicators suggesting potential privilege exploitation or adversary tooling. Action should be taken immediately to prevent data access or system takeover.`;
         } else if (alert.severity === 'high') {
             message += `Suspicious utility activity was detected. This action matches behaviors frequently associated with target reconnaissance, defense evasion, or system credential collection.`;
         } else {
@@ -398,7 +398,7 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                                         </div>
                                         <div className={styles.cardBody}>
                                             <p className={styles.edrIntro}>
-                                                VetraGuard has routed this incident to manual approval because the threat confidence is in the guarded band ({confidence.toFixed(0)}%). 
+                                                Pulse has routed this incident to manual approval because the threat confidence is in the guarded band ({confidence.toFixed(0)}%). 
                                                 You can execute immediate out-of-band containment actions:
                                             </p>
                                             

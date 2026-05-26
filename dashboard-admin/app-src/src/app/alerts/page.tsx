@@ -17,7 +17,7 @@ import {
     Activity 
 } from 'lucide-react';
 import { io } from 'socket.io-client';
-import { getToken } from '@/lib/api-client';
+import { getToken, getRawApiUrl } from '@/lib/api-client';
 import { alertsService } from '@/lib/api-services';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
@@ -102,7 +102,7 @@ export default function AlertsPage() {
         const token = getToken();
         if (!token) return;
 
-        const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const rawApiUrl = getRawApiUrl();
         const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
 
         const socket = io(`${baseUrl}/notifications`, {

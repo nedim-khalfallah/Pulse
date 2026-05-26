@@ -134,7 +134,7 @@ export default function SimulatorPage() {
                     confirmed = true;
                     addLog(`[Telemetry Recipient] CONFIRMED: Captured alert ID ${matchingAlert.id} - "${matchingAlert.title}"`);
                     addLog(`Incident details: ${matchingAlert.description}`);
-                    addLog(`Response behavior: Intercepted and blocked by VetraGuard Agent.`);
+                    addLog(`Response behavior: Intercepted and blocked by Pulse Agent.`);
                     setSteps(prev => prev.map(s => s.id === 5 ? { ...s, status: 'success', details: matchingAlert.title } : s));
                     break;
                 } else {
@@ -306,7 +306,7 @@ export default function SimulatorPage() {
                                     <div>
                                         <h3 className={styles.resultTitle}>Fire Drill Success: Target Secured</h3>
                                         <p className={styles.resultDesc}>
-                                            VetraGuard successfully intercepted, terminated the offending process, and logged 100% confidence threat telemetry.
+                                            Pulse successfully intercepted, terminated the offending process, and logged 100% confidence threat telemetry.
                                         </p>
                                     </div>
                                 </>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { LogEntry } from '@/components/sensors/TerminalView';
+import { getRawApiUrl } from '@/lib/api-client';
 
 export interface ChartDataPoint {
     time: string;
@@ -77,7 +78,7 @@ export function useSensorTelemetry(sensorId: string) {
         fetchInitialTelemetry();
 
         // 2. Setup WebSocket connection for live updates
-        const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const rawApiUrl = getRawApiUrl();
         // Strip /api/v1 if present for the base socket connection
         const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
         

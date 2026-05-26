@@ -3,6 +3,7 @@ import { Activity } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import styles from '@/app/page.module.css';
 import { metricsService } from '@/lib/api-services';
+import { getRawApiUrl } from '@/lib/api-client';
 
 export default function EventsKPI() {
     const [eventsCount, setEventsCount] = useState<number>(0);
@@ -32,7 +33,7 @@ export default function EventsKPI() {
         fetchInitialMetrics();
 
         // Establish WebSocket connection
-        const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const rawApiUrl = getRawApiUrl();
         const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
 
         const socket = io(`${baseUrl}/telemetry`, {
