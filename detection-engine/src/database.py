@@ -320,16 +320,16 @@ class Database:
                     version = payload.get("version")
                     os_version = payload.get("os")
                     
-                    if version or os_version:
+                    if version:
                         cursor.execute(
-                            "UPDATE sensors SET software_version = COALESCE(%s, software_version), os = COALESCE(%s, os) WHERE id = %s",
-                            (version, os_version, sensor_id)
+                            "UPDATE sensors SET software_version = COALESCE(%s, software_version), agent_version = COALESCE(%s, agent_version) WHERE id = %s",
+                            (version, version, sensor_id)
                         )
                     
-                    # Update posture in metadata
-                    if "posture" in payload:
+                    # Update posture and/or OS in metadata
+                    posture_data = payload.get("posture")
+                    if posture_data or os_version:
                         import json
-                        posture_data = payload["posture"]
                         
                         # Fetch existing metadata
                         cursor.execute("SELECT id, metadata FROM sensor_metadata WHERE sensor_id = %s", (sensor_id,))
@@ -338,13 +338,20 @@ class Database:
                         if meta_row:
                             meta_id = meta_row[0]
                             existing_meta = meta_row[1] or {}
-                            existing_meta["posture"] = posture_data
+                            if posture_data:
+                                existing_meta["posture"] = posture_data
+                            if os_version:
+                                existing_meta["os_info"] = os_version
                             cursor.execute(
                                 "UPDATE sensor_metadata SET metadata = %s, updated_at = NOW() WHERE id = %s",
                                 (json.dumps(existing_meta), meta_id)
                             )
                         else:
-                            new_meta = {"posture": posture_data}
+                            new_meta = {}
+                            if posture_data:
+                                new_meta["posture"] = posture_data
+                            if os_version:
+                                new_meta["os_info"] = os_version
                             cursor.execute(
                                 "INSERT INTO sensor_metadata (sensor_id, metadata, created_at, updated_at) VALUES (%s, %s, NOW(), NOW())",
                                 (sensor_id, json.dumps(new_meta))
