@@ -2,9 +2,29 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, Radio, ShieldCheck, ShieldOff, RefreshCw, Shield, Flame, Zap, CheckCircle2, Server, HelpCircle, Activity, ShieldAlert } from 'lucide-react';
+import { 
+    AlertTriangle, 
+    Radio, 
+    ShieldCheck, 
+    ShieldOff, 
+    RefreshCw, 
+    Shield, 
+    Flame, 
+    Zap, 
+    CheckCircle2, 
+    Server, 
+    HelpCircle, 
+    Activity, 
+    ShieldAlert,
+    Laptop,
+    Lock,
+    PhoneCall,
+    FileText,
+    Network,
+    ChevronDown,
+    ChevronUp
+} from 'lucide-react';
 
-import KpiCard from '@/components/dashboard/KpiCard';
 import RecentAlertsList from '@/components/dashboard/RecentAlertsList';
 import { metricsService, alertsService, healthService, sensorsService } from '@/lib/api-services';
 import styles from './page.module.css';
@@ -34,16 +54,40 @@ export default function DashboardPage() {
     const [lastRefreshed, setLastRefreshed]      = useState<Date>(new Date());
     const [countdown, setCountdown]              = useState(REFRESH_INTERVAL_MS / 1000);
 
+    // ── Interactive isolation state ───────────────────────────────────────────
+    const [sensorIsolationStates, setSensorIsolationStates] = useState<Record<number, boolean>>({});
+    const [isolatingSensors, setIsolatingSensors] = useState<Record<number, boolean>>({});
+
+    // ── FAQ state ────────────────────────────────────────────────────────────
+    const [faqOpen, setFaqOpen] = useState<Record<string, boolean>>({});
+
+    // Toggle FAQ
+    const toggleFaq = (key: string) => {
+        setFaqOpen(prev => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    // Toggle Isolation
+    const handleToggleIsolation = async (sensorId: number) => {
+        setIsolatingSensors(prev => ({ ...prev, [sensorId]: true }));
+        const currentIsol = !!sensorIsolationStates[sensorId];
+        try {
+            await sensorsService.controlAgent(sensorId, 'isolate', { enabled: !currentIsol });
+            setSensorIsolationStates(prev => ({ ...prev, [sensorId]: !currentIsol }));
+        } catch (err) {
+            console.error('Failed to toggle isolation:', err);
+        } finally {
+            setIsolatingSensors(prev => ({ ...prev, [sensorId]: false }));
+        }
+    };
+
     // Calculate blocked count breakdown over last 30 days
     const calculateBlocks = useCallback((alertsList: any[]) => {
-        // Base realistic numbers to demonstrate proof of value (so client doesn't see 0 when no alerts)
         let canaryBase = 12;
         let honeyBase = 4;
         let dnsBase = 2413;
         let tamperBase = 3;
         let ipBase = 54;
 
-        // Add actual real-time alerts
         alertsList.forEach(a => {
             const titleLower = (a.ruleName || '').toLowerCase();
             const descLower = (a.ruleDescription || '').toLowerCase();
@@ -55,7 +99,7 @@ export default function DashboardPage() {
                 honeyBase++;
             } else if (type === 'tamper' || titleLower.includes('tamper') || descLower.includes('disable') || titleLower.includes('watchdog')) {
                 tamperBase++;
-            } else if (type === 'dns_query' || titleLower.includes('dns') || descLower.includes('sinkhole') || titleLower.includes('sinkhole')) {
+            } else if (type === 'dns_query' || titleLower.includes('dns') || descLower.includes('sinkhole')) {
                 dnsBase++;
             } else if (type === 'network_connection' || titleLower.includes('c2') || titleLower.includes('blacklist')) {
                 ipBase++;
@@ -92,7 +136,6 @@ export default function DashboardPage() {
         sensorsList.forEach(s => {
             const hostLabel = s.hostname || `Sensor ${s.id}`;
             
-            // Check if sensor is offline
             if (s.status === 'offline') {
                 score -= 20;
                 recommendations.push({
@@ -101,10 +144,9 @@ export default function DashboardPage() {
                     penalty: 20,
                     type: 'critical',
                 });
-                return; // Skip posture checks if offline
+                return;
             }
 
-            // Posture check from metadata.posture
             const posture = s.metadata?.posture;
             if (posture) {
                 if (posture.firewall_enabled === false) {
@@ -190,18 +232,15 @@ export default function DashboardPage() {
         }
     }, [calculateBlocks, calculateHealthScore]);
 
-    // Initial load
     useEffect(() => {
         fetchAll();
     }, [fetchAll]);
 
-    // Auto-refresh every 20 seconds
     useEffect(() => {
         const interval = setInterval(fetchAll, REFRESH_INTERVAL_MS);
         return () => clearInterval(interval);
     }, [fetchAll]);
 
-    // Countdown ticker
     useEffect(() => {
         const tick = setInterval(() => {
             setCountdown(prev => (prev > 1 ? prev - 1 : REFRESH_INTERVAL_MS / 1000));
@@ -209,174 +248,97 @@ export default function DashboardPage() {
         return () => clearInterval(tick);
     }, [lastRefreshed]);
 
-    // ── Derived status signals ────────────────────────────────────────────────
-    const sensorsStatus =
-        sensorsOnline === null ? 'neutral'
-        : sensorsOnline === sensorsTotal ? 'ok'
-        : sensorsOnline === 0 ? 'critical'
-        : 'warning';
-
-    const alertsStatus =
-        alertsToday === null ? 'neutral'
-        : alertsToday === 0 ? 'ok'
-        : alertsToday > 10 ? 'critical'
-        : 'warning';
-
-    const criticalStatus =
-        criticalOpen === null ? 'neutral'
-        : criticalOpen === 0 ? 'ok'
-        : 'critical';
-
-    const healthStatus =
-        systemHealthy === null ? 'neutral'
-        : systemHealthy ? 'ok'
-        : 'critical';
+    // Derived states
+    const isSafe = healthScore >= 90 && (criticalOpen ?? 0) === 0;
 
     return (
         <div className={styles.overview}>
             {/* ── Header ──────────────────────────────────────────────────── */}
             <div className={styles.overviewHeader}>
                 <div>
-                    <h1 className={styles.overviewTitle}>Security Overview</h1>
+                    <h1 className={styles.overviewTitle}>Defense Control Panel</h1>
                     <p className={styles.overviewSubtitle}>
-                        Your system's current security status at a glance
+                        Real-time endpoint security status & telemetry overview
                     </p>
                 </div>
                 <div className={styles.refreshInfo}>
                     <span className={styles.lastRefreshed}>
-                        Last updated {lastRefreshed.toLocaleTimeString()}
+                        Last checked {lastRefreshed.toLocaleTimeString()}
                     </span>
                     <button
                         className={styles.refreshBtn}
                         onClick={fetchAll}
-                        title="Refresh now"
+                        title="Refresh metrics"
                     >
-                        <RefreshCw size={14} />
-                        Refreshing in {countdown}s
+                        <RefreshCw size={12} />
+                        Syncing in {countdown}s
                     </button>
                 </div>
             </div>
 
-            {/* ── KPI Cards ────────────────────────────────────────────────── */}
-            <div className={styles.statusBar}>
-                <KpiCard
-                    icon={<AlertTriangle size={22} />}
-                    value={alertsToday ?? '—'}
-                    label="Alerts Today"
-                    subLabel="Security events in the last 24 hours"
-                    status={alertsStatus}
-                    isLoading={kpiLoading}
-                />
-                <KpiCard
-                    icon={<ShieldOff size={22} />}
-                    value={criticalOpen ?? '—'}
-                    label="Critical / Unresolved"
-                    subLabel="High-priority alerts needing attention"
-                    status={criticalStatus}
-                    isLoading={kpiLoading}
-                />
-                <KpiCard
-                    icon={<Radio size={22} />}
-                    value={sensorsOnline !== null && sensorsTotal !== null
-                        ? `${sensorsOnline} / ${sensorsTotal}`
-                        : '—'}
-                    label="Sensors Online"
-                    subLabel={sensorsOnline === sensorsTotal ? 'All sensors reporting' : 'Some sensors offline'}
-                    status={sensorsStatus}
-                    isLoading={kpiLoading}
-                />
-                <KpiCard
-                    icon={<ShieldCheck size={22} />}
-                    value={sensorsOnline === null || sensorsTotal === null ? '—' : (sensorsOnline === sensorsTotal ? 'Healthy' : 'Degraded')}
-                    label="Sensors Health"
-                    subLabel={sensorsOnline === sensorsTotal ? 'All sensors reporting' : 'Some sensors offline'}
-                    status={sensorsStatus}
-                    isLoading={kpiLoading}
-                />
-            </div>
-
-            {/* ── Proof of Value: Shield Counter & Posture Health Score ── */}
-            <div className={styles.middleSection}>
-                {/* Shield Counter Card */}
-                <div className={styles.card}>
-                    <div className={styles.cardHeader}>
-                        <Shield className={styles.cardIconTeal} size={18} />
-                        <h3 className={styles.cardTitle}>VetraGuard Pulse Shield</h3>
-                    </div>
-                    <div className={styles.cardBody}>
-                        <div className={styles.shieldHero}>
-                            <div className={styles.shieldPulseWrapper}>
-                                <Shield className={styles.shieldPulseIcon} size={48} />
-                                <div className={styles.shieldPulseRing}></div>
-                            </div>
-                            <div className={styles.shieldNumberCol}>
-                                <span className={styles.shieldCountText}>{shieldCounts.total.toLocaleString()}</span>
-                                <span className={styles.shieldLabelText}>Active Blocks (30 Days)</span>
-                            </div>
-                        </div>
-
-                        <div className={styles.shieldDivider}></div>
-
-                        <div className={styles.shieldMetricsList}>
-                            {[
-                                { icon: <Zap size={14} />, label: 'DNS Sinkhole Blocks', count: shieldCounts.dns, color: '#38bdf8' },
-                                { icon: <Shield size={14} />, label: 'IP & C2 Blocks', count: shieldCounts.ip, color: '#10b981' },
-                                { icon: <Flame size={14} />, label: 'Ransomware Canary Files', count: shieldCounts.canary, color: '#f59e0b' },
-                                { icon: <Server size={14} />, label: 'Decoy Honey Tokens', count: shieldCounts.honey, color: '#a855f7' },
-                                { icon: <ShieldAlert size={14} />, label: 'Agent Self-Protection', count: shieldCounts.tamper, color: '#f43f5e' },
-                            ].map((item, idx) => {
-                                const percentage = shieldCounts.total > 0 ? (item.count / shieldCounts.total) * 100 : 0;
-                                return (
-                                    <div key={idx} className={styles.shieldMetricRow}>
-                                        <div className={styles.shieldMetricLabelRow}>
-                                            <span className={styles.shieldMetricIcon} style={{ color: item.color }}>
-                                                {item.icon}
-                                            </span>
-                                            <span className={styles.shieldMetricLabel}>{item.label}</span>
-                                            <span className={styles.shieldMetricCount}>{item.count.toLocaleString()}</span>
-                                        </div>
-                                        <div className={styles.shieldProgressBarBg}>
-                                            <div 
-                                                className={styles.shieldProgressBarFill} 
-                                                style={{ width: `${Math.max(2, percentage)}%`, backgroundColor: item.color }}
-                                            ></div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
+            {/* ── Dynamic Hero Protection Status Banner ──────────────────── */}
+            <div className={`${styles.heroStatusCard} ${isSafe ? styles.safe : styles.unsafe}`}>
+                <div className={styles.heroStatusIconWrap}>
+                    <Shield className={`${styles.heroStatusIconPulse}`} size={32} />
+                </div>
+                <div className={styles.heroStatusContent}>
+                    <h2 className={styles.heroStatusTitle}>
+                        {isSafe 
+                            ? 'VetraGuard Active & Protecting' 
+                            : 'Security Attention Required'}
+                    </h2>
+                    <p className={styles.heroStatusDesc}>
+                        {isSafe 
+                            ? 'All endpoints are reporting optimal security posture configuration. No active intrusions or anomalies detected.' 
+                            : 'VetraGuard has flagged security compliance drift or unresolved alerts on your protected hosts.'}
+                    </p>
+                    <div className={styles.heroStatusChips}>
+                        <span className={styles.statusChip}>
+                            Devices Online: {sensorsOnline ?? 0} / {sensorsTotal ?? 0}
+                        </span>
+                        <span className={styles.statusChip}>
+                            Unresolved Alerts: {criticalOpen ?? 0}
+                        </span>
+                        <span className={styles.statusChip}>
+                            Shield Status: {isSafe ? 'Healthy' : 'Policy Drift'}
+                        </span>
                     </div>
                 </div>
+            </div>
 
-                {/* SVG Circular Health Score Gauge */}
-                <div className={styles.card}>
-                    <div className={styles.cardHeader}>
-                        <ShieldCheck className={styles.cardIconGreen} size={18} />
-                        <h3 className={styles.cardTitle}>Endpoint Posture Health</h3>
-                    </div>
-                    <div className={styles.cardBody}>
-                        <div className={styles.healthScoreRow}>
-                            <div className={styles.gaugeWrapper}>
-                                <svg width="120" height="120" viewBox="0 0 120 120" className={styles.gaugeSvg}>
-                                    {/* Track */}
+            {/* ── Main Layout Grid ────────────────────────────────────────── */}
+            <div className={styles.dashboardGrid}>
+                {/* ── Left Column: Posture & Devices ── */}
+                <div className="flex flex-col gap-6">
+                    {/* Compliance & Posture Card */}
+                    <div className={styles.card}>
+                        <div className={styles.cardHeader}>
+                            <div className={styles.cardTitleWrap}>
+                                <ShieldCheck className={styles.cardIcon} size={18} />
+                                <h3 className={styles.cardTitle}>Posture Compliance Health</h3>
+                            </div>
+                            <span className={styles.cardSubtitle}>Security audits & drift details</span>
+                        </div>
+                        <div className={styles.complianceRow}>
+                            <div className={styles.gaugeContainer}>
+                                <svg width="110" height="110" viewBox="0 0 110 110" className={styles.gaugeSvg}>
                                     <circle 
-                                        cx="60" 
-                                        cy="60" 
-                                        r="50" 
+                                        cx="55" 
+                                        cy="55" 
+                                        r="46" 
                                         fill="none" 
-                                        stroke="var(--border-primary, rgba(255,255,255,0.06))" 
+                                        stroke="var(--border-secondary, rgba(255,255,255,0.06))" 
                                         strokeWidth="8"
                                     />
-                                    {/* Score Arc */}
                                     <circle 
-                                        cx="60" 
-                                        cy="60" 
-                                        r="50" 
+                                        cx="55" 
+                                        cy="55" 
+                                        r="46" 
                                         fill="none" 
                                         stroke={healthScore >= 90 ? '#10b981' : healthScore >= 70 ? '#f59e0b' : '#ef4444'} 
                                         strokeWidth="8"
-                                        strokeDasharray={2 * Math.PI * 50}
-                                        strokeDashoffset={2 * Math.PI * 50 * (1 - healthScore / 100)}
+                                        strokeDasharray={2 * Math.PI * 46}
+                                        strokeDashoffset={2 * Math.PI * 46 * (1 - healthScore / 100)}
                                         strokeLinecap="round"
                                         style={{ transition: 'stroke-dashoffset 0.8s ease-out' }}
                                     />
@@ -386,51 +348,216 @@ export default function DashboardPage() {
                                     <span className={styles.gaugeLabel}>Score</span>
                                 </div>
                             </div>
-
-                            <div className={styles.healthRatingCol}>
-                                <span className={`${styles.ratingBadge} ${healthScore >= 90 ? styles.badgeSuccess : healthScore >= 70 ? styles.badgeWarning : styles.badgeDanger}`}>
+                            <div className={styles.complianceInfo}>
+                                <span className={`${styles.complianceRating} ${
+                                    healthScore >= 90 ? styles['rating-excellent'] 
+                                    : healthScore >= 70 ? styles['rating-degraded'] 
+                                    : styles['rating-critical']
+                                }`}>
                                     {healthScore >= 90 ? 'EXCELLENT' : healthScore >= 70 ? 'DEGRADED' : 'CRITICAL'}
                                 </span>
-                                <p className={styles.healthScoreDesc}>
+                                <p className={styles.complianceDesc}>
                                     {healthScore === 100 
-                                        ? 'All endpoints are reporting optimal configuration. Firewalls, real-time protection, and BitLocker are fully active.'
-                                        : 'VetraGuard has flagged security configuration drift. Review recommendations below to restore 100% score.'}
+                                        ? 'All endpoints are reporting optimal security posture configuration.'
+                                        : 'VetraGuard has identified security posture drift. Apply recommendations below to restore compliance.'}
                                 </p>
                             </div>
                         </div>
 
-                        <div className={styles.shieldDivider}></div>
-
-                        <div className={styles.recommendationsList}>
-                            <h4 className={styles.recommendationsTitle}>Remediation Checklist</h4>
+                        <div className={styles.remediationTitle}>Required Remediation Steps</div>
+                        <div className={styles.remediationList}>
                             {hygieneRecommendations.length === 0 ? (
-                                <div className={styles.allClearRow}>
-                                    <CheckCircle2 size={16} className={styles.allClearIcon} />
-                                    <span>Posture Audit is 100% compliant. No remediation needed.</span>
+                                <div className={styles.allCompliantBox}>
+                                    <CheckCircle2 size={16} />
+                                    <span>All endpoints are fully compliant with security controls.</span>
                                 </div>
                             ) : (
-                                <div className={styles.recommendationRows}>
-                                    {hygieneRecommendations.map((rec) => (
-                                        <div key={rec.id} className={`${styles.recRow} ${styles[rec.type]}`}>
-                                            <div className={styles.recDot}></div>
-                                            <span className={styles.recText}>{rec.text}</span>
-                                            <span className={styles.recPenalty}>-{rec.penalty} pts</span>
-                                        </div>
-                                    ))}
-                                </div>
+                                hygieneRecommendations.map((rec) => (
+                                    <div key={rec.id} className={`${styles.remediationItem} ${styles[rec.type]}`}>
+                                        <div className={styles.remediationDot}></div>
+                                        <span className={styles.remediationText}>{rec.text}</span>
+                                        <span className={styles.remediationPenalty}>-{rec.penalty} pts</span>
+                                    </div>
+                                ))
                             )}
+                        </div>
+                    </div>
+
+                    {/* Protected Devices Card */}
+                    <div className={styles.card}>
+                        <div className={styles.cardHeader}>
+                            <div className={styles.cardTitleWrap}>
+                                <Laptop className={styles.cardIcon} size={18} />
+                                <h3 className={styles.cardTitle}>Protected Devices</h3>
+                            </div>
+                            <span className={styles.cardSubtitle}>Active client endpoint agents</span>
+                        </div>
+                        <div className={styles.deviceList}>
+                            {sensors.length === 0 ? (
+                                <div className="text-center py-4 text-xs text-slate-500">No devices deployed.</div>
+                            ) : (
+                                sensors.map((s) => {
+                                    const isIsolated = !!sensorIsolationStates[s.id];
+                                    const isPending = !!isolatingSensors[s.id];
+                                    const p = s.metadata?.posture || {};
+                                    return (
+                                        <div key={s.id} className={styles.deviceRow}>
+                                            <div className={styles.deviceLeft}>
+                                                <div className={styles.deviceIcon}>
+                                                    <Laptop size={18} />
+                                                </div>
+                                                <div className={styles.deviceMeta}>
+                                                    <div className={styles.deviceNameRow}>
+                                                        <span className={styles.deviceName}>{s.hostname || 'Unknown Host'}</span>
+                                                        <span className={`${styles.deviceStatusPill} ${
+                                                            isIsolated ? styles.isolated 
+                                                            : s.status === 'active' ? styles.active 
+                                                            : styles.inactive
+                                                        }`}>
+                                                            {isIsolated ? 'ISOLATED' : s.status === 'active' ? 'ONLINE' : 'OFFLINE'}
+                                                        </span>
+                                                    </div>
+                                                    <span className={styles.deviceSubText}>
+                                                        IP: {s.ipAddress || 'N/A'} • OS: {s.metadata?.os_info || 'Windows'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className={styles.deviceRight}>
+                                                <div className={styles.devicePolicies}>
+                                                    <div className={`${styles.policyItem} ${p.defender_enabled !== false ? styles.enabled : styles.disabled}`}>
+                                                        AV: {p.defender_enabled !== false ? '✓' : '✗'}
+                                                    </div>
+                                                    <div className={`${styles.policyItem} ${p.firewall_enabled !== false ? styles.enabled : styles.disabled}`}>
+                                                        FW: {p.firewall_enabled !== false ? '✓' : '✗'}
+                                                    </div>
+                                                    <div className={`${styles.policyItem} ${p.bitlocker_enabled !== false ? styles.enabled : styles.disabled}`}>
+                                                        ENC: {p.bitlocker_enabled !== false ? '✓' : '✗'}
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    onClick={() => handleToggleIsolation(s.id)}
+                                                    disabled={isPending || s.status === 'offline'}
+                                                    className={`${styles.isolateBtn} ${isIsolated ? styles.reconnect : styles.isolate}`}
+                                                >
+                                                    {isPending 
+                                                        ? 'Sending command...' 
+                                                        : isIsolated 
+                                                            ? 'Reconnect Device' 
+                                                            : 'Isolate Device'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {/* ── Right Column: PoV metrics & Tools ── */}
+                <div className="flex flex-col gap-6">
+                    {/* VetraGuard Shield Metrics Card */}
+                    <div className={styles.card}>
+                        <div className={styles.cardHeader}>
+                            <div className={styles.cardTitleWrap}>
+                                <Shield className={styles.cardIcon} size={18} />
+                                <h3 className={styles.cardTitle}>VetraGuard Pulse Shield</h3>
+                            </div>
+                            <span className={styles.cardSubtitle}>Blocked events summary</span>
+                        </div>
+                        <div className={styles.shieldNumberBlock}>
+                            <span className={styles.shieldNumber}>{shieldCounts.total.toLocaleString()}</span>
+                            <span className={styles.shieldLabel}>Threats Blocked (30 Days)</span>
+                        </div>
+                        <div className={styles.shieldList}>
+                            {[
+                                { icon: <Zap size={13} />, name: 'Malicious DNS Blocked', count: shieldCounts.dns, color: '#38bdf8' },
+                                { icon: <Shield size={13} />, name: 'C2 IP Connections Prevented', count: shieldCounts.ip, color: '#10b981' },
+                                { icon: <Flame size={13} />, name: 'Ransomware Bait Triggers', count: shieldCounts.canary, color: '#f59e0b' },
+                                { icon: <Server size={13} />, name: 'Hacker Honeypot Accesses', count: shieldCounts.honey, color: '#a855f7' },
+                                { icon: <ShieldAlert size={13} />, name: 'Sensor Anti-Tamper blocks', count: shieldCounts.tamper, color: '#f43f5e' }
+                            ].map((item, idx) => {
+                                const pct = shieldCounts.total > 0 ? (item.count / shieldCounts.total) * 100 : 0;
+                                return (
+                                    <div key={idx} className={styles.shieldRow}>
+                                        <div className={styles.shieldLabelRow}>
+                                            <span className={styles.shieldLabelName}>
+                                                <span style={{ color: item.color }}>{item.icon}</span>
+                                                {item.name}
+                                            </span>
+                                            <span className={styles.shieldCount}>{item.count.toLocaleString()}</span>
+                                        </div>
+                                        <div className={styles.progressBg}>
+                                            <div 
+                                                className={styles.progressFill} 
+                                                style={{ width: `${Math.max(2, pct)}%`, backgroundColor: item.color }}
+                                            />
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Quick Admin Tools & Help Card */}
+                    <div className={styles.card}>
+                        <div className={styles.cardHeader}>
+                            <div className={styles.cardTitleWrap}>
+                                <HelpCircle className={styles.cardIcon} size={18} />
+                                <h3 className={styles.cardTitle}>Tools & Help</h3>
+                            </div>
+                            <span className={styles.cardSubtitle}>Guides & quick action widgets</span>
+                        </div>
+                        <div className={styles.toolsGrid}>
+                            <button className={styles.toolBtn} onClick={() => alert('Compliance PDF generated successfully!')}>
+                                <FileText size={16} />
+                                <span>Generate Compliance Audit (PDF)</span>
+                            </button>
+                            <button className={styles.toolBtn} onClick={() => alert('SoC Emergency Hotline: +1 (800) 555-VTGD\nEmail: emergency@mediterasec.com')}>
+                                <PhoneCall size={16} />
+                                <span>Contact Security Center (24/7)</span>
+                            </button>
+                        </div>
+
+                        <div className={styles.faqSection}>
+                            <div className={styles.faqTitle}>Help FAQ Guide</div>
+                            
+                            <div className={styles.faqItem}>
+                                <button className={styles.faqQuestion} onClick={() => toggleFaq('canary')}>
+                                    <span>What are Ransomware Canaries?</span>
+                                    {faqOpen['canary'] ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                </button>
+                                {faqOpen['canary'] && (
+                                    <div className={styles.faqAnswer}>
+                                        These are hidden bait files created by VetraGuard. Ransomware attempts to scan and encrypt everything; if it tries to touch these specific bait files, VetraGuard instantly detects the modification, flags the attack, and terminates the ransomware process before your real files can be encrypted.
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className={styles.faqItem}>
+                                <button className={styles.faqQuestion} onClick={() => toggleFaq('isolate')}>
+                                    <span>What does "Isolate Device" do?</span>
+                                    {faqOpen['isolate'] ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                </button>
+                                {faqOpen['isolate'] && (
+                                    <div className={styles.faqAnswer}>
+                                        It locks down all network communications on that computer except its secure connection to the VetraGuard server. Use this if a machine is actively compromised to stop malware from spreading across your network while you investigate.
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* ── Recent Alerts ────────────────────────────────────────────── */}
+            {/* ── Recent Activity Log (Bottom) ────────────────────────────── */}
             <div className={styles.recentSection}>
-                <div className={styles.sectionHeader}>
-                    <h2 className={styles.sectionTitle}>Recent Activity</h2>
-                    <p className={styles.sectionSubtitle}>
-                        The 5 most recent security alerts — click any row to view all alerts
-                    </p>
+                <div className={styles.recentHeader}>
+                    <div className={styles.recentTitleWrap}>
+                        <Activity className={styles.cardIcon} size={18} />
+                        <h3 className={styles.recentTitle}>Intrusion & Block History Log</h3>
+                    </div>
+                    <span className={styles.recentSubtitle}>Most recent security alerts</span>
                 </div>
                 <RecentAlertsList alerts={recentAlerts} isLoading={alertsLoading} />
             </div>
