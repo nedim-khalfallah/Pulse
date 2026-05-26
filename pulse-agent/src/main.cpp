@@ -665,18 +665,23 @@ int main(int argc, char* argv[]) {
             }
             // Run the actual agent engine directly since we are not running under SCM
             AgentStart();
+            HANDLE hExitEvent = nullptr;
             while (g_running) {
-                HANDLE hExitEvent = OpenEventA(SYNCHRONIZE, FALSE, "Global\\VetraGuardPulseAgentExitEvent");
+                if (!hExitEvent) {
+                    hExitEvent = OpenEventA(SYNCHRONIZE, FALSE, "Global\\VetraGuardPulseAgentExitEvent");
+                }
                 if (hExitEvent) {
-                    if (WaitForSingleObject(hExitEvent, 0) == WAIT_OBJECT_0) {
+                    DWORD waitRes = WaitForSingleObject(hExitEvent, 1000);
+                    if (waitRes == WAIT_OBJECT_0) {
                         WindowsService::LogWarning("Exit event signaled. Watchdog-restarted agent exiting gracefully.");
                         g_running = false;
                     }
-                    CloseHandle(hExitEvent);
-                }
-                if (g_running) {
+                } else {
                     std::this_thread::sleep_for(std::chrono::seconds(1));
                 }
+            }
+            if (hExitEvent) {
+                CloseHandle(hExitEvent);
             }
             AgentStop();
             return 0;
@@ -693,16 +698,19 @@ int main(int argc, char* argv[]) {
     }
 
     // Default: run as Windows service
-    HANDLE hExitEvent = CreateEventA(nullptr, TRUE, FALSE, "Global\\VetraGuardPulseAgentExitEvent");
+    HANDLE hExitEvent = CreateEventA(nullptr, TRUE, TRUE, "Global\\VetraGuardPulseAgentExitEvent");
     if (hExitEvent) {
         SetEvent(hExitEvent);
-        Sleep(500); // Give standalone agents time to exit gracefully
-        ResetEvent(hExitEvent);
-        CloseHandle(hExitEvent);
     }
 
     WindowsService service("PulseAgent", "Pulse Security Agent");
-    if (!service.Run(AgentStart, AgentStop)) {
+    BOOL runSuccess = service.Run(AgentStart, AgentStop);
+
+    if (hExitEvent) {
+        CloseHandle(hExitEvent);
+    }
+
+    if (!runSuccess) {
         std::cerr << "Failed to start as service. Try --console for debug mode.\n";
         return 1;
     }

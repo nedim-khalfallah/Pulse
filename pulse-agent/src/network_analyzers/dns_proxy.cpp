@@ -12,7 +12,8 @@
 
 namespace pulse {
 
-static std::string ParseDnsName(const uint8_t* buf, int size, int& offset) {
+static std::string ParseDnsName(const uint8_t* buf, int size, int& offset, int depth = 0) {
+    if (depth > 10) return "";
     std::string name;
     int curr = offset;
     bool first = true;
@@ -26,7 +27,7 @@ static std::string ParseDnsName(const uint8_t* buf, int size, int& offset) {
             if (curr + 1 >= size) return "";
             int ptr = ((len & 0x3F) << 8) | buf[curr + 1];
             int temp_offset = ptr;
-            std::string target = ParseDnsName(buf, size, temp_offset);
+            std::string target = ParseDnsName(buf, size, temp_offset, depth + 1);
             if (!first && !target.empty()) name += ".";
             name += target;
             curr += 2;
@@ -82,7 +83,7 @@ void DnsProxy::HijackDns() {
     if (GetAdaptersAddresses(AF_INET, flags, nullptr, addresses, &outBufLen) == NO_ERROR) {
         for (PIP_ADAPTER_ADDRESSES curr = addresses; curr != nullptr; curr = curr->Next) {
             if (curr->OperStatus == IfOperStatusUp && curr->IfType != IF_TYPE_SOFTWARE_LOOPBACK) {
-                std::wstring wname = curr->FriendlyName;
+                std::wstring wname = curr->FriendlyName ? curr->FriendlyName : L"";
                 std::string friendlyName(wname.begin(), wname.end());
 
                 AdapterDnsInfo info;
@@ -91,11 +92,13 @@ void DnsProxy::HijackDns() {
 
                 IP_ADAPTER_DNS_SERVER_ADDRESS* dns = curr->FirstDnsServerAddress;
                 while (dns != nullptr) {
-                    sockaddr_in* sa = (sockaddr_in*)dns->Address.lpSockaddr;
-                    char ipStr[64] = {0};
-                    inet_ntop(AF_INET, &(sa->sin_addr), ipStr, sizeof(ipStr));
-                    if (strlen(ipStr) > 0) {
-                        info.dns_servers.push_back(ipStr);
+                    if (dns->Address.lpSockaddr != nullptr && dns->Address.lpSockaddr->sa_family == AF_INET) {
+                        sockaddr_in* sa = (sockaddr_in*)dns->Address.lpSockaddr;
+                        char ipStr[64] = {0};
+                        inet_ntop(AF_INET, &(sa->sin_addr), ipStr, sizeof(ipStr));
+                        if (strlen(ipStr) > 0) {
+                            info.dns_servers.push_back(ipStr);
+                        }
                     }
                     dns = dns->Next;
                 }
