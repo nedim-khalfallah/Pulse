@@ -95,6 +95,10 @@ bool DeceptionManager::Deploy() {
     };
 
     for (const auto& path : canary_paths_) {
+        if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            WindowsService::LogInfo("[DeceptionManager] Canary file already exists: " + path);
+            continue;
+        }
         std::ofstream f(path);
         if (f.is_open()) {
             if (path.find("salary_2026.xlsx") != std::string::npos) {
@@ -155,25 +159,35 @@ bool DeceptionManager::Deploy() {
         std::string aws_creds = aws_dir + "\\credentials";
         std::string ssh_key = ssh_dir + "\\id_rsa";
 
-        std::ofstream f_aws(aws_creds);
-        if (f_aws.is_open()) {
-            f_aws << "[default]\n";
-            f_aws << "aws_access_key_id = AKIAIOSFODNN7EXAMPLE\n";
-            f_aws << "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n";
-            f_aws.close();
+        if (GetFileAttributesA(aws_creds.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            std::ofstream f_aws(aws_creds);
+            if (f_aws.is_open()) {
+                f_aws << "[default]\n";
+                f_aws << "aws_access_key_id = AKIAIOSFODNN7EXAMPLE\n";
+                f_aws << "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n";
+                f_aws.close();
+                honey_token_paths_.push_back(aws_creds);
+                WindowsService::LogInfo("[DeceptionManager] Deployed decoy AWS credentials at " + aws_creds);
+            }
+        } else {
             honey_token_paths_.push_back(aws_creds);
-            WindowsService::LogInfo("[DeceptionManager] Deployed decoy AWS credentials at " + aws_creds);
+            WindowsService::LogInfo("[DeceptionManager] Decoy AWS credentials already exist at " + aws_creds);
         }
 
-        std::ofstream f_ssh(ssh_key);
-        if (f_ssh.is_open()) {
-            f_ssh << "-----BEGIN OPENSSH PRIVATE KEY-----\n";
-            f_ssh << "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtcn\n";
-            f_ssh << "NhAAAAAwEAAQAAAYEA0G56K3W1/2Byp3t6L4Fm/y6/nDeaP9s4xWf8pC0uM1b9y2Y9Zt8d\n";
-            f_ssh << "-----END OPENSSH PRIVATE KEY-----\n";
-            f_ssh.close();
+        if (GetFileAttributesA(ssh_key.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            std::ofstream f_ssh(ssh_key);
+            if (f_ssh.is_open()) {
+                f_ssh << "-----BEGIN OPENSSH PRIVATE KEY-----\n";
+                f_ssh << "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtcn\n";
+                f_ssh << "NhAAAAAwEAAQAAAYEA0G56K3W1/2Byp3t6L4Fm/y6/nDeaP9s4xWf8pC0uM1b9y2Y9Zt8d\n";
+                f_ssh << "-----END OPENSSH PRIVATE KEY-----\n";
+                f_ssh.close();
+                honey_token_paths_.push_back(ssh_key);
+                WindowsService::LogInfo("[DeceptionManager] Deployed decoy SSH key at " + ssh_key);
+            }
+        } else {
             honey_token_paths_.push_back(ssh_key);
-            WindowsService::LogInfo("[DeceptionManager] Deployed decoy SSH key at " + ssh_key);
+            WindowsService::LogInfo("[DeceptionManager] Decoy SSH key already exists at " + ssh_key);
         }
     }
 
@@ -283,13 +297,18 @@ void DeceptionManager::WatchDirectory(const std::string& dir_path, const std::ve
 
     WindowsService::LogInfo("[DeceptionManager] Monitoring directory: " + dir_path);
 
+    DWORD notifyFilter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE;
+    if (is_honey_token) {
+        notifyFilter |= FILE_NOTIFY_CHANGE_LAST_ACCESS;
+    }
+
     while (running_) {
         BOOL success = ReadDirectoryChangesW(
             hDir,
             buffer,
             sizeof(buffer),
             FALSE,
-            FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_LAST_ACCESS | FILE_NOTIFY_CHANGE_SIZE,
+            notifyFilter,
             &bytes_returned,
             nullptr,
             nullptr
@@ -300,12 +319,19 @@ void DeceptionManager::WatchDirectory(const std::string& dir_path, const std::ve
             break;
         }
 
-        if (bytes_returned == 0) {
+        if (bytes_returned < sizeof(FILE_NOTIFY_INFORMATION)) {
             continue;
         }
 
-        FILE_NOTIFY_INFORMATION* fni = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(buffer);
-        while (fni) {
+        DWORD curOffset = 0;
+        while (curOffset + sizeof(FILE_NOTIFY_INFORMATION) <= bytes_returned) {
+            FILE_NOTIFY_INFORMATION* fni = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(buffer + curOffset);
+            
+            // Check that the filename field is within the returned bytes
+            if (curOffset + offsetof(FILE_NOTIFY_INFORMATION, FileName) + fni->FileNameLength > bytes_returned) {
+                break;
+            }
+
             std::wstring wname(fni->FileName, fni->FileNameLength / sizeof(wchar_t));
             std::string filename(wname.begin(), wname.end());
 
@@ -326,18 +352,56 @@ void DeceptionManager::WatchDirectory(const std::string& dir_path, const std::ve
                     
                     // Trigger alert
                     DWORD targetPid = GetProcessIdUsingFile(full_path);
-                    WindowsService::LogWarning("[DeceptionManager] Decoy file accessed: " + full_path + " by PID: " + std::to_string(targetPid));
                     
-                    ReportAlert(is_honey_token, targetPid, full_path);
-                    
-                    if (targetPid != 0 && targetPid != GetCurrentProcessId()) {
-                        TerminateProcessId(targetPid, full_path);
+                    bool ignore = false;
+                    std::string process_path = "unknown";
+                    if (targetPid != 0) {
+                        if (targetPid == GetCurrentProcessId()) {
+                            ignore = true;
+                        } else {
+                            HANDLE hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, targetPid);
+                            if (hProcess) {
+                                char pathBuf[MAX_PATH]{};
+                                DWORD size = MAX_PATH;
+                                if (QueryFullProcessImageNameA(hProcess, 0, pathBuf, &size)) {
+                                    process_path = pathBuf;
+                                    std::string procName = process_path.substr(process_path.find_last_of("\\/") + 1);
+                                    std::transform(procName.begin(), procName.end(), procName.begin(), [](unsigned char c) {
+                                        return std::tolower(c);
+                                    });
+                                    if (procName == "avp.exe" || 
+                                        procName == "msedgewebview2.exe" || 
+                                        procName == "msmpeng.exe" || 
+                                        procName == "searchindexer.exe" ||
+                                        procName == "pulseagent.exe" ||
+                                        procName == "pulse-watchdog.exe" ||
+                                        procName == "system") {
+                                        ignore = true;
+                                        WindowsService::LogInfo("[DeceptionManager] Ignoring decoy access from trusted/AV process: " + procName + " (PID: " + std::to_string(targetPid) + ")");
+                                    }
+                                }
+                                CloseHandle(hProcess);
+                            }
+                        }
+                    }
+
+                    if (!ignore) {
+                        WindowsService::LogWarning("[DeceptionManager] Decoy file accessed: " + full_path + " by PID: " + std::to_string(targetPid));
+                        ReportAlert(is_honey_token, targetPid, full_path);
+                        if (targetPid != 0) {
+                            TerminateProcessId(targetPid, full_path);
+                        }
                     }
                 }
             }
 
-            if (fni->NextEntryOffset == 0) break;
-            fni = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(reinterpret_cast<BYTE*>(fni) + fni->NextEntryOffset);
+            if (fni->NextEntryOffset == 0) {
+                break;
+            }
+            if (fni->NextEntryOffset > bytes_returned || curOffset + fni->NextEntryOffset > bytes_returned) {
+                break;
+            }
+            curOffset += fni->NextEntryOffset;
         }
     }
 }

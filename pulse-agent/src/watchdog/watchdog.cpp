@@ -33,10 +33,23 @@ int main(int argc, char* argv[]) {
         std::cout << "[Watchdog] Monitoring PulseAgent PID: " << pid << "\n";
         
         DWORD waitResult = WaitForSingleObject(hProcess, INFINITE);
+        DWORD exitCode = 0;
+        bool isCleanExit = false;
+        if (waitResult == WAIT_OBJECT_0) {
+            if (GetExitCodeProcess(hProcess, &exitCode)) {
+                if (exitCode == 0) {
+                    isCleanExit = true;
+                }
+            }
+        }
         CloseHandle(hProcess);
 
         if (waitResult == WAIT_OBJECT_0) {
-            std::cout << "[Watchdog] PulseAgent PID " << pid << " terminated. Restarting...\n";
+            if (isCleanExit) {
+                std::cout << "[Watchdog] PulseAgent exited gracefully (exit code 0). Watchdog exiting.\n";
+                break;
+            }
+            std::cout << "[Watchdog] PulseAgent PID " << pid << " terminated with code " << exitCode << ". Restarting...\n";
 
             STARTUPINFOA si{};
             si.cb = sizeof(si);
