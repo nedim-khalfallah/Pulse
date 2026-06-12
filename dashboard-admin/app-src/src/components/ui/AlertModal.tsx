@@ -1,12 +1,13 @@
 'use client';
 
-import { X, Check, XCircle, ShieldAlert, Trash2, BookOpen, Terminal, Copy, AlertTriangle, Cpu, HelpCircle } from 'lucide-react';
+import { X, Check, XCircle, ShieldAlert, Shield, Trash2, BookOpen, Terminal, Copy, AlertTriangle, Cpu, HelpCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import styles from './AlertModal.module.css';
 import { Alert, Sensor } from '@/lib/types';
 import Badge from './Badge';
 import GeoIpBadge from './GeoIpBadge';
 import { sensorsService } from '@/lib/api-services';
+import ExclusionDraftModal from './ExclusionDraftModal';
 
 interface AlertModalProps {
     alert: Alert;
@@ -22,6 +23,7 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     const [activeTab, setActiveTab] = useState<'overview' | 'forensics'>('overview');
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [sensorData, setSensorData] = useState<Sensor | null>(null);
+    const [showExclusionModal, setShowExclusionModal] = useState(false);
     const [edrStatus, setEdrStatus] = useState<{
         isolate?: 'pending' | 'success' | 'failed';
         quarantine?: 'pending' | 'success' | 'failed';
@@ -124,12 +126,12 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     const rawEvent = ctx.raw_event || {};
     const matchedEvent = alert.matchedEvent || {};
 
-    const hostname = matchedEvent.hostname || rawEvent.hostname || sensorData?.hostname || 'Unknown Host';
-    const rawOs = rawEvent.os || sensorData?.os || 'Linux';
-    const displayOs = rawOs ? (rawOs.charAt(0).toUpperCase() + rawOs.slice(1)) : 'Linux';
-    const username = matchedEvent.username || rawEvent.username || 'System/Network';
-    const processName = matchedEvent.processName || rawEvent.process_name || 'System Process';
-    const commandLine = matchedEvent.commandLine || rawEvent.command_line || 'N/A';
+    const hostname = (typeof matchedEvent.hostname === 'string' ? matchedEvent.hostname : null) || (typeof rawEvent.hostname === 'string' ? rawEvent.hostname : null) || sensorData?.hostname || 'Unknown Host';
+    const rawOs = (typeof rawEvent.os === 'string' ? rawEvent.os : null) || (typeof sensorData?.os === 'string' ? sensorData.os : null) || 'Linux';
+    const displayOs = (rawOs && typeof rawOs === 'string' && rawOs.length > 0) ? (rawOs.charAt(0).toUpperCase() + rawOs.slice(1)) : 'Linux';
+    const username = (typeof matchedEvent.username === 'string' ? matchedEvent.username : null) || (typeof rawEvent.username === 'string' ? rawEvent.username : null) || 'System/Network';
+    const processName = (typeof matchedEvent.processName === 'string' ? matchedEvent.processName : null) || (typeof rawEvent.process_name === 'string' ? rawEvent.process_name : null) || 'System Process';
+    const commandLine = (typeof matchedEvent.commandLine === 'string' ? matchedEvent.commandLine : null) || (typeof rawEvent.command_line === 'string' ? rawEvent.command_line : null) || 'N/A';
 
     const triggerCopy = (text: string, id: string) => {
         navigator.clipboard.writeText(text);
@@ -656,7 +658,30 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                             Delete
                         </button>
                     )}
+                    
+                    {onDismiss && (
+                        <button
+                            className="btn btn-warning"
+                            onClick={() => setShowExclusionModal(true)}
+                            disabled={isActioning || isDismissed || alert.status === 'suppressed' as string}
+                            style={{
+                                backgroundColor: '#f59e0b',
+                                color: '#0d1527',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                border: 'none',
+                                cursor: isDismissed ? 'not-allowed' : 'pointer',
+                                opacity: isDismissed ? 0.6 : 1
+                            }}
+                        >
+                            <Shield size={15} />
+                            {isDismissed ? 'FP Filter Active' : 'Mark as False Positive'}
+                        </button>
+                    )}
+
                     <button className="btn btn-secondary" onClick={onClose}>Close</button>
+                    
                     {onAcknowledge && (
                         <button
                             className={`btn ${isAcknowledged ? 'btn-success' : 'btn-primary'}`}
@@ -667,6 +692,7 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                             {isAcknowledged ? 'Acknowledged' : isActioning ? 'Processing...' : 'Acknowledge'}
                         </button>
                     )}
+                    
                     {onDismiss && (
                         <button
                             className={`btn ${isDismissed ? 'btn-muted' : 'btn-danger'}`}
@@ -679,6 +705,19 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                     )}
                 </div>
             </div>
+
+            {/* Exclusion Draft Modal */}
+            <ExclusionDraftModal
+                alertId={alert.id}
+                isOpen={showExclusionModal}
+                onClose={() => setShowExclusionModal(false)}
+                onConfirm={async () => {
+                    if (onDismiss) {
+                        await onDismiss(alert);
+                    }
+                    onClose();
+                }}
+            />
         </div>
     );
 }

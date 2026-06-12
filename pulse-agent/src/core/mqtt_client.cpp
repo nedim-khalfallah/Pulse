@@ -9,8 +9,8 @@ namespace pulse {
 
 class PulseMqttClient::Impl {
 public:
-    Impl(const MqttConfig& cfg, const std::string& agent_id)
-        : config_(cfg), agent_id_(agent_id) {
+    Impl(const MqttConfig& cfg, const std::string& agent_id, const std::string& tenant_id)
+        : config_(cfg), agent_id_(agent_id), tenant_id_(tenant_id) {
 
         // port 443 TLS — use ssl:// scheme
         server_uri_ = (cfg.tls ? "ssl://" : "tcp://")
@@ -25,7 +25,7 @@ public:
             client_ = std::make_unique<mqtt::async_client>(server_uri_, config_.client_id);
 
             // LWT — published automatically by broker on ungraceful disconnect
-            std::string lwt_topic = "pulse/agents/" + agent_id_ + "/status";
+            std::string lwt_topic = "pulse/tenant/" + tenant_id_ + "/agents/" + agent_id_ + "/status";
             std::string lwt_payload = R"({"online":false})";
             mqtt::will_options lwt(lwt_topic, lwt_payload, 1, false);
 
@@ -57,6 +57,11 @@ public:
 
             client_->set_connected_handler([this](const std::string&) {
                 connected_ = true;
+                if (is_initial_connect_) {
+                    is_initial_connect_ = false;
+                } else {
+                    reconnect_count_++;
+                }
                 // Re-subscribe to commands topic after reconnect
                 SubscribeCommands();
                 if (conn_ok_cb_) conn_ok_cb_();
@@ -131,14 +136,22 @@ public:
     void SetConnectionSuccessCallback(std::function<void()> cb) {
         conn_ok_cb_ = cb;
     }
+    int GetReconnectCount() const { return reconnect_count_.load(); }
+    void UpdateCredentials(const std::string& username, const std::string& password) {
+        config_.username = username;
+        config_.password = password;
+    }
 
 private:
     MqttConfig  config_;
     std::string agent_id_;
+    std::string tenant_id_;
     std::string server_uri_;
 
     std::unique_ptr<mqtt::async_client> client_;
     std::atomic<bool> connected_{ false };
+    std::atomic<int>  reconnect_count_{ 0 };
+    std::atomic<bool> is_initial_connect_{ true };
 
     std::function<void(const std::string&)> conn_lost_cb_;
     std::function<void()>                   conn_ok_cb_;
@@ -157,9 +170,9 @@ private:
 
 // ── PulseMqttClient public surface ───────────────────────────────────────────
 
-PulseMqttClient::PulseMqttClient(const MqttConfig& cfg, const std::string& agent_id)
-    : impl_(std::make_unique<Impl>(cfg, agent_id)),
-      config_(cfg), agent_id_(agent_id) {}
+PulseMqttClient::PulseMqttClient(const MqttConfig& cfg, const std::string& agent_id, const std::string& tenant_id)
+    : impl_(std::make_unique<Impl>(cfg, agent_id, tenant_id)),
+      config_(cfg), agent_id_(agent_id), tenant_id_(tenant_id) {}
 
 PulseMqttClient::~PulseMqttClient() = default;
 
@@ -186,6 +199,14 @@ void PulseMqttClient::SetConnectionSuccessCallback(std::function<void()> cb) {
 }
 void PulseMqttClient::SetAutoReconnect(bool enabled) {
     auto_reconnect_ = enabled;
+}
+int PulseMqttClient::GetReconnectCount() const {
+    return impl_->GetReconnectCount();
+}
+void PulseMqttClient::UpdateCredentials(const std::string& username, const std::string& password) {
+    config_.username = username;
+    config_.password = password;
+    impl_->UpdateCredentials(username, password);
 }
 
 } // namespace pulse

@@ -68,7 +68,7 @@ export default function ClientsGrid({ clients, loading, onEdit, onView, onToggle
                             </div>
                             <div className="flex items-center gap-2 text-sm text-text-secondary">
                                 <Shield className="w-4 h-4 text-text-tertiary" />
-                                <span><span className="font-semibold text-text-primary">{client.sensors?.filter(s => s.status !== 'decommissioned').length || 0}</span> / {client.maxSensors} Sensors</span>
+                                <span><span className="font-semibold text-text-primary">{client.sensors?.filter((s: any) => s.status !== 'decommissioned').length || 0}</span> / {client.maxSensors} Sensors</span>
                             </div>
                         </div>
 

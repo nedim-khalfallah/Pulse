@@ -143,7 +143,7 @@ export default function UsersTable({ users, loading, onEdit, onToggleStatus, onV
                                                     <Activity className="w-4 h-4" />
                                                 </button>
                                                 <button
-                                                    onClick={() => onToggleStatus(parseInt(user.id), user.isActive)}
+                                                    onClick={() => onToggleStatus(user.id, user.isActive)}
                                                     className={`p-1.5 hover:bg-bg-elevated rounded-lg transition-colors ${user.isActive ? 'text-status-success hover:text-status-critical' : 'text-status-critical hover:text-status-success'}`}
                                                     title={user.isActive ? 'Disable User' : 'Enable User'}
                                                 >

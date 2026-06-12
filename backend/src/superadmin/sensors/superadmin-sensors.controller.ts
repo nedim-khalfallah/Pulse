@@ -74,4 +74,10 @@ export class SuperAdminSensorsController {
     ) {
         return this.superAdminSensorsService.getSensorLogs(+id, limit ? +limit : 100);
     }
+
+    @Post(':id/remote-wipe')
+    @ApiOperation({ summary: 'Send remote wipe command to sensor' })
+    async remoteWipe(@Param('id') id: string) {
+        return this.superAdminSensorsService.remoteWipe(+id);
+    }
 }

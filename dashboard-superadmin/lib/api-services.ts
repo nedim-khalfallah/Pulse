@@ -47,12 +47,12 @@ export const usersService = {
         return response.data;
     },
 
-    async create(data: { clientId: string; email: string; fullName: string; password?: string }) {
+    async create(data: { clientId: string; email: string; fullName: string; password?: string; roleId?: string; mustChangePassword?: boolean }) {
         const response = await apiClient.post('/superadmin/users', data);
         return response.data;
     },
 
-    async update(id: number, data: { email?: string; fullName?: string }) {
+    async update(id: number, data: { email?: string; fullName?: string; clientId?: string; roleId?: string; mustChangePassword?: boolean }) {
         const response = await apiClient.patch(`/superadmin/users/${id}`, data);
         return response.data;
     },
@@ -62,8 +62,8 @@ export const usersService = {
         return response.data;
     },
 
-    async resetPassword(id: number, newPassword: string) {
-        const response = await apiClient.post(`/superadmin/users/${id}/reset-password`, { newPassword });
+    async resetPassword(id: number, newPassword: string, mustChangePassword?: boolean) {
+        const response = await apiClient.post(`/superadmin/users/${id}/reset-password`, { newPassword, mustChangePassword });
         return response.data;
     },
 
@@ -182,8 +182,8 @@ export const clientsService = {
         return response.data;
     },
 
-    async deactivate(id: string) {
-        const response = await apiClient.put(`/superadmin/clients/${id}/deactivate`);
+    async deactivate(id: string, reason?: 'cancelled' | 'payment_failed' | 'manual') {
+        const response = await apiClient.put(`/superadmin/clients/${id}/deactivate`, { reason });
         return response.data;
     },
 
@@ -523,3 +523,93 @@ export const mlService = {
         } catch { return { rule: 0, ml: 0, hybrid: 0, total: 0 }; }
     },
 };
+
+// ============================================
+// Exclusions Service (Super Admin)
+// ============================================
+
+export const exclusionsService = {
+    /**
+     * List all global exclusions (including NSRL/VT and promotions)
+     */
+    async listGlobal(): Promise<any[]> {
+        const response = await apiClient.get('/exclusions/global/list');
+        return Array.isArray(response.data) ? response.data : [];
+    },
+
+    /**
+     * Get auto-enricher stats
+     */
+    async getEnricherStats(): Promise<{
+        queue_depth: number;
+        circl_hits_today: number;
+        vt_pending_count: number;
+        revalidations_due_this_week: number;
+        last_enrichment_at: string;
+        auto_enriched_enabled: boolean;
+    }> {
+        const response = await apiClient.get('/exclusions/superadmin/enricher/stats');
+        return response.data;
+    },
+
+    /**
+     * Create a new global exclusion
+     */
+    async createGlobal(data: {
+        name: string;
+        description?: string;
+        conditions: any;
+        ruleId?: string | null;
+        mlClass?: string | null;
+        source?: string;
+    }): Promise<any> {
+        const response = await apiClient.post('/exclusions/global/create', data);
+        return response.data;
+    },
+
+    /**
+     * Toggle the auto-enriched kill switch
+     */
+    async toggleKillSwitch(enabled: boolean, reason: string): Promise<any> {
+        const response = await apiClient.post('/exclusions/global/kill-switch', { enabled, reason });
+        return response.data;
+    },
+
+    /**
+     * Update a global exclusion (enable/disable, description, name)
+     */
+    async updateExclusion(id: number | string, data: {
+        name?: string;
+        description?: string;
+        conditions?: any;
+        isEnabled?: boolean;
+        reviewNotes?: string;
+    }): Promise<any> {
+        const response = await apiClient.patch(`/exclusions/${id}`, data);
+        return response.data;
+    },
+
+    /**
+     * Delete a global exclusion
+     */
+    async deleteExclusion(id: number | string): Promise<void> {
+        await apiClient.delete(`/exclusions/${id}`);
+    },
+
+    /**
+     * Approve a VirusTotal auto-enrichment candidate
+     */
+    async approveVtPending(id: number | string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/${id}/approve-vt`);
+        return response.data;
+    },
+
+    /**
+     * Reject a VirusTotal auto-enrichment candidate
+     */
+    async rejectVtPending(id: number | string, reason: string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/${id}/reject-vt`, { reason });
+        return response.data;
+    },
+};
+

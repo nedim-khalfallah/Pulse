@@ -26,6 +26,8 @@
         "users": "Users",
         "profile": "Profile",
         "subscription": "Subscription",
+        "settings": "Settings & Billing",
+        "exclusions": "Exclusion Policy",
         "help": "Help",
         "helpAbout": "Help & About",
         "logout": "Logout",

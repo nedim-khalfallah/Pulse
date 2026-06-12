@@ -205,10 +205,11 @@ class TestCorrelationEngine:
     def test_brute_force_correlation(self, correlation_engine):
         """Test detection of brute force attack pattern."""
         # Simulate 10 failed auth attempts
+        matches = []
         for i in range(10):
             event = {
                 "event_id": f"auth-fail-{i}",
-                "event_type": "auth_failure",
+                "event_type": "authentication_failure",
                 "sensor_id": "sensor-001",
                 "source_ip": "192.168.1.100",
                 "timestamp": datetime.now().isoformat(),
@@ -216,6 +217,7 @@ class TestCorrelationEngine:
             matches = correlation_engine.add_event(event)
         
         # Should detect brute force pattern
+        assert len(matches) > 0, "Brute force pattern should trigger matches"
         assert correlation_engine.get_event_count("sensor-001") >= 10
 
     def test_attack_chain_correlation(self, correlation_engine):
@@ -223,55 +225,56 @@ class TestCorrelationEngine:
         # Port scan event
         scan_event = {
             "event_id": "scan-001",
-            "event_type": "port_scan",
+            "event_type": "port_scan_detected",
             "sensor_id": "sensor-001",
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": (datetime.now() - timedelta(seconds=2)).isoformat(),
         }
         correlation_engine.add_event(scan_event)
         
         # Service enumeration event
         enum_event = {
             "event_id": "enum-001",
-            "event_type": "service_enumeration",
+            "event_type": "connection_established",
             "sensor_id": "sensor-001",
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": (datetime.now() - timedelta(seconds=1)).isoformat(),
         }
         correlation_engine.add_event(enum_event)
         
         # Exploit attempt - should trigger correlation
         exploit_event = {
             "event_id": "exploit-001",
-            "event_type": "exploit_attempt",
+            "event_type": "suspicious_traffic",
             "sensor_id": "sensor-001",
             "timestamp": datetime.now().isoformat(),
         }
         matches = correlation_engine.add_event(exploit_event)
         
         # Should detect the attack chain
-        assert len(matches) > 0 or correlation_engine.get_event_count("sensor-001") >= 3
+        assert len(matches) > 0, "Attack chain pattern should trigger matches"
 
     def test_ransomware_correlation(self, correlation_engine):
         """Test detection of ransomware preparation pattern."""
         # Shadow copy deletion
         shadow_event = {
             "event_id": "shadow-001",
-            "event_type": "shadow_copy_deletion",
+            "event_type": "process_created",
             "sensor_id": "sensor-001",
-            "timestamp": datetime.now().isoformat(),
+            "command_line": "vssadmin.exe delete shadows /all /quiet",
+            "timestamp": (datetime.now() - timedelta(seconds=1)).isoformat(),
         }
         correlation_engine.add_event(shadow_event)
         
         # Mass file modification
         encrypt_event = {
             "event_id": "encrypt-001",
-            "event_type": "mass_file_modification",
+            "event_type": "file_modified",
             "sensor_id": "sensor-001",
             "timestamp": datetime.now().isoformat(),
         }
         matches = correlation_engine.add_event(encrypt_event)
         
         # Should detect ransomware pattern
-        assert len(matches) > 0 or correlation_engine.get_event_count() >= 2
+        assert len(matches) > 0, "Ransomware pattern should trigger matches"
 
     def test_event_retention(self, correlation_engine):
         """Test that old events are cleaned up."""

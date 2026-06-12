@@ -134,7 +134,7 @@
   description: "Cobalt Strike C2 beacon detected from {src_ip}"
   severity: "critical"
   sensor_type: "network"
-  event_type: "suspicious_traffic"
+  event_type: "connection_established"
   conditions:
     - field: "details"
       operator: "regex"
@@ -233,7 +233,7 @@
   description: "FTP connection established to external IP: {dst_ip}"
   severity: "low"
   sensor_type: "network"
-  event_type: "ftp_upload"
+  event_type: "connection_established"
   conditions:
     - field: "dst_port"
       operator: "equals"
@@ -360,14 +360,14 @@
   description: "SSH traffic on non-standard port {dst_port}"
   severity: "medium"
   sensor_type: "network"
-  event_type: "suspicious_traffic"
+  event_type: "connection_established"
   conditions:
-    - field: "protocol"
-      operator: "equals"
-      value: "SSH"
     - field: "dst_port"
-      operator: "!="
+      operator: "not_equals"
       value: 22
+    - field: "details"
+      operator: "contains"
+      value: "SSH"
   recommended_actions:
     - "Verify legitimate SSH usage"
     - "Check for tunneling/pivoting"
@@ -434,7 +434,7 @@
   event_type: "connection_established"
   conditions:
     - field: "dst_port"
-      operator: "!="
+      operator: "not_equals"
       value: 22
     - field: "details"
       operator: "contains"
@@ -487,33 +487,12 @@
     - "web_attack"
     - "xss"
 
-- id: "NET-022"
-  name: "HTTP CONNECT Tunnel"
-  description: "HTTP CONNECT tunneling from {src_ip}"
-  severity: "low"
-  sensor_type: "network"
-  event_type: "http_request"
-  conditions:
-    - field: "method"
-      operator: "equals"
-      value: "CONNECT"
-  recommended_actions:
-    - "Investigate tunneling target"
-    - "Check for data exfiltration"
-    - "Review proxy policies"
-  tags:
-    - "tunneling"
-    - "proxy"
-  mitre_attack:
-    tactic: "Command and Control"
-    technique: "T1572 - Protocol Tunneling"
-
 - id: "NET-023"
   name: "UDP Amplification Attack"
   description: "UDP amplification attack via port {dst_port} from {src_ip}"
   severity: "high"
   sensor_type: "network"
-  event_type: "udp_flow"
+  event_type: "suspicious_traffic"
   conditions:
     - field: "details"
       operator: "contains"

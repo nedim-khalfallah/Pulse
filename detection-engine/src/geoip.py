@@ -17,6 +17,7 @@ Design notes
 
 import ipaddress
 import logging
+import functools
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -32,7 +33,12 @@ _PRIVATE_NETWORKS = [
     ipaddress.ip_network("fe80::/10"),
     ipaddress.ip_network("169.254.0.0/16"),  # link-local
     ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("fc00::/7"),         # IPv6 ULA
 ]
+
+# Global reader references to support lru_cache on module-level lookup function
+_COUNTRY_READER = None
+_ASN_READER = None
 
 
 def _is_private(ip_str: str) -> bool:
@@ -42,6 +48,38 @@ def _is_private(ip_str: str) -> bool:
         return any(addr in net for net in _PRIVATE_NETWORKS)
     except ValueError:
         return True  # Treat invalid IPs as private (skip)
+
+
+@functools.lru_cache(maxsize=4096)
+def _lookup(ip: str) -> Optional[Dict[str, Any]]:
+    """
+    Perform country + ASN lookup for a single IP address.
+
+    Returns a dict of geo fields, or None on any error.
+    """
+    if not _COUNTRY_READER or not _ASN_READER:
+        return None
+
+    result: Dict[str, Any] = {}
+
+    try:
+        country_resp = _COUNTRY_READER.country(ip)
+        result["source_country"] = country_resp.country.name or "Unknown"
+        result["source_country_code"] = country_resp.country.iso_code or "XX"
+    except Exception:
+        # AddressNotFoundError or similar — not in the database
+        result["source_country"] = "Unknown"
+        result["source_country_code"] = "XX"
+
+    try:
+        asn_resp = _ASN_READER.asn(ip)
+        result["source_asn"] = asn_resp.autonomous_system_number
+        result["source_asn_org"] = asn_resp.autonomous_system_organization or "Unknown"
+    except Exception:
+        result["source_asn"] = None
+        result["source_asn_org"] = "Unknown"
+
+    return result
 
 
 class GeoIPEnricher:
@@ -74,10 +112,10 @@ class GeoIPEnricher:
     def _open_databases(self, country_db: str, asn_db: str):
         """Open MaxMind MMDB readers. Logs a warning and disables self on failure."""
         try:
-            import maxminddb  # geoip2 package provides this
+            import geoip2.database
         except ImportError:
             logger.warning(
-                "[geoip] maxminddb not installed — install geoip2 package. "
+                "[geoip] geoip2 package not installed. "
                 "Geo-IP enrichment disabled."
             )
             return
@@ -95,10 +133,11 @@ class GeoIPEnricher:
             return
 
         try:
-            import geoip2.database
-
-            self._country_reader = geoip2.database.Reader(str(country_path))
-            self._asn_reader = geoip2.database.Reader(str(asn_path))
+            global _COUNTRY_READER, _ASN_READER
+            _COUNTRY_READER = geoip2.database.Reader(str(country_path))
+            _ASN_READER = geoip2.database.Reader(str(asn_path))
+            self._country_reader = _COUNTRY_READER
+            self._asn_reader = _ASN_READER
             self._enabled = True
             logger.info(
                 f"[geoip] Databases loaded — country={country_path.name}, "
@@ -118,6 +157,8 @@ class GeoIPEnricher:
             source_country_code — ISO 3166-1 alpha-2, e.g. "US"
             source_asn          — AS number, e.g. 15169
             source_asn_org      — Organisation name, e.g. "GOOGLE"
+            destination_country - e.g. "United States"
+            ...
 
         Host events and private IPs are returned unchanged.
         """
@@ -131,53 +172,38 @@ class GeoIPEnricher:
 
         # Resolve source IP — network events use src_ip
         src_ip = event.get("src_ip") or event.get("source_ip")
-        if not src_ip or _is_private(str(src_ip)):
-            return event
+        if src_ip and not _is_private(str(src_ip)):
+            geo_src = _lookup(str(src_ip))
+            if geo_src:
+                event.update(geo_src)
 
-        geo = self._lookup(str(src_ip))
-        if geo:
-            event.update(geo)
+        # Resolve destination IP
+        dst_ip = event.get("dst_ip") or event.get("destination_ip")
+        if dst_ip and not _is_private(str(dst_ip)):
+            geo_dst = _lookup(str(dst_ip))
+            if geo_dst:
+                geo_dst_mapped = {
+                    "destination_country": geo_dst.get("source_country"),
+                    "destination_country_code": geo_dst.get("source_country_code"),
+                    "destination_asn": geo_dst.get("source_asn"),
+                    "destination_asn_org": geo_dst.get("source_asn_org"),
+                }
+                event.update(geo_dst_mapped)
 
         return event
-
-    # ── Internal lookup ────────────────────────────────────────────────────────
-
-    def _lookup(self, ip: str) -> Optional[Dict[str, Any]]:
-        """
-        Perform country + ASN lookup for a single IP address.
-
-        Returns a dict of geo fields, or None on any error.
-        """
-        result: Dict[str, Any] = {}
-
-        try:
-            country_resp = self._country_reader.country(ip)
-            result["source_country"] = country_resp.country.name or "Unknown"
-            result["source_country_code"] = country_resp.country.iso_code or "XX"
-        except Exception:
-            # AddressNotFoundError or similar — not in the database
-            result["source_country"] = "Unknown"
-            result["source_country_code"] = "XX"
-
-        try:
-            asn_resp = self._asn_reader.asn(ip)
-            result["source_asn"] = asn_resp.autonomous_system_number
-            result["source_asn_org"] = asn_resp.autonomous_system_organization or "Unknown"
-        except Exception:
-            result["source_asn"] = None
-            result["source_asn_org"] = "Unknown"
-
-        return result if result else None
 
     # ── Lifecycle ──────────────────────────────────────────────────────────────
 
     def close(self):
         """Close the MaxMind database readers."""
         try:
+            global _COUNTRY_READER, _ASN_READER
             if self._country_reader:
                 self._country_reader.close()
             if self._asn_reader:
                 self._asn_reader.close()
+            _COUNTRY_READER = None
+            _ASN_READER = None
         except Exception:
             pass
 

@@ -25,6 +25,18 @@ public sealed class ProvisionResponse
 
     [JsonPropertyName("mqtt_tls")]
     public bool MqttTls { get; init; } = true;
+
+    [JsonPropertyName("api_key")]
+    public string ApiKey { get; init; } = string.Empty;
+
+    [JsonPropertyName("api_url")]
+    public string ApiUrl { get; init; } = string.Empty;
+
+    [JsonPropertyName("dashboard_url")]
+    public string DashboardUrl { get; init; } = string.Empty;
+
+    [JsonPropertyName("feature_flags")]
+    public FeatureFlagsSection FeatureFlags { get; init; } = new();
 }
 
 /// <summary>
@@ -40,8 +52,20 @@ public sealed class AgentConfig
     [JsonPropertyName("tenant_id")]
     public string TenantId { get; set; } = string.Empty;
 
+    [JsonPropertyName("api_key")]
+    public string ApiKey { get; set; } = string.Empty;
+
+    [JsonPropertyName("api_url")]
+    public string ApiUrl { get; set; } = string.Empty;
+
+    [JsonPropertyName("dashboard_url")]
+    public string DashboardUrl { get; set; } = string.Empty;
+
     [JsonPropertyName("mqtt")]
     public MqttSection Mqtt { get; set; } = new();
+
+    [JsonPropertyName("feature_flags")]
+    public FeatureFlagsSection FeatureFlags { get; set; } = new();
 }
 
 public sealed class MqttSection
@@ -60,4 +84,19 @@ public sealed class MqttSection
 
     [JsonPropertyName("mqtt_tls")]
     public bool MqttTls { get; set; } = true;
+}
+
+public sealed class FeatureFlagsSection
+{
+    [JsonPropertyName("deception_manager")]
+    public bool DeceptionManager { get; set; }
+
+    [JsonPropertyName("dns_proxy")]
+    public bool DnsProxy { get; set; }
+
+    [JsonPropertyName("file_monitoring")]
+    public bool FileMonitoring { get; set; }
+
+    [JsonPropertyName("threat_intel_sync")]
+    public bool ThreatIntelSync { get; set; }
 }

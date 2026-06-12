@@ -24,7 +24,13 @@ function AuthGuard({ children, isLoginPage }: { children: ReactNode; isLoginPage
         if (!isAuthenticated && !isLoginPage) {
             router.replace('/login');
         } else if (isAuthenticated && isLoginPage) {
-            router.replace('/');
+            const urlParams = new URLSearchParams(window.location.search);
+            const redirectUrl = urlParams.get('redirect');
+            if (redirectUrl && redirectUrl.startsWith('/')) {
+                router.replace(redirectUrl);
+            } else {
+                router.replace('/');
+            }
         }
     }, [isAuthenticated, isLoading, isLoginPage, router]);
 
@@ -732,8 +738,8 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
                                 <ScrollSidebar />
                                 <MainWrapper>
                                     <main style={{
-                                        marginTop: 'var(--navbar-height)',
-                                        minHeight: 'calc(100vh - var(--navbar-height))'
+                                        marginTop: 'calc(var(--navbar-height) + 1.5rem)',
+                                        minHeight: 'calc(100vh - var(--navbar-height) - 1.5rem)'
                                     }}>
                                         {children}
                                     </main>

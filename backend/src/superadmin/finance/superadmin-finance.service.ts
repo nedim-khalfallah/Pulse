@@ -24,6 +24,8 @@ export class SuperAdminFinanceService implements OnModuleInit {
             await this.dataSource.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS "add_ons" JSONB;`);
             await this.dataSource.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS "discount_amount" DOUBLE PRECISION DEFAULT 0;`);
             await this.dataSource.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS "discount_type" VARCHAR(50) DEFAULT 'fixed';`);
+            await this.dataSource.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS "stripe_customer_id" VARCHAR(255);`);
+            await this.dataSource.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS "stripe_subscription_id" VARCHAR(255);`);
             console.log('Successfully checked/added columns to clients table.');
             
             await this.dataSource.query(`

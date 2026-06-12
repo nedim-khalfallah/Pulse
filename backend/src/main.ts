@@ -8,6 +8,7 @@ import { DbLogger } from './common/logger/db-logger';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
+    rawBody: true,
   });
 
   // Enable database backed logger

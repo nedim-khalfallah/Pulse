@@ -54,7 +54,15 @@ bool ThreatIntelSync::SyncNow() {
 
     if (DownloadFilter(url, DEFAULT_DEST_PATH)) {
         WindowsService::LogInfo("[ThreatIntelSync] Bloom filter downloaded successfully. Reloading...");
-        return filter_->LoadFromFile(DEFAULT_DEST_PATH);
+        if (filter_->LoadFromFile(DEFAULT_DEST_PATH)) {
+            SYSTEMTIME st;
+            GetSystemTime(&st);
+            char buffer[32];
+            sprintf_s(buffer, "%04d-%02d-%02dT%02d:%02d:%02dZ", 
+                      st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+            last_sync_time_ = buffer;
+            return true;
+        }
     }
 
     WindowsService::LogError("[ThreatIntelSync] Failed to download threat intel bloom filter");

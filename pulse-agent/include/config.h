@@ -83,6 +83,21 @@ struct LoggingConfig {
         "C:\\ProgramData\\MediteraSec\\Pulse\\logs\\agent.log";
 };
 
+// ── Alert Policy ─────────────────────────────────────────────────────────────
+struct AlertPolicyConfig {
+    bool suppress_low = false;
+    int  throttle_medium_batch_multiplier = 1;
+    bool escalate_critical_immediately = true;
+};
+
+// ── Feature Flags ─────────────────────────────────────────────────────────────
+struct FeatureFlagsConfig {
+    bool deception_manager = true;
+    bool dns_proxy         = true;
+    bool file_monitoring   = true;
+    bool threat_intel_sync = true;
+};
+
 // ── Root agent config (written by WPF wizard) ────────────────────────────────
 // File location: C:\ProgramData\MediteraSec\Pulse\agent_config.json
 struct AgentConfig {
@@ -91,6 +106,7 @@ struct AgentConfig {
     std::string tenant_id;
     std::string api_key;
     std::string api_url;
+    std::string dashboard_url; // Wait, dashboard_url is also here in C#
 
     // MQTT (from provisioning response)
     MqttConfig mqtt;
@@ -101,6 +117,8 @@ struct AgentConfig {
     HostCollectorsConfig     host_collectors;
     NetworkAnalyzersConfig   network_analyzers;
     LoggingConfig            logging;
+    AlertPolicyConfig        alert_policy;
+    FeatureFlagsConfig       feature_flags;
 };
 
 

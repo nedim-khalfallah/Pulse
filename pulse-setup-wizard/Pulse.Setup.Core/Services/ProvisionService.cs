@@ -139,6 +139,9 @@ public sealed class ProvisionService
         {
             AgentId  = r.AgentId,
             TenantId = r.TenantId,
+            ApiKey   = r.ApiKey,
+            ApiUrl   = r.ApiUrl,
+            DashboardUrl = r.DashboardUrl,
             Mqtt = new MqttSection
             {
                 MqttHost     = r.MqttHost,
@@ -146,12 +149,43 @@ public sealed class ProvisionService
                 MqttUsername = r.MqttUsername,
                 MqttPassword = r.MqttPassword,
                 MqttTls      = r.MqttTls,
-            }
+            },
+            FeatureFlags = r.FeatureFlags
         };
 
         var opts = new JsonSerializerOptions { WriteIndented = true };
         var json = JsonSerializer.Serialize(config, opts);
         await File.WriteAllTextAsync(ConfigPath, json, ct);
+
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var fileInfo = new FileInfo(ConfigPath);
+                var fileSecurity = new System.Security.AccessControl.FileSecurity();
+                fileSecurity.SetAccessRuleProtection(true, false);
+
+                var systemSid = new System.Security.Principal.SecurityIdentifier(
+                    System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+                fileSecurity.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                    systemSid,
+                    System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.AccessControlType.Allow));
+
+                var adminSid = new System.Security.Principal.SecurityIdentifier(
+                    System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null);
+                fileSecurity.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                    adminSid,
+                    System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.AccessControlType.Allow));
+
+                fileInfo.SetAccessControl(fileSecurity);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Security] Warning: Failed to set ACLs on config file: {ex.Message}");
+            }
+        }
     }
 }
 

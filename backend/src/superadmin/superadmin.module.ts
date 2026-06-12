@@ -13,6 +13,7 @@ import { SuperAdminFinanceService } from './finance/superadmin-finance.service';
 import { GlobalConfigModule } from './config/global-config.module';
 import { HealthModule } from './health/health.module';
 import { AlertsModule } from '../alerts/alerts.module';
+import { AgentsModule } from '../agents/agents.module';
 import { User } from '../users/entities/user.entity';
 import { UserCredential } from '../users/entities/user-credential.entity';
 import { UserRole } from '../users/entities/user-role.entity';
@@ -31,6 +32,7 @@ import { AgentVersionConfig } from '../agents/entities/agent-version-config.enti
         GlobalConfigModule,
         HealthModule,
         AlertsModule,
+        AgentsModule,
         TypeOrmModule.forFeature([
             User,
             UserCredential,

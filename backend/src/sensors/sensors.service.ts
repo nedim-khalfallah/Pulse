@@ -1,6 +1,6 @@
-import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, Logger, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull, MoreThanOrEqual } from 'typeorm';
+import { Repository, IsNull, MoreThanOrEqual, DataSource } from 'typeorm';
 import { Sensor } from './entities/sensor.entity';
 import { SensorMetadata } from './entities/sensor-metadata.entity';
 import { RegisterSensorDto } from './dto/register-sensor.dto';
@@ -24,7 +24,12 @@ export class SensorsService {
         private telemetryRepository: Repository<TelemetryEvent>,
         @InjectRepository(AgentVersionConfig)
         private versionConfigRepository: Repository<AgentVersionConfig>,
+        private dataSource: DataSource,
     ) { }
+
+    get sensorRepo() {
+        return this.sensorsRepository;
+    }
 
     /**
      * Compare two semver strings. Returns true if sensorVersion is strictly
@@ -57,6 +62,16 @@ export class SensorsService {
         if (!client) {
             this.logger.warn(`Invalid API key used from IP: ${ipAddress}`);
             throw new UnauthorizedException('Invalid API key');
+        }
+
+        // Verify subscription status
+        if (client.isActive === false || client.subscriptionStatus === 'suspended' || client.subscriptionStatus === 'cancelled') {
+            this.logger.warn(`Registration rejected for client ${client.slug} due to inactive subscription: status=${client.subscriptionStatus}`);
+            throw new HttpException('Payment Required: Subscription is inactive or suspended', HttpStatus.PAYMENT_REQUIRED);
+        }
+
+        if (client.subscriptionStatus === 'grace_period') {
+            this.logger.warn(`Registration allowed with warning: Client ${client.slug} is in grace period`);
         }
 
         // Verify client slug matches
@@ -278,25 +293,69 @@ export class SensorsService {
     }
 
     /**
-     * Sensor heartbeat - validates client ownership
+     * Sensor heartbeat - validates client ownership and subscription status
      */
-    async heartbeat(clientId: string, id: number, ipAddress?: string): Promise<void> {
+    async heartbeat(clientId: string, id: number, ipAddress?: string): Promise<any> {
+        const client = await this.sensorsRepository.manager.getRepository(Client).findOne({
+            where: { id: clientId, deletedAt: IsNull() }
+        });
+
+        if (!client) {
+            throw new BadRequestException(`Client with ID ${clientId} not found`);
+        }
+
         const sensor = await this.sensorsRepository.findOne({
             where: { id, clientId }
         });
-        if (sensor) {
+        if (!sensor) {
+            throw new BadRequestException(`Sensor with ID ${id} not found`);
+        }
+
+        if (client.isActive === false || client.subscriptionStatus === 'suspended') {
+            sensor.status = 'suspended';
+            sensor.lastHeartbeatAt = new Date();
+            sensor.lastSeenAt = new Date();
+            if (ipAddress) sensor.ipAddress = ipAddress;
+            await this.sensorsRepository.save(sensor);
+            return { suspended: true, message: 'Your organization\'s subscription is suspended. Contact support@mediterasec.com.' };
+        }
+
+        if (client.subscriptionStatus === 'cancelled') {
+            sensor.status = 'decommissioned';
+            sensor.lastHeartbeatAt = new Date();
+            sensor.lastSeenAt = new Date();
+            if (ipAddress) sensor.ipAddress = ipAddress;
+            await this.sensorsRepository.save(sensor);
+            return { decommissioned: true };
+        }
+
+        if (client.subscriptionStatus === 'grace_period') {
+            let daysRemaining = 0;
+            if (client.gracePeriodEndsAt) {
+                const msLeft = client.gracePeriodEndsAt.getTime() - new Date().getTime();
+                daysRemaining = Math.max(0, Math.ceil(msLeft / (1000 * 60 * 60 * 24)));
+            }
             sensor.lastHeartbeatAt = new Date();
             sensor.lastSeenAt = new Date();
             sensor.status = 'active';
             if (ipAddress) sensor.ipAddress = ipAddress;
             await this.sensorsRepository.save(sensor);
+            return { status: 'ok', message: 'Heartbeat received', gracePeriod: true, daysRemaining };
         }
+
+        sensor.lastHeartbeatAt = new Date();
+        sensor.lastSeenAt = new Date();
+        sensor.status = 'active';
+        if (ipAddress) sensor.ipAddress = ipAddress;
+        await this.sensorsRepository.save(sensor);
+
+        return { status: 'ok', message: 'Heartbeat received' };
     }
 
     /**
      * Enable or disable a sensor - validates client ownership
      */
-    async setStatus(clientId: string, id: number, status: 'active' | 'inactive'): Promise<Sensor> {
+    async setStatus(clientId: string, id: number, status: string): Promise<Sensor> {
         const sensor = await this.sensorsRepository.findOne({
             where: { id, clientId, deletedAt: IsNull() },
         });
@@ -320,6 +379,40 @@ export class SensorsService {
         sensor.deletedAt = new Date();
         sensor.status = 'decommissioned';
         await this.sensorsRepository.save(sensor);
+    }
+
+    /**
+     * Get paginated audit log for a sensor
+     */
+    async getAuditLog(clientId: string, id: number, page = 1, limit = 50) {
+        const sensor = await this.findOne(clientId, id);
+        if (!sensor) {
+            throw new NotFoundException(`Sensor ${id} not found`);
+        }
+
+        const offset = (page - 1) * limit;
+
+        const [logs, total] = await Promise.all([
+            this.dataSource.query(
+                `SELECT event_type as "eventType", event_data as "eventData", occurred_at as "occurredAt"
+                 FROM sensor_audit_logs 
+                 WHERE sensor_id = $1 
+                 ORDER BY occurred_at DESC 
+                 LIMIT $2 OFFSET $3`,
+                [sensor.serialNumber, limit, offset]
+            ),
+            this.dataSource.query(
+                `SELECT COUNT(*)::int as count FROM sensor_audit_logs WHERE sensor_id = $1`,
+                [sensor.serialNumber]
+            )
+        ]);
+
+        return {
+            data: logs,
+            total: total[0]?.count || 0,
+            page,
+            limit,
+        };
     }
 }
 

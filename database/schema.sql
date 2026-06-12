@@ -33,7 +33,8 @@ CREATE TYPE sensor_status AS ENUM (
     'inactive',             -- Sensor is offline
     'maintenance',          -- Sensor under maintenance
     'error',                -- Sensor experiencing errors
-    'decommissioned'        -- Sensor permanently offline
+    'decommissioned',       -- Sensor permanently offline
+    'learning'              -- New sensor in baseline learning mode (days 1-14)
 );
 
 -- Alert severity levels (NIST/SANS standard)
@@ -756,6 +757,107 @@ CREATE TRIGGER update_global_config_updated_at
     EXECUTE FUNCTION update_updated_at_column();
 
 COMMENT ON TABLE global_config IS 'Global system policies, limits, and core engine configurations';
+
+-- ===================================================================
+-- DOMAIN 11: FALSE POSITIVE PREVENTION — CLIENT EXCLUSIONS
+-- ===================================================================
+
+-- Per-client pre-detection filter rules.
+-- Loaded by FilterEngine BEFORE the rule engine and ML detector.
+-- Eliminates known-benign events before any CPU is spent on them.
+--
+-- Scoping:
+--   client_id = NULL, sensor_id = NULL  → global (all clients, all sensors)
+--   client_id = X,    sensor_id = NULL  → applies to all sensors for client X
+--   client_id = X,    sensor_id = Y    → single sensor override
+--
+-- Lifecycle:
+--   shadow_until set → observe mode: events pass but are tagged
+--   shadow_until expires → enforce mode: events are silently dropped
+--   hit_count tracked → analytics: stale rules auto-archived after 90 days
+--   revalidate_after reached → ExclusionEnricher re-checks hash with source API
+
+CREATE TABLE client_exclusions (
+    id                BIGSERIAL PRIMARY KEY,
+
+    -- Scope
+    client_id         BIGINT REFERENCES clients(id) ON DELETE CASCADE,
+    sensor_id         BIGINT REFERENCES sensors(id) ON DELETE CASCADE,
+
+    -- Identity
+    name              VARCHAR(255) NOT NULL,
+    description       TEXT,
+
+    -- Optional scope limiters
+    rule_id           VARCHAR(100),
+    ml_class          VARCHAR(100),
+
+    -- Match conditions (same DSL as rule_engine.py)
+    conditions        JSONB NOT NULL,
+
+    -- Source tracking
+    source            VARCHAR(50) NOT NULL DEFAULT 'manual',
+
+    -- Shadow mode
+    shadow_until      TIMESTAMP NULL,
+
+    -- Anti-poisoning / Review
+    auto_approved     BOOLEAN NOT NULL DEFAULT false,
+    review_notes      TEXT,
+    reviewed_by       BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    reviewed_at       TIMESTAMP NULL,
+
+    -- Analytics
+    hit_count         BIGINT NOT NULL DEFAULT 0,
+    last_hit_at       TIMESTAMP NULL,
+    last_reviewed_at  TIMESTAMP NULL,
+
+    -- Re-validation (auto-enriched only)
+    revalidate_after  TIMESTAMP NULL,
+    expires_at        TIMESTAMP NULL,
+
+    -- Lifecycle
+    is_enabled        BOOLEAN NOT NULL DEFAULT true,
+    created_by        BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at        TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    -- Constraints
+    CONSTRAINT ce_source_valid CHECK (
+        source IN ('manual', 'from_alert', 'api_circl', 'api_virustotal', 'cross_client')
+    ),
+    CONSTRAINT ce_name_not_empty CHECK (char_length(trim(name)) > 0),
+    CONSTRAINT ce_conditions_not_empty CHECK (conditions != '{}'::jsonb)
+);
+
+CREATE INDEX idx_ce_client         ON client_exclusions(client_id);
+CREATE INDEX idx_ce_sensor         ON client_exclusions(sensor_id);
+CREATE INDEX idx_ce_enabled        ON client_exclusions(is_enabled) WHERE is_enabled = true;
+CREATE INDEX idx_ce_source         ON client_exclusions(source);
+CREATE INDEX idx_ce_shadow         ON client_exclusions(shadow_until);
+CREATE INDEX idx_ce_revalidate     ON client_exclusions(revalidate_after) WHERE revalidate_after IS NOT NULL;
+CREATE INDEX idx_ce_conditions     ON client_exclusions USING GIN (conditions);
+CREATE INDEX idx_ce_client_enabled ON client_exclusions(client_id, is_enabled) WHERE is_enabled = true;
+CREATE INDEX idx_ce_last_hit       ON client_exclusions(last_hit_at) WHERE is_enabled = true;
+
+CREATE OR REPLACE FUNCTION update_client_exclusions_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trigger_ce_updated_at
+    BEFORE UPDATE ON client_exclusions
+    FOR EACH ROW
+    EXECUTE FUNCTION update_client_exclusions_updated_at();
+
+COMMENT ON TABLE client_exclusions IS
+    'Per-client pre-detection filter rules loaded by FilterEngine before '
+    'the rule engine and ML detector. Global rules have client_id = NULL '
+    '(super_admin only). Supports shadow mode, auto-enrichment, cross-client '
+    'pattern promotion, and emergency kill switch via global_config.';
 
 -- ===================================================================
 -- END OF SCHEMA

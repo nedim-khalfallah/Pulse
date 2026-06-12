@@ -31,12 +31,51 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     // Initialize auth state from local storage
     useEffect(() => {
-        const initAuth = () => {
-            const token = getToken();
-            const savedUser = getUser();
+        const initAuth = async () => {
+            let token = null;
+            if (typeof window !== 'undefined') {
+                const urlParams = new URLSearchParams(window.location.search);
+                const queryToken = urlParams.get('token');
+                if (queryToken) {
+                    token = queryToken;
+                    setToken(queryToken);
+                    
+                    // Remove the token from the URL, but keep other query parameters like redirect
+                    const redirect = urlParams.get('redirect');
+                    const cleanUrl = window.location.pathname + (redirect ? `?redirect=${encodeURIComponent(redirect)}` : '');
+                    window.history.replaceState({}, document.title, cleanUrl);
+                }
+            }
 
-            if (token && savedUser) {
-                setUser(savedUser);
+            if (!token) {
+                token = getToken();
+            }
+
+            if (token) {
+                try {
+                    const profile = await authService.getProfile();
+                    const userData: User = {
+                        id: (profile as any).userId?.toString() || (profile as any).id?.toString(),
+                        username: (profile as any).fullName || (profile as any).username,
+                        email: profile.email,
+                        role: 'admin',
+                        lastLogin: new Date().toISOString(),
+                        createdAt: new Date().toISOString(),
+                        clientId: (profile as any).clientId,
+                        clientName: (profile as any).clientName,
+                    };
+                    saveUser(userData);
+                    setUser(userData);
+                } catch (error) {
+                    console.error('Failed to validate SSO token or restore session:', error);
+                    clearAuth();
+                    setUser(null);
+                }
+            } else {
+                const savedUser = getUser();
+                if (savedUser) {
+                    setUser(savedUser);
+                }
             }
 
             setIsLoading(false);

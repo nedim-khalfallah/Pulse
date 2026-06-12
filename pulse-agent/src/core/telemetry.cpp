@@ -78,6 +78,9 @@ std::vector<uint8_t> HostBatch::Serialize() const {
         ev1["username"]         = e.username;
         ev1["session_id"]       = e.session_id;
         ev1["process_name"]     = proc_name;
+        ev1["process_hash"]            = e.process_hash;
+        ev1["process_signature_valid"] = e.process_signature_valid;
+        ev1["process_publisher"]       = e.process_publisher;
         // Aliases for Sigma rules
         ev1["CommandLine"]      = e.command_line;
         ev1["Image"]            = e.executable_path;
@@ -151,6 +154,18 @@ nlohmann::json TcpConnectionEvent::ToJson() const {
     j["process_id"]    = process_id;
     j["process_name"]  = process_name;
     j["protocol"]      = protocol;
+    
+    // ML flow features
+    j["duration"]      = duration;
+    j["src_bytes"]     = src_bytes;
+    j["dst_bytes"]     = dst_bytes;
+    j["src_pkts"]      = src_pkts;
+    j["dst_pkts"]      = dst_pkts;
+    j["pkt_len_mean"]  = pkt_len_mean;
+    j["pkt_len_std"]   = pkt_len_std;
+    j["iat_mean"]      = iat_mean;
+    j["iat_std"]       = iat_std;
+    
     return j;
 }
 

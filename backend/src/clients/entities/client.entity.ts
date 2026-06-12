@@ -84,6 +84,24 @@ export class Client {
     @Column({ name: 'expires_at', type: 'timestamp', nullable: true })
     expiresAt: Date | null;
 
+    @Column({ name: 'grace_period_ends_at', type: 'timestamp', nullable: true })
+    gracePeriodEndsAt: Date | null;
+
+    @Column({ name: 'suspended_at', type: 'timestamp', nullable: true })
+    suspendedAt: Date | null;
+
+    @Column({ name: 'cancelled_at', type: 'timestamp', nullable: true })
+    cancelledAt: Date | null;
+
+    @Column({ name: 'suspension_reason', type: 'varchar', length: 100, nullable: true })
+    suspensionReason: string | null;
+
+    @Column({ name: 'dunning_emails_sent', type: 'int', default: 0 })
+    dunningEmailsSent: number;
+
+    @Column({ name: 'dashboard_read_only', type: 'boolean', default: false })
+    dashboardReadOnly: boolean;
+
     // Telemetry Storage Settings
     @Column({ name: 'store_telemetry_events', type: 'boolean', default: false })
     storeTelemetryEvents: boolean;
@@ -92,6 +110,12 @@ export class Client {
     telemetryRetentionDays: number;
 
     // API Key for Sensor Auto-Registration
+    @Column({ name: 'stripe_customer_id', type: 'varchar', nullable: true })
+    stripeCustomerId: string | null;
+
+    @Column({ name: 'stripe_subscription_id', type: 'varchar', nullable: true })
+    stripeSubscriptionId: string | null;
+
     @Column({ name: 'api_key', type: 'varchar', nullable: true, unique: true })
     apiKey: string | null;
 

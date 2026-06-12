@@ -67,6 +67,111 @@ _DEFAULT_RULE_PATHS = [
 ]
 
 
+# Tokenizer and AST parser for Sigma condition expressions
+def tokenize(expr: str) -> List[Tuple[str, str]]:
+    token_spec = [
+        ('LPAR', r'\('),
+        ('RPAR', r'\)'),
+        ('AND', r'\b[aA][nN][dD]\b'),
+        ('OR', r'\b[oO][rR]\b'),
+        ('NOT', r'\b[nN][oO][tT]\b'),
+        ('QUANTIFIER', r'\b(?:1|[aA][nN][yY]|[aA][lL][lL])\s+[oO][fF]\b'),
+        ('IDENTIFIER', r'[a-zA-Z0-9_*?]+'),
+        ('SKIP', r'\s+'),
+    ]
+    tok_regex = '|'.join(f'(?P<{name}>{pattern})' for name, pattern in token_spec)
+    tokens = []
+    for mo in re.finditer(tok_regex, expr):
+        kind = mo.lastgroup
+        val = mo.group(kind)
+        if kind == 'SKIP':
+            continue
+        tokens.append((kind, val))
+    return tokens
+
+
+class Parser:
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.pos = 0
+
+    def peek(self):
+        if self.pos < len(self.tokens):
+            return self.tokens[self.pos]
+        return None
+
+    def consume(self, expected_kind=None):
+        tok = self.peek()
+        if not tok:
+            raise ValueError("Unexpected end of expression")
+        if expected_kind and tok[0] != expected_kind:
+            raise ValueError(f"Expected {expected_kind}, got {tok[0]}")
+        self.pos += 1
+        return tok
+
+    def parse(self):
+        node = self.parse_expression()
+        if self.peek() is not None:
+            raise ValueError(f"Unexpected token at end: {self.peek()[1]}")
+        return node
+
+    def parse_expression(self):
+        node = self.parse_term()
+        while self.peek() and self.peek()[0] == 'OR':
+            self.consume()
+            right = self.parse_term()
+            node = {
+                "group_operator": "or",
+                "conditions": [node, right]
+            }
+        return node
+
+    def parse_term(self):
+        node = self.parse_factor()
+        while self.peek() and self.peek()[0] == 'AND':
+            self.consume()
+            right = self.parse_factor()
+            node = {
+                "group_operator": "and",
+                "conditions": [node, right]
+            }
+        return node
+
+    def parse_factor(self):
+        tok = self.peek()
+        if not tok:
+            raise ValueError("Unexpected end of expression")
+
+        if tok[0] == 'NOT':
+            self.consume()
+            sub = self.parse_factor()
+            return {
+                "group_operator": "not",
+                "conditions": [sub]
+            }
+        elif tok[0] == 'QUANTIFIER':
+            quant_tok = self.consume()
+            target_tok = self.consume('IDENTIFIER')
+            return {
+                "type": "quantifier",
+                "quantifier": quant_tok[1].lower(),
+                "target": target_tok[1]
+            }
+        elif tok[0] == 'IDENTIFIER':
+            id_tok = self.consume()
+            return {
+                "type": "selection",
+                "name": id_tok[1]
+            }
+        elif tok[0] == 'LPAR':
+            self.consume()
+            node = self.parse_expression()
+            self.consume('RPAR')
+            return node
+        else:
+            raise ValueError(f"Unexpected token: {tok[1]}")
+
+
 class SigmaSyncService:
     """
     Fetches Sigma rules from SigmaHQ/sigma and writes pending records to DB.
@@ -305,53 +410,214 @@ class SigmaSyncService:
         self, detection: dict, logsource: dict
     ) -> List[Dict[str, Any]]:
         """
-        Best-effort conversion of a Sigma detection block to Pulse conditions.
-        Supports simple keyword/field-value selections.  Complex aggregations
-        or near-temporal expressions are simplified to a single placeholder.
+        Convert Sigma detection block to nested Pulse conditions by parsing the boolean condition.
         """
-        conditions = []
-
-        for key, value in detection.items():
-            if key in ("condition", "timeframe", "falsepositives"):
+        # Parse all selections
+        selections_map = {}
+        all_selection_names = []
+        
+        for name, value in detection.items():
+            if name in ("condition", "timeframe", "falsepositives"):
                 continue
+            
+            all_selection_names.append(name)
+            
+            # Helper to parse values with modifiers
+            def parse_sigma_value(val: Any, modifiers: List[str]) -> Any:
+                if isinstance(val, str):
+                    if "base64" in modifiers or "base64offset" in modifiers:
+                        import base64
+                        try:
+                            # Add padding if needed
+                            padded = val + "=" * ((4 - len(val) % 4) % 4)
+                            decoded = base64.b64decode(padded)
+                            try:
+                                return decoded.decode("utf-8", errors="ignore")
+                            except Exception:
+                                return decoded.decode("latin1", errors="ignore")
+                        except Exception:
+                            pass
+                return val
 
-            if isinstance(value, dict):
-                for field, fval in value.items():
-                    if field.startswith("|"):
-                        continue  # skip modifiers for now
+            def parse_single_selection(sel_dict: Dict[str, Any], logsource_dict: dict) -> Dict[str, Any]:
+                conds = []
+                for field, fval in sel_dict.items():
+                    parts = field.split("|")
+                    base_field = parts[0]
+                    modifiers = parts[1:]
+                    
+                    mapped_field = self._map_field(base_field, logsource_dict)
+                    
+                    # Determine operator
+                    operator = "equals"
+                    if "endswith" in modifiers:
+                        operator = "ends_with"
+                    elif "startswith" in modifiers:
+                        operator = "starts_with"
+                    elif "contains" in modifiers:
+                        operator = "contains"
+                    elif "re" in modifiers:
+                        operator = "regex"
+                        
                     if isinstance(fval, list):
-                        # Multiple values → 'in' operator
-                        conditions.append({
-                            "field":    self._map_field(field, logsource),
-                            "operator": "in",
-                            "value":    fval,
+                        if "all" in modifiers:
+                            cg = {"group_operator": "and", "conditions": []}
+                            for v in fval:
+                                parsed_val = parse_sigma_value(v, modifiers)
+                                if operator == "equals" and ("*" in str(parsed_val) or "?" in str(parsed_val)):
+                                    op = "regex"
+                                    parsed_val = str(parsed_val).replace("*", ".*").replace("?", ".")
+                                else:
+                                    op = operator
+                                cg["conditions"].append({
+                                    "field": mapped_field,
+                                    "operator": op,
+                                    "value": parsed_val
+                                })
+                            conds.append(cg)
+                        else:
+                            use_in = (operator == "equals") and not any("*" in str(v) or "?" in str(v) for v in fval)
+                            if use_in:
+                                conds.append({
+                                    "field": mapped_field,
+                                    "operator": "in",
+                                    "value": [parse_sigma_value(v, modifiers) for v in fval]
+                                })
+                            else:
+                                cg = {"group_operator": "or", "conditions": []}
+                                for v in fval:
+                                    parsed_val = parse_sigma_value(v, modifiers)
+                                    if operator == "equals" and ("*" in str(parsed_val) or "?" in str(parsed_val)):
+                                        op = "regex"
+                                        parsed_val = str(parsed_val).replace("*", ".*").replace("?", ".")
+                                    else:
+                                        op = operator
+                                    cg["conditions"].append({
+                                        "field": mapped_field,
+                                        "operator": op,
+                                        "value": parsed_val
+                                    })
+                                conds.append(cg)
+                    else:
+                        parsed_val = parse_sigma_value(fval, modifiers)
+                        if operator == "equals" and isinstance(parsed_val, str) and ("*" in parsed_val or "?" in parsed_val):
+                            op = "regex"
+                            parsed_val = parsed_val.replace("*", ".*").replace("?", ".")
+                        else:
+                            op = operator
+                        conds.append({
+                            "field": mapped_field,
+                            "operator": op,
+                            "value": parsed_val
                         })
-                    elif isinstance(fval, str):
-                        operator = "regex" if "*" in fval or "?" in fval else "contains"
-                        if operator == "regex":
-                            fval = fval.replace("*", ".*").replace("?", ".")
-                        conditions.append({
-                            "field":    self._map_field(field, logsource),
-                            "operator": operator,
-                            "value":    fval,
-                        })
+                if len(conds) == 1:
+                    return conds[0]
+                return {"group_operator": "and", "conditions": conds}
+
+            # Parse the selection value (could be dict, list of dicts, or list of strings)
+            if isinstance(value, dict):
+                selections_map[name] = parse_single_selection(value, logsource)
+            elif isinstance(value, list) and all(isinstance(x, dict) for x in value):
+                sub_g = []
+                for x in value:
+                    sub_g.append(parse_single_selection(x, logsource))
+                selections_map[name] = {"group_operator": "or", "conditions": sub_g}
             elif isinstance(value, list):
-                # Keyword list — try to match against a generic 'details' field
-                conditions.append({
-                    "field":    "details",
+                # Keyword list
+                selections_map[name] = {
+                    "field": "details",
                     "operator": "in",
-                    "value":    [str(v) for v in value if isinstance(v, (str, int))],
-                })
+                    "value": [str(v) for v in value if isinstance(v, (str, int))]
+                }
+            else:
+                selections_map[name] = {
+                    "field": "details",
+                    "operator": "equals",
+                    "value": str(value)
+                }
 
-        # Always return at least one condition so the rule loads
-        if not conditions:
-            conditions.append({
-                "field":    "event_type",
-                "operator": "exists",
-                "value":    None,
-            })
+        # Parse condition
+        condition_str = detection.get("condition")
+        if isinstance(condition_str, list):
+            condition_str = condition_str[0] if condition_str else ""
+            
+        if not condition_str:
+            # Default to AND of all selections
+            conds = list(selections_map.values())
+            if not conds:
+                return [{"field": "event_type", "operator": "exists", "value": None}]
+            return conds
 
-        return conditions
+        try:
+            tokens = tokenize(condition_str)
+            if not tokens:
+                conds = list(selections_map.values())
+                return conds if conds else [{"field": "event_type", "operator": "exists", "value": None}]
+            
+            parser = Parser(tokens)
+            ast = parser.parse()
+            
+            def translate_node(node):
+                if "group_operator" in node:
+                    sub_translated = []
+                    for sub in node["conditions"]:
+                        trans = translate_node(sub)
+                        if trans:
+                            sub_translated.append(trans)
+                    if not sub_translated:
+                        return None
+                    if len(sub_translated) == 1 and node["group_operator"] != "not":
+                        return sub_translated[0]
+                    return {
+                        "group_operator": node["group_operator"],
+                        "conditions": sub_translated
+                    }
+                elif node.get("type") == "selection":
+                    n = node["name"]
+                    if n in selections_map:
+                        return selections_map[n]
+                    else:
+                        import fnmatch
+                        matched = [name for name in all_selection_names if fnmatch.fnmatchcase(name, n)]
+                        if not matched:
+                            logger.warning(f"Selection not found: {n}")
+                            return None
+                        sub_c = [selections_map[m] for m in matched if m in selections_map]
+                        if not sub_c:
+                            return None
+                        if len(sub_c) == 1:
+                            return sub_c[0]
+                        return {"group_operator": "or", "conditions": sub_c}
+                elif node.get("type") == "quantifier":
+                    quant = node["quantifier"]
+                    target = node["target"]
+                    if target.lower() == "them":
+                        matched = all_selection_names
+                    else:
+                        import fnmatch
+                        matched = [name for name in all_selection_names if fnmatch.fnmatchcase(name, target)]
+                    sub_c = [selections_map[m] for m in matched if m in selections_map]
+                    if not sub_c:
+                        return None
+                    op = "or" if ("1" in quant or "any" in quant) else "and"
+                    if len(sub_c) == 1:
+                        return sub_c[0]
+                    return {"group_operator": op, "conditions": sub_c}
+                return None
+
+            result = translate_node(ast)
+            if not result:
+                conds = list(selections_map.values())
+                return conds if conds else [{"field": "event_type", "operator": "exists", "value": None}]
+            
+            if isinstance(result, dict) and result.get("group_operator") == "and":
+                return result["conditions"]
+            return [result]
+
+        except Exception as e:
+            logger.warning(f"Failed to parse condition '{condition_str}': {e}. Falling back to default AND mapping.")
+            conds = list(selections_map.values())
+            return conds if conds else [{"field": "event_type", "operator": "exists", "value": None}]
 
     # Sigma → Pulse field name translations
     _FIELD_MAP: Dict[str, str] = {
@@ -412,13 +678,14 @@ class SigmaSyncService:
         if not self._db or not self._db.conn:
             return False
         try:
-            cur = self._db.conn.cursor()
-            cur.execute(
-                "SELECT 1 FROM detection_signatures WHERE sigma_id = %s LIMIT 1",
-                (sigma_id,)
-            )
-            result = cur.fetchone()
-            cur.close()
+            with self._db.connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT 1 FROM detection_signatures WHERE sigma_id = %s LIMIT 1",
+                        (sigma_id,)
+                    )
+                    result = cur.fetchone()
+                    conn.commit()
             return result is not None
         except Exception as exc:
             logger.debug(f"[sigma-sync] sigma_id lookup error: {exc}")
@@ -431,32 +698,31 @@ class SigmaSyncService:
             return
 
         try:
-            cur = self._db.conn.cursor()
-            cur.execute(
-                """
-                INSERT INTO detection_signatures (
-                    signature_name, signature_version, severity, category,
-                    rule_definition, rule_format, description,
-                    mitre_attack_ids, is_enabled,
-                    sigma_id, sigma_source, review_status
-                ) VALUES (
-                    %(signature_name)s, %(signature_version)s,
-                    %(severity)s, %(category)s,
-                    %(rule_definition)s, %(rule_format)s, %(description)s,
-                    %(mitre_attack_ids)s, %(is_enabled)s,
-                    %(sigma_id)s, %(sigma_source)s, %(review_status)s
-                )
-                ON CONFLICT (signature_name) DO NOTHING
-                """,
-                rule,
-            )
-            self._db.conn.commit()
-            cur.close()
+            with self._db.connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO detection_signatures (
+                            signature_name, signature_version, severity, category,
+                            rule_definition, rule_format, description,
+                            mitre_attack_ids, is_enabled,
+                            sigma_id, sigma_source, review_status
+                        ) VALUES (
+                            %(signature_name)s, %(signature_version)s,
+                            %(severity)s, %(category)s,
+                            %(rule_definition)s, %(rule_format)s, %(description)s,
+                            %(mitre_attack_ids)s, %(is_enabled)s,
+                            %(sigma_id)s, %(sigma_source)s, %(review_status)s
+                        )
+                        ON CONFLICT (signature_name) DO NOTHING
+                        """,
+                        rule,
+                    )
+                    conn.commit()
             logger.debug(
                 f"[sigma-sync] Inserted pending rule: {rule['signature_name']}"
             )
         except Exception as exc:
-            self._db.conn.rollback()
             logger.warning(f"[sigma-sync] Failed to insert rule: {exc}")
 
     def __repr__(self) -> str:

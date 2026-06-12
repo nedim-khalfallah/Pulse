@@ -5,6 +5,7 @@ import { Client } from './entities/client.entity';
 import { CreateClientDto } from './dto/create-client.dto';
 import { EmailService } from '../email/email.service';
 import { ConfigService } from '@nestjs/config';
+import { AgentFleetService } from '../agents/agent-fleet.service';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class ClientsService {
         private emailService: EmailService,
         private configService: ConfigService,
         private dataSource: DataSource,
+        private agentFleetService: AgentFleetService,
     ) { }
 
     async findAll(): Promise<Client[]> {
@@ -51,13 +53,71 @@ export class ClientsService {
     }
 
     async activate(id: number): Promise<Client> {
-        await this.clientsRepository.update(id, { isActive: true });
-        return this.findOne(id);
+        await this.clientsRepository.update(id, {
+            isActive: true,
+            subscriptionStatus: 'active',
+            suspendedAt: null,
+            cancelledAt: null,
+            gracePeriodEndsAt: null,
+            suspensionReason: null,
+            dashboardReadOnly: false,
+        });
+
+        const client = await this.findOne(id);
+
+        // CASCADE: set all client's sensors back to 'active'
+        await this.dataSource.query(
+            `UPDATE sensors SET status = 'active', suspended_at = NULL, suspension_reason = NULL WHERE client_id = $1 AND deleted_at IS NULL`,
+            [id.toString()]
+        );
+
+        // CASCADE: call agentFleetService.resumeClient(clientId)
+        await this.agentFleetService.resumeClient(id.toString());
+
+        // Send activation email
+        if (client.contactEmail) {
+            await this.emailService.sendSubscriptionReactivated(client.contactEmail, client.name);
+        }
+
+        return client;
     }
 
-    async deactivate(id: number): Promise<Client> {
-        await this.clientsRepository.update(id, { isActive: false });
-        return this.findOne(id);
+    async deactivate(id: number, reason?: 'cancelled' | 'payment_failed' | 'manual'): Promise<Client> {
+        const subStatus = reason === 'cancelled' ? 'cancelled' : 'suspended';
+        const suspensionReason = reason || 'manual';
+
+        await this.clientsRepository.update(id, {
+            isActive: false,
+            subscriptionStatus: subStatus,
+            suspendedAt: subStatus === 'suspended' ? new Date() : undefined,
+            cancelledAt: subStatus === 'cancelled' ? new Date() : undefined,
+            suspensionReason,
+        });
+
+        const client = await this.findOne(id);
+
+        // CASCADE: set all client's sensors status = 'suspended' (or decommissioned if cancelled)
+        const sensorStatus = subStatus === 'cancelled' ? 'decommissioned' : 'suspended';
+        await this.dataSource.query(
+            `UPDATE sensors SET status = $1, suspended_at = NOW(), suspension_reason = $2 WHERE client_id = $3 AND deleted_at IS NULL`,
+            [sensorStatus, suspensionReason, id.toString()]
+        );
+
+        // CASCADE: broadcast suspend command to all active agents via MQTT
+        await this.agentFleetService.suspendClient(id.toString(), suspensionReason);
+
+        // CASCADE: revoke all provision tokens for this client
+        await this.dataSource.query(
+            `UPDATE provision_tokens SET revoked = true WHERE client_id = $1 AND used_at IS NULL`,
+            [id.toString()]
+        );
+
+        // Send suspension email to client contact
+        if (client.contactEmail) {
+            await this.emailService.sendSubscriptionSuspended(client.contactEmail, client.name, suspensionReason);
+        }
+
+        return client;
     }
 
     async findOne(id: number): Promise<Client> {
@@ -260,6 +320,69 @@ export class ClientsService {
             client.name,
             placeholderUrl,
         );
+    }
+
+    /**
+     * Extend client's subscription expiresAt and reactivate if suspended/grace_period
+     */
+    async extendSubscription(id: number, expiresAt: Date): Promise<Client> {
+        const client = await this.findOne(id);
+        const wasInactive = !client.isActive || client.subscriptionStatus === 'suspended' || client.subscriptionStatus === 'grace_period';
+
+        await this.clientsRepository.update(id, {
+            expiresAt,
+            isActive: true,
+            subscriptionStatus: 'active',
+            gracePeriodEndsAt: null,
+            suspendedAt: null,
+            cancelledAt: null,
+            dashboardReadOnly: false,
+            suspensionReason: null,
+        });
+
+        const updatedClient = await this.findOne(id);
+
+        if (wasInactive) {
+            // CASCADE: set all client's sensors back to 'active'
+            await this.dataSource.query(
+                `UPDATE sensors SET status = 'active', suspended_at = NULL, suspension_reason = NULL WHERE client_id = $1 AND deleted_at IS NULL`,
+                [id.toString()]
+            );
+
+            // CASCADE: call agentFleetService.resumeClient(clientId)
+            await this.agentFleetService.resumeClient(id.toString());
+        }
+
+        return updatedClient;
+    }
+
+    /**
+     * Move client into grace_period status
+     */
+    async enterGracePeriod(id: number, reason: string): Promise<Client> {
+        const graceEnds = new Date();
+        graceEnds.setDate(graceEnds.getDate() + 7); // 7 days grace
+
+        await this.clientsRepository.update(id, {
+            subscriptionStatus: 'grace_period',
+            gracePeriodEndsAt: graceEnds,
+            suspensionReason: reason,
+        });
+
+        const client = await this.findOne(id);
+
+        // Broadcast grace period warning to client's sensors
+        await this.agentFleetService.broadcastToClient(String(id), {
+            command: 'grace_period',
+            days_remaining: 7,
+        });
+
+        // Send payment failed email
+        if (client.contactEmail) {
+            await this.emailService.sendExpiryReminder(client.contactEmail, client.name, 0); // Day 0 reminder
+        }
+
+        return client;
     }
 
     /**

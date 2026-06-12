@@ -176,9 +176,10 @@ def build_host_feature_vector_v3(
     # ── GrantedAccess bit decomposition ──────────────────────────────────────
     ga_bits = {f"ga_bit_{b}": int((granted_access >> b) & 1) for b in range(16)}
 
-    # ── GrantedAccess semantic flags ──────────────────────────────────────────
     ga_vm_read       = int((granted_access & 0x0010) != 0)
-    ga_all_access    = int((granted_access & 0x1F1FFF) == 0x1F1FFF)
+    # Windows Vista+: PROCESS_ALL_ACCESS = 0x1FFFFF
+    # Windows XP:     PROCESS_ALL_ACCESS = 0x1F0FFF
+    ga_all_access    = int((granted_access & 0x1FFFFF) == 0x1FFFFF)
     ga_query_limited = int((granted_access & 0x1000) != 0)
 
     # ── Target process identity ───────────────────────────────────────────────

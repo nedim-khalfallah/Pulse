@@ -12,6 +12,7 @@
 #include <thread>
 #include <string>
 #include <vector>
+#include <fstream>
 
 // Project telemetry first to avoid Windows preprocessor pollution
 #include "telemetry.h"
@@ -40,6 +41,10 @@
 
 #pragma comment(lib, "winhttp.lib")
 
+#include "tray_ipc.h"
+#include "offline_queue.h"
+#include "audit_log.h"
+
 #include "host_collectors/file_collector.h"
 #include "host_collectors/network_collector.h"
 #include "host_collectors/process_collector.h"
@@ -47,9 +52,13 @@
 #include "network_analyzers/dns_collector.h"
 #include "network_analyzers/tcp_analyzer.h"
 #include "network_analyzers/udp_analyzer.h"
+#include "health_reporter.h"
 
 using namespace pulse;
 using json = nlohmann::json;
+
+static bool SendPostRequest(const std::string& url, const std::string& api_key, const std::string& json_payload);
+static bool SendPostRequestWithResponse(const std::string& url, const std::string& api_key, const std::string& json_payload, std::string& out_response);
 
 // ── Global components ─────────────────────────────────────────────────────────
 
@@ -66,6 +75,9 @@ static std::unique_ptr<pulse::DnsProxy>          g_dns_proxy;
 static std::unique_ptr<pulse::ThreatIntelSync>   g_threat_intel;
 static std::unique_ptr<pulse::DeceptionManager> g_deception;
 static std::unique_ptr<pulse::PostureAuditor>    g_posture;
+static std::unique_ptr<pulse::TrayIpcServer>     g_tray_ipc;
+static std::unique_ptr<pulse::OfflineQueue>    g_offline_queue;
+static std::unique_ptr<pulse::HealthReporter>    g_health_reporter;
 
 static HANDLE g_watchdog_process = nullptr;
 static std::unique_ptr<std::thread> g_watchdog_monitor_thread;
@@ -83,6 +95,7 @@ static std::unique_ptr<pulse::TcpAnalyzer>     g_tcp;
 static std::unique_ptr<pulse::UdpAnalyzer>     g_udp;
 
 static std::atomic<bool> g_running{ false };
+static std::atomic<bool> g_suspended{ false };
 
 // Background threads
 static std::unique_ptr<std::thread> g_main_thread;
@@ -104,28 +117,42 @@ static std::vector<uint8_t> MaybeCompress(const std::vector<uint8_t>& raw) {
 
 static void PublishHostBatches() {
     while (g_running) {
+        if (g_suspended) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            continue;
+        }
         HostBatch batch;
         if (!g_batcher->GetNextHostBatch(batch, 5000)) continue;
 
         auto raw     = batch.Serialize();
         auto payload = MaybeCompress(raw);
 
+        std::string topic = "pulse/tenant/" + g_config.tenant_id + "/telemetry/host";
         if (g_mqtt->IsConnected()) {
-            g_mqtt->Publish("pulse/telemetry/host", payload, g_config.mqtt.qos);
+            g_mqtt->Publish(topic, payload, g_config.mqtt.qos);
+        } else if (g_offline_queue) {
+            g_offline_queue->Enqueue(topic, payload);
         }
     }
 }
 
 static void PublishNetworkBatches() {
     while (g_running) {
+        if (g_suspended) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            continue;
+        }
         NetworkBatch batch;
         if (!g_batcher->GetNextNetworkBatch(batch, 5000)) continue;
 
         auto raw     = batch.Serialize();
         auto payload = MaybeCompress(raw);
 
+        std::string topic = "pulse/tenant/" + g_config.tenant_id + "/telemetry/network";
         if (g_mqtt->IsConnected()) {
-            g_mqtt->Publish("pulse/telemetry/network", payload, g_config.mqtt.qos);
+            g_mqtt->Publish(topic, payload, g_config.mqtt.qos);
+        } else if (g_offline_queue) {
+            g_offline_queue->Enqueue(topic, payload);
         }
     }
 }
@@ -165,22 +192,54 @@ static void CollectEvents() {
 
 // ── Heartbeat thread ─────────────────────────────────────────────────────────
 
+static void SendHeartbeat() {
+    if (g_mqtt && g_mqtt->IsConnected()) {
+        std::string topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/heartbeat";
+        json hb;
+        hb["agent_id"]  = g_config.agent_id;
+        hb["version"]   = PULSE_AGENT_VERSION;
+        hb["timestamp"] = TimeUtils::NowIso8601();
+        hb["os"]        = AutoRegistration::GetOSVersion();
+        if (g_posture) {
+            hb["posture"] = g_posture->GetPostureJson();
+        }
+        
+        // Gather health metrics
+        json health;
+        if (g_health_reporter) {
+            health["cpu_percent"] = g_health_reporter->GetCpuPercent();
+            health["memory_mb"] = g_health_reporter->GetMemoryMb();
+            health["watchdog_alive"] = g_health_reporter->GetWatchdogAlive(g_watchdog_process, g_watchdog_pid);
+        }
+        
+        json collectors;
+        collectors["process"] = g_proc ? g_proc->IsRunning() : false;
+        collectors["file"] = g_file ? g_file->IsRunning() : false;
+        collectors["network"] = g_net ? g_net->IsRunning() : false;
+        collectors["dns"] = g_dns ? g_dns->IsRunning() : false;
+        collectors["tcp"] = g_tcp ? g_tcp->IsRunning() : false;
+        collectors["udp"] = g_udp ? g_udp->IsRunning() : false;
+        collectors["dns_proxy"] = g_dns_proxy ? g_dns_proxy->IsRunning() : false;
+        collectors["deception"] = g_deception ? g_deception->IsRunning() : false;
+        collectors["threat_intel"] = g_threat_intel ? g_threat_intel->IsRunning() : false;
+        health["collectors"] = collectors;
+
+        health["mqtt_reconnect_count"] = g_mqtt ? g_mqtt->GetReconnectCount() : 0;
+        health["events_last_batch"] = g_batcher ? g_batcher->GetEventsLastBatch() : 0;
+        health["threat_intel_last_sync"] = g_threat_intel ? g_threat_intel->GetLastSyncTime() : "never";
+        health["deception_files_deployed"] = g_deception ? g_deception->GetDeployedCount() : 0;
+        health["offline_queue_size"] = g_offline_queue ? g_offline_queue->GetQueuedCount() : 0;
+        
+        hb["health"] = health;
+        std::string s   = hb.dump();
+        std::vector<uint8_t> payload(s.begin(), s.end());
+        g_mqtt->Publish(topic, payload, 1);
+    }
+}
+
 static void HeartbeatLoop() {
     while (g_running) {
-        if (g_mqtt->IsConnected()) {
-            std::string topic = "pulse/agents/" + g_config.agent_id + "/heartbeat";
-            json hb;
-            hb["agent_id"]  = g_config.agent_id;
-            hb["version"]   = PULSE_AGENT_VERSION;
-            hb["timestamp"] = TimeUtils::NowIso8601();
-            hb["os"]        = AutoRegistration::GetOSVersion();
-            if (g_posture) {
-                hb["posture"] = g_posture->GetPostureJson();
-            }
-            std::string s   = hb.dump();
-            std::vector<uint8_t> payload(s.begin(), s.end());
-            g_mqtt->Publish(topic, payload, 1);
-        }
+        SendHeartbeat();
         // Sleep 15 s, but check g_running every second
         for (int i = 0; i < 15 && g_running; ++i)
             std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -202,6 +261,247 @@ static void UpdateCheckLoop() {
     }
 }
 
+// ── MQTT alert handler ────────────────────────────────────────────────────────
+
+static void HandleAlert(const std::string& payload) {
+    try {
+        nlohmann::json j = nlohmann::json::parse(payload);
+        WindowsService::LogInfo("[main] Received alert payload for tray notification");
+
+        nlohmann::json audit_payload;
+        audit_payload["alert_id"] = j.value("alert_id", 0);
+        audit_payload["severity"] = j.value("severity", "low");
+        audit_payload["title"] = j.value("title", "Security Alert");
+        pulse::AuditLog::GetInstance().Write("alert_received", audit_payload);
+
+        if (g_tray_ipc) {
+            nlohmann::json trayEvent;
+            trayEvent["event"] = "new_alert";
+            trayEvent["alert_id"] = j.value("alert_id", 0);
+            trayEvent["severity"] = j.value("severity", "low");
+            trayEvent["title"] = j.value("title", "Security Alert");
+            trayEvent["description"] = j.value("description", "");
+            trayEvent["timestamp"] = j.value("timestamp", "");
+            g_tray_ipc->SendMessage(trayEvent.dump());
+
+            pulse::AuditLog::GetInstance().Write("toast_shown", audit_payload);
+        }
+    } catch (...) {
+        WindowsService::LogError("[main] Failed to parse alert payload: " + payload);
+    }
+}
+
+static std::atomic<bool> g_paused{ false };
+static std::atomic<int> g_pause_remaining_seconds{ 0 };
+static std::unique_ptr<std::thread> g_pause_timer_thread;
+
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
+
+static std::string ComputeHMACSHA256(const std::string& data, const std::string& key) {
+    BCRYPT_ALG_HANDLE hAlg = NULL;
+    BCRYPT_HASH_HANDLE hHash = NULL;
+    DWORD cbCmd = 0, cbHash = 0, cbHashObject = 0;
+    PBYTE pbHashObject = NULL;
+    PBYTE pbHash = NULL;
+    std::string hexResult = "";
+
+    NTSTATUS status = BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, NULL, BCRYPT_ALG_HANDLE_HMAC_FLAG);
+    if (status < 0) return "";
+
+    status = BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, (PBYTE)&cbHashObject, sizeof(DWORD), &cbCmd, 0);
+    if (status < 0) {
+        BCryptCloseAlgorithmProvider(hAlg, 0);
+        return "";
+    }
+
+    status = BCryptGetProperty(hAlg, BCRYPT_HASH_LENGTH, (PBYTE)&cbHash, sizeof(DWORD), &cbCmd, 0);
+    if (status < 0) {
+        BCryptCloseAlgorithmProvider(hAlg, 0);
+        return "";
+    }
+
+    pbHashObject = (PBYTE)HeapAlloc(GetProcessHeap(), 0, cbHashObject);
+    pbHash = (PBYTE)HeapAlloc(GetProcessHeap(), 0, cbHash);
+
+    if (pbHashObject && pbHash) {
+        status = BCryptCreateHash(hAlg, &hHash, pbHashObject, cbHashObject, (PUCHAR)key.data(), (ULONG)key.size(), 0);
+        if (status >= 0) {
+            status = BCryptHashData(hHash, (PUCHAR)data.data(), (ULONG)data.size(), 0);
+            if (status >= 0) {
+                status = BCryptFinishHash(hHash, pbHash, cbHash, 0);
+                if (status >= 0) {
+                    char hex[3]{};
+                    for (DWORD i = 0; i < cbHash; ++i) {
+                        sprintf_s(hex, "%02x", pbHash[i]);
+                        hexResult += hex;
+                    }
+                }
+            }
+            BCryptDestroyHash(hHash);
+        }
+    }
+
+    if (pbHashObject) HeapFree(GetProcessHeap(), 0, pbHashObject);
+    if (pbHash) HeapFree(GetProcessHeap(), 0, pbHash);
+    BCryptCloseAlgorithmProvider(hAlg, 0);
+
+    return hexResult;
+}
+
+static bool DeregisterSensor(const std::string& api_url, const std::string& agent_id, const std::string& api_key) {
+    std::string url = api_url + "/api/agents/" + agent_id + "/deregister";
+    WindowsService::LogInfo("[main] Calling deregister API at " + url);
+
+    std::wstring wurl(url.begin(), url.end());
+    URL_COMPONENTS comp{};
+    comp.dwStructSize = sizeof(comp);
+    wchar_t host[256]{}, path[512]{};
+    comp.lpszHostName = host; comp.dwHostNameLength = 256;
+    comp.lpszUrlPath  = path; comp.dwUrlPathLength  = 512;
+    WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &comp);
+
+    HINTERNET session = WinHttpOpen(L"PulseAgent/1.0",
+                                    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) return false;
+
+    DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+    WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
+
+    std::wstring whost(host);
+    std::wstring wpath(path);
+    HINTERNET conn = WinHttpConnect(session, whost.c_str(), comp.nPort, 0);
+    DWORD flags = (comp.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET req = conn
+        ? WinHttpOpenRequest(conn, L"DELETE", wpath.c_str(), nullptr,
+                             WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags)
+        : nullptr;
+
+    if (req && flags == WINHTTP_FLAG_SECURE) {
+        if (whost == L"localhost" || whost == L"127.0.0.1") {
+            DWORD security_flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA |
+                                   SECURITY_FLAG_IGNORE_CERT_CN_INVALID |
+                                   SECURITY_FLAG_IGNORE_CERT_DATE_INVALID;
+            WinHttpSetOption(req, WINHTTP_OPTION_SECURITY_FLAGS, &security_flags, sizeof(security_flags));
+        }
+    }
+
+    bool ok = false;
+    std::wstring headers = L"X-API-Key: " + std::wstring(api_key.begin(), api_key.end()) + L"\r\n";
+    if (req && WinHttpSendRequest(req, headers.c_str(), static_cast<DWORD>(headers.length()),
+                                  WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+            && WinHttpReceiveResponse(req, nullptr)) {
+        DWORD statusCode = 0;
+        DWORD statusCodeSize = sizeof(statusCode);
+        if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                 WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusCodeSize,
+                                 WINHTTP_NO_HEADER_INDEX)) {
+            if (statusCode == 200 || statusCode == 204) {
+                ok = true;
+            } else {
+                WindowsService::LogError("[main] Deregister failed with HTTP status: " + std::to_string(statusCode));
+            }
+        }
+    }
+
+    if (req)     WinHttpCloseHandle(req);
+    if (conn)    WinHttpCloseHandle(conn);
+    if (session) WinHttpCloseHandle(session);
+    return ok;
+}
+
+static void DeleteDecoyFiles() {
+    try {
+        std::ifstream f("C:\\ProgramData\\MediteraSec\\Pulse\\deception_manifest.json");
+        if (f.is_open()) {
+            json manifest = json::parse(f);
+            f.close();
+            
+            if (manifest.contains("canary_files")) {
+                for (const auto& path : manifest["canary_files"]) {
+                    std::string p = path.get<std::string>();
+                    WindowsService::LogInfo("[main] Self-destruct: deleting canary file: " + p);
+                    DeleteFileA(p.c_str());
+                }
+            }
+            if (manifest.contains("honey_tokens")) {
+                for (const auto& path : manifest["honey_tokens"]) {
+                    std::string p = path.get<std::string>();
+                    WindowsService::LogInfo("[main] Self-destruct: deleting honey token: " + p);
+                    DeleteFileA(p.c_str());
+                }
+            }
+            DeleteFileA("C:\\ProgramData\\MediteraSec\\Pulse\\deception_manifest.json");
+        }
+    } catch (...) {
+        WindowsService::LogError("[main] Self-destruct: failed to clean up decoy files");
+    }
+}
+
+static void StartAllCollectors() {
+    auto& hc = g_config.host_collectors;
+    auto& na = g_config.network_analyzers;
+
+    if (hc.process_monitoring.enabled && g_proc) g_proc->Start();
+    if (hc.file_monitoring.enabled && g_file && g_config.feature_flags.file_monitoring)
+        g_file->Start(hc.file_monitoring.monitored_directories, hc.file_monitoring.exclude_patterns);
+    if (hc.network_monitoring.enabled && g_net)
+        g_net->Start(hc.network_monitoring.polling_interval_seconds);
+
+    if (na.dns_collector.enabled && g_dns) g_dns->Start();
+    if (na.tcp_analyzer.enabled && g_tcp)  g_tcp->Start(na.tcp_analyzer.polling_interval_seconds);
+    if (na.udp_analyzer.enabled && g_udp)  g_udp->Start(na.udp_analyzer.polling_interval_seconds);
+
+    if (g_threat_intel && g_config.feature_flags.threat_intel_sync) g_threat_intel->Start();
+    if (g_dns_proxy && g_config.feature_flags.dns_proxy)    g_dns_proxy->Start();
+    if (g_deception && g_config.feature_flags.deception_manager && g_deception->Deploy()) g_deception->Start();
+}
+
+static void StopAllCollectors() {
+    if (g_proc) g_proc->Stop();
+    if (g_file) g_file->Stop();
+    if (g_net)  g_net->Stop();
+    if (g_dns)  g_dns->Stop();
+    if (g_tcp)  g_tcp->Stop();
+    if (g_udp)  g_udp->Stop();
+    if (g_threat_intel) g_threat_intel->Stop();
+    if (g_dns_proxy)    g_dns_proxy->Stop();
+    if (g_deception)    g_deception->Stop();
+}
+
+static void PauseTimerLoop() {
+    while (g_running && g_paused && g_pause_remaining_seconds > 0) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        if (g_pause_remaining_seconds > 0) {
+            g_pause_remaining_seconds--;
+            if (g_pause_remaining_seconds == 0 && g_paused) {
+                WindowsService::LogInfo("[main] Pause duration expired. Auto-resuming protection...");
+                pulse::AuditLog::GetInstance().Write("protection_resumed");
+                g_paused = false;
+                StartAllCollectors();
+
+                // Publish status
+                std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+                json status;
+                status["online"] = true;
+                status["agent_id"] = g_config.agent_id;
+                status["state"] = "active";
+                std::string s = status.dump();
+                std::vector<uint8_t> payload_vec(s.begin(), s.end());
+                g_mqtt->Publish(status_topic, payload_vec, 1);
+
+                if (g_tray_ipc) {
+                    json statusUpdate;
+                    statusUpdate["event"] = "status_update";
+                    statusUpdate["status"] = "protected";
+                    g_tray_ipc->SendMessage(statusUpdate.dump());
+                }
+            }
+        }
+    }
+}
+
 // ── MQTT command handler ──────────────────────────────────────────────────────
 
 static void HandleCommand(const std::string& payload) {
@@ -209,11 +509,495 @@ static void HandleCommand(const std::string& payload) {
         json j = json::parse(payload);
         std::string cmd = j.value("command", "");
         if (cmd == "update") {
+            nlohmann::json audit_payload;
+            audit_payload["version"] = j.value("version", "");
+            pulse::AuditLog::GetInstance().Write("update_applied", audit_payload);
+
             g_updater->ApplyCommandUpdate(
                 j.value("version",      ""),
                 j.value("download_url", ""),
                 j.value("checksum",     ""));
+        } else if (cmd == "suspend") {
+            std::string reason = j.value("reason", "subscription_suspended");
+            std::string message = j.value("message", "Subscription suspended.");
+            WindowsService::LogWarning("[main] Agent suspended by server. Reason: " + reason);
+
+            nlohmann::json audit_payload;
+            audit_payload["reason"] = reason;
+            pulse::AuditLog::GetInstance().Write("suspension_received", audit_payload);
+
+            // Stop all data collection
+            StopAllCollectors();
+
+            // Publish suspended status
+            std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+            json status;
+            status["online"] = true;
+            status["agent_id"] = g_config.agent_id;
+            status["state"] = "suspended";
+            status["reason"] = reason;
+            std::string s = status.dump();
+            std::vector<uint8_t> payload_vec(s.begin(), s.end());
+            g_mqtt->Publish(status_topic, payload_vec, 1);
+
+            g_suspended = true;
+
+            if (g_tray_ipc) {
+                json statusUpdate;
+                statusUpdate["event"] = "status_update";
+                statusUpdate["status"] = "suspended";
+                g_tray_ipc->SendMessage(statusUpdate.dump());
+
+                json suspendedEvent;
+                suspendedEvent["event"] = "suspended";
+                suspendedEvent["reason"] = reason;
+                suspendedEvent["message"] = message;
+                g_tray_ipc->SendMessage(suspendedEvent.dump());
+            }
+
+        } else if (cmd == "resume_from_suspension") {
+            if (g_suspended) {
+                WindowsService::LogInfo("[main] Agent resumed from suspension.");
+
+                pulse::AuditLog::GetInstance().Write("suspension_lifted");
+
+                // Restart all collectors that were enabled by config
+                StartAllCollectors();
+
+                g_suspended = false;
+
+                // Publish active status
+                std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+                json status;
+                status["online"] = true;
+                status["agent_id"] = g_config.agent_id;
+                status["state"] = "active";
+                std::string s = status.dump();
+                std::vector<uint8_t> payload_vec(s.begin(), s.end());
+                g_mqtt->Publish(status_topic, payload_vec, 1);
+
+                if (g_tray_ipc) {
+                    json statusUpdate;
+                    statusUpdate["event"] = "status_update";
+                    statusUpdate["status"] = "protected";
+                    g_tray_ipc->SendMessage(statusUpdate.dump());
+                }
+            }
+
+        } else if (cmd == "pause") {
+            int duration = j.value("duration_minutes", 0);
+            std::string reason = j.value("reason", "maintenance");
+            WindowsService::LogWarning("[main] Agent protection paused. Reason: " + reason);
+
+            nlohmann::json audit_payload;
+            audit_payload["duration_minutes"] = duration;
+            audit_payload["reason"] = reason;
+            pulse::AuditLog::GetInstance().Write("protection_paused", audit_payload);
+
+            g_paused = true;
+            StopAllCollectors();
+
+            // Notify status
+            std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+            json status;
+            status["online"] = true;
+            status["agent_id"] = g_config.agent_id;
+            status["state"] = "inactive";
+            status["reason"] = "paused_" + reason;
+            std::string s = status.dump();
+            std::vector<uint8_t> payload_vec(s.begin(), s.end());
+            g_mqtt->Publish(status_topic, payload_vec, 1);
+
+            if (g_tray_ipc) {
+                json statusUpdate;
+                statusUpdate["event"] = "status_update";
+                statusUpdate["status"] = "inactive";
+                g_tray_ipc->SendMessage(statusUpdate.dump());
+            }
+
+            if (duration > 0) {
+                g_pause_remaining_seconds = duration * 60;
+                if (g_pause_timer_thread && g_pause_timer_thread->joinable()) {
+                    g_pause_timer_thread->join();
+                }
+                g_pause_timer_thread = std::make_unique<std::thread>(PauseTimerLoop);
+            }
+
+        } else if (cmd == "resume") {
+            if (g_paused) {
+                WindowsService::LogInfo("[main] Agent protection resumed.");
+                
+                pulse::AuditLog::GetInstance().Write("protection_resumed");
+
+                g_paused = false;
+                g_pause_remaining_seconds = 0;
+                StartAllCollectors();
+
+                // Notify status
+                std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+                json status;
+                status["online"] = true;
+                status["agent_id"] = g_config.agent_id;
+                status["state"] = "active";
+                std::string s = status.dump();
+                std::vector<uint8_t> payload_vec(s.begin(), s.end());
+                g_mqtt->Publish(status_topic, payload_vec, 1);
+
+                if (g_tray_ipc) {
+                    json statusUpdate;
+                    statusUpdate["event"] = "status_update";
+                    statusUpdate["status"] = "protected";
+                    g_tray_ipc->SendMessage(statusUpdate.dump());
+                }
+            }
+
+        } else if (cmd == "grace_period") {
+            int days_remaining = j.value("days_remaining", 0);
+            WindowsService::LogWarning("[main] Subscription grace period warning. Days remaining: " + std::to_string(days_remaining));
+
+            if (g_tray_ipc) {
+                json gpEvent;
+                gpEvent["event"] = "grace_period";
+                gpEvent["days_remaining"] = days_remaining;
+                g_tray_ipc->SendMessage(gpEvent.dump());
+            }
+
+        } else if (cmd == "config_sync") {
+            WindowsService::LogInfo("[main] Received config_sync command.");
+            if (j.contains("feature_flags")) {
+                auto ff_json = j["feature_flags"];
+                FeatureFlagsConfig old_ff = g_config.feature_flags;
+                
+                g_config.feature_flags.deception_manager = ff_json.value("deception_manager", true);
+                g_config.feature_flags.dns_proxy         = ff_json.value("dns_proxy", true);
+                g_config.feature_flags.file_monitoring   = ff_json.value("file_monitoring", true);
+                g_config.feature_flags.threat_intel_sync = ff_json.value("threat_intel_sync", true);
+
+                if (!g_suspended && !g_paused) {
+                    // deception_manager
+                    if (g_config.feature_flags.deception_manager && !old_ff.deception_manager) {
+                        if (g_deception && g_deception->Deploy()) g_deception->Start();
+                    } else if (!g_config.feature_flags.deception_manager && old_ff.deception_manager) {
+                        if (g_deception) g_deception->Stop();
+                    }
+
+                    // dns_proxy
+                    if (g_config.feature_flags.dns_proxy && !old_ff.dns_proxy) {
+                        if (g_dns_proxy) g_dns_proxy->Start();
+                    } else if (!g_config.feature_flags.dns_proxy && old_ff.dns_proxy) {
+                        if (g_dns_proxy) g_dns_proxy->Stop();
+                    }
+
+                    // file_monitoring
+                    if (g_config.feature_flags.file_monitoring && !old_ff.file_monitoring) {
+                        if (g_file && g_config.host_collectors.file_monitoring.enabled) {
+                            g_file->Start(g_config.host_collectors.file_monitoring.monitored_directories,
+                                          g_config.host_collectors.file_monitoring.exclude_patterns);
+                        }
+                    } else if (!g_config.feature_flags.file_monitoring && old_ff.file_monitoring) {
+                        if (g_file) g_file->Stop();
+                    }
+
+                    // threat_intel_sync
+                    if (g_config.feature_flags.threat_intel_sync && !old_ff.threat_intel_sync) {
+                        if (g_threat_intel) g_threat_intel->Start();
+                    } else if (!g_config.feature_flags.threat_intel_sync && old_ff.threat_intel_sync) {
+                        if (g_threat_intel) g_threat_intel->Stop();
+                    }
+                }
+            }
+            if (j.contains("alert_policy")) {
+                auto ap_json = j["alert_policy"];
+                AlertPolicyConfig policy;
+                policy.suppress_low = ap_json.value("suppress_low", false);
+                policy.throttle_medium_batch_multiplier = ap_json.value("throttle_medium_batch_multiplier", 1);
+                policy.escalate_critical_immediately = ap_json.value("escalate_critical_immediately", true);
+                
+                // Update batcher
+                g_batcher->SetAlertPolicy(policy);
+                
+                // Update active policy locally
+                g_config.alert_policy = policy;
+            }
+            if (j.contains("notification_filter")) {
+                auto nf_json = j["notification_filter"];
+                if (g_tray_ipc) {
+                    json syncMsg;
+                    syncMsg["event"] = "set_notification_filter";
+                    syncMsg["show_critical"] = nf_json.value("show_critical", true);
+                    syncMsg["show_high"] = nf_json.value("show_high", true);
+                    syncMsg["show_medium"] = nf_json.value("show_medium", false);
+                    syncMsg["show_low"] = nf_json.value("show_low", false);
+                    g_tray_ipc->SendMessage(syncMsg.dump());
+                }
+            }
+        } else if (cmd == "set_notification_filter") {
+            WindowsService::LogInfo("[main] Received set_notification_filter command.");
+            if (g_tray_ipc) {
+                json syncMsg;
+                syncMsg["event"] = "set_notification_filter";
+                syncMsg["show_critical"] = j.value("show_critical", true);
+                syncMsg["show_high"] = j.value("show_high", true);
+                syncMsg["show_medium"] = j.value("show_medium", false);
+                syncMsg["show_low"] = j.value("show_low", false);
+                g_tray_ipc->SendMessage(syncMsg.dump());
+            }
+
+        } else if (cmd == "self_destruct") {
+            std::string nonce = j.value("nonce", "");
+            std::string signature = j.value("signature", "");
+            
+            if (nonce.empty() || signature.empty()) {
+                WindowsService::LogError("[main] Self-destruct failed: missing nonce or signature");
+                return;
+            }
+
+            try {
+                long long nonce_time = std::stoll(nonce);
+                long long now = time(nullptr);
+                if (std::abs(now - nonce_time) > 60) {
+                    WindowsService::LogError("[main] Self-destruct failed: timestamp nonce expired. Now=" + 
+                        std::to_string(now) + ", Nonce=" + std::to_string(nonce_time));
+                    return;
+                }
+            } catch (...) {
+                WindowsService::LogError("[main] Self-destruct failed: invalid nonce format: " + nonce);
+                return;
+            }
+
+            std::string expected_sig = ComputeHMACSHA256(nonce, g_config.api_key);
+            bool match = true;
+            if (expected_sig.length() != signature.length()) {
+                match = false;
+            } else {
+                int diff = 0;
+                for (size_t i = 0; i < signature.length(); ++i) {
+                    diff |= (std::tolower(static_cast<unsigned char>(signature[i])) ^ std::tolower(static_cast<unsigned char>(expected_sig[i])));
+                }
+                match = (diff == 0);
+            }
+
+            if (!match) {
+                WindowsService::LogError("[main] Self-destruct failed: HMAC signature verification failed");
+                return;
+            }
+
+            WindowsService::LogWarning("[main] Self-destruct command validated. Initiating remote wipe...");
+            
+            // 1. Deregister via backend API
+            DeregisterSensor(g_config.api_url, g_config.agent_id, g_config.api_key);
+
+            // 2. Stop collectors
+            StopAllCollectors();
+
+            // 3. Delete decoy/canary files
+            DeleteDecoyFiles();
+
+            // 4. Spawn uninstaller
+            char myPath[MAX_PATH];
+            GetModuleFileNameA(nullptr, myPath, MAX_PATH);
+            std::string myDir = std::string(myPath);
+            myDir = myDir.substr(0, myDir.find_last_of("\\/"));
+            std::string uninstallerPath = myDir + "\\PulseUninstaller.exe";
+
+            STARTUPINFOA si{ sizeof(si) };
+            PROCESS_INFORMATION pi{};
+            std::string cmdLine = "\"" + uninstallerPath + "\" --remote-wipe";
+            if (CreateProcessA(nullptr, &cmdLine[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                CloseHandle(pi.hProcess);
+                CloseHandle(pi.hThread);
+                WindowsService::LogInfo("[main] Successfully spawned PulseUninstaller.exe for remote wipe");
+            } else {
+                WindowsService::LogError("[main] Failed to spawn PulseUninstaller.exe. Error: " + std::to_string(GetLastError()));
+            }
+
+            // Exit the service process
+            WindowsService::LogInfo("[main] Self-destruct remote wipe sequence complete. Exiting service.");
+            g_running = false;
+            ExitProcess(0);
+
+        } else if (cmd == "pause_collector") {
+            std::string collector = j.value("collector", "");
+            WindowsService::LogInfo("[main] Received pause_collector command for: " + collector);
+            
+            bool valid = true;
+            if (collector == "process") {
+                if (g_proc) g_proc->Stop();
+            } else if (collector == "file") {
+                if (g_file) g_file->Stop();
+            } else if (collector == "network") {
+                if (g_net) g_net->Stop();
+            } else if (collector == "dns") {
+                if (g_dns) g_dns->Stop();
+            } else if (collector == "tcp") {
+                if (g_tcp) g_tcp->Stop();
+            } else if (collector == "udp") {
+                if (g_udp) g_udp->Stop();
+            } else if (collector == "all") {
+                StopAllCollectors();
+            } else {
+                valid = false;
+                WindowsService::LogError("[main] Unknown collector for pause_collector: " + collector);
+            }
+
+            if (valid) {
+                std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+                json status;
+                status["ack"] = "pause_collector";
+                status["collector"] = collector;
+                status["status"] = "stopped";
+                status["agent_id"] = g_config.agent_id;
+                std::string s = status.dump();
+                std::vector<uint8_t> payload_vec(s.begin(), s.end());
+                g_mqtt->Publish(status_topic, payload_vec, 1);
+            }
+        } else if (cmd == "resume_collector") {
+            std::string collector = j.value("collector", "");
+            WindowsService::LogInfo("[main] Received resume_collector command for: " + collector);
+            
+            bool valid = true;
+            if (collector == "process") {
+                if (g_proc) g_proc->Start();
+            } else if (collector == "file") {
+                if (g_file && g_config.feature_flags.file_monitoring) g_file->Start(g_config.host_collectors.file_monitoring.monitored_directories, g_config.host_collectors.file_monitoring.exclude_patterns);
+            } else if (collector == "network") {
+                if (g_net) g_net->Start(g_config.host_collectors.network_monitoring.polling_interval_seconds);
+            } else if (collector == "dns") {
+                if (g_dns) g_dns->Start();
+            } else if (collector == "tcp") {
+                if (g_tcp) g_tcp->Start(g_config.network_analyzers.tcp_analyzer.polling_interval_seconds);
+            } else if (collector == "udp") {
+                if (g_udp) g_udp->Start(g_config.network_analyzers.udp_analyzer.polling_interval_seconds);
+            } else if (collector == "all") {
+                StartAllCollectors();
+            } else {
+                valid = false;
+                WindowsService::LogError("[main] Unknown collector for resume_collector: " + collector);
+            }
+
+            if (valid) {
+                std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+                json status;
+                status["ack"] = "resume_collector";
+                status["collector"] = collector;
+                status["status"] = "running";
+                status["agent_id"] = g_config.agent_id;
+                std::string s = status.dump();
+                std::vector<uint8_t> payload_vec(s.begin(), s.end());
+                g_mqtt->Publish(status_topic, payload_vec, 1);
+            }
+        } else if (cmd == "flush_batch") {
+            WindowsService::LogInfo("[main] Received flush_batch command.");
+            if (g_batcher) {
+                g_batcher->FlushBothBatches();
+            }
+            std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+            json status;
+            status["ack"] = "flush_batch";
+            status["status"] = "success";
+            status["agent_id"] = g_config.agent_id;
+            std::string s = status.dump();
+            std::vector<uint8_t> payload_vec(s.begin(), s.end());
+            g_mqtt->Publish(status_topic, payload_vec, 1);
+        } else if (cmd == "run_posture_audit") {
+            WindowsService::LogInfo("[main] Received run_posture_audit command.");
+            if (g_posture) {
+                g_posture->AuditSystem();
+            }
+            SendHeartbeat();
+            
+            std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+            json status;
+            status["ack"] = "run_posture_audit";
+            status["status"] = "success";
+            status["agent_id"] = g_config.agent_id;
+            std::string s = status.dump();
+            std::vector<uint8_t> payload_vec(s.begin(), s.end());
+            g_mqtt->Publish(status_topic, payload_vec, 1);
+        } else if (cmd == "sync_threat_intel") {
+            WindowsService::LogInfo("[main] Received sync_threat_intel command.");
+            std::thread([]() {
+                bool success = false;
+                if (g_threat_intel) {
+                    success = g_threat_intel->SyncNow();
+                }
+                
+                std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
+                json status;
+                status["ack"] = "sync_threat_intel";
+                status["status"] = success ? "success" : "failed";
+                status["agent_id"] = g_config.agent_id;
+                std::string s = status.dump();
+                std::vector<uint8_t> payload_vec(s.begin(), s.end());
+                g_mqtt->Publish(status_topic, payload_vec, 1);
+            }).detach();
+
+        } else if (cmd == "rotate_credentials") {
+            WindowsService::LogInfo("[main] Received rotate_credentials command. Initiating credential rotation...");
+            
+            std::thread([]() {
+                std::string url = g_api_url + "/api/agents/" + g_config.agent_id + "/rotate-credentials";
+                std::string response;
+                std::string configPath = ConfigManager::DEFAULT_CONFIG_PATH;
+                if (SendPostRequestWithResponse(url, g_config.api_key, "{}", response)) {
+                    try {
+                        json credentials = json::parse(response);
+                        std::string new_password = credentials.value("mqtt_password", "");
+                        std::string new_username = credentials.value("mqtt_username", "");
+                        if (!new_password.empty() && !new_username.empty()) {
+                            WindowsService::LogInfo("[main] Credentials rotated successfully on backend. Reconnecting MQTT...");
+                            
+
+                            
+                            json configJson;
+                            {
+                                std::ifstream f(configPath);
+                                if (f.is_open()) {
+                                    f >> configJson;
+                                    f.close();
+                                }
+                            }
+                            
+                            configJson["mqtt_password"] = new_password;
+                            configJson["mqtt_username"] = new_username;
+                            
+                            {
+                                std::ofstream out(configPath);
+                                if (out.is_open()) {
+                                    out << configJson.dump(4);
+                                    out.close();
+                                    WindowsService::LogInfo("[main] agent_config.json updated with new credentials");
+
+                                    nlohmann::json audit_payload;
+                                    audit_payload["mqtt_username"] = new_username;
+                                    pulse::AuditLog::GetInstance().Write("credentials_rotated", audit_payload);
+                                } else {
+                                    WindowsService::LogError("[main] Failed to write new credentials to agent_config.json");
+                                }
+                            }
+                            
+                            g_mqtt->UpdateCredentials(new_username, new_password);
+                            g_mqtt->Disconnect();
+                            
+                            std::this_thread::sleep_for(std::chrono::seconds(2));
+                            if (g_mqtt->Connect()) {
+                                WindowsService::LogInfo("[main] Reconnected to MQTT with new credentials");
+                            } else {
+                                WindowsService::LogError("[main] Failed to reconnect to MQTT with new credentials");
+                            }
+                        } else {
+                            WindowsService::LogError("[main] Credentials response missing username or password");
+                        }
+                    } catch (...) {
+                        WindowsService::LogError("[main] Failed to parse credentials rotation response");
+                    }
+                } else {
+                    WindowsService::LogError("[main] Failed to call rotate-credentials endpoint");
+                }
+            }).detach();
+
         } else if (cmd == "simulate") {
+
             std::string type = j.value("type", "");
             WindowsService::LogInfo("[main] Received simulation command of type: " + type);
             if (type == "canary") {
@@ -241,6 +1025,7 @@ static void HandleCommand(const std::string& payload) {
 // ── Service start / stop ──────────────────────────────────────────────────────
 
 static bool SendPostRequest(const std::string& url, const std::string& api_key, const std::string& json_payload);
+static bool SendPostRequestWithResponse(const std::string& url, const std::string& api_key, const std::string& json_payload, std::string& out_response);
 
 static void StartWatchdog(const std::string& agent_path, DWORD agent_pid) {
     std::string dir = agent_path.substr(0, agent_path.find_last_of("\\/"));
@@ -400,6 +1185,76 @@ static bool SendPostRequest(const std::string& url, const std::string& api_key, 
     return ok;
 }
 
+static bool SendPostRequestWithResponse(const std::string& url, const std::string& api_key, const std::string& json_payload, std::string& out_response) {
+    std::wstring wurl(url.begin(), url.end());
+    URL_COMPONENTS comp{};
+    comp.dwStructSize = sizeof(comp);
+    wchar_t host[256]{}, path[512]{};
+    comp.lpszHostName = host; comp.dwHostNameLength = 256;
+    comp.lpszUrlPath  = path; comp.dwUrlPathLength  = 512;
+    
+    WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &comp);
+
+    HINTERNET session = WinHttpOpen(L"PulseAgent/1.0",
+                                    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) return false;
+
+    DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+    WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
+
+    std::wstring whost(host);
+    std::wstring wpath(path);
+    HINTERNET conn = WinHttpConnect(session, whost.c_str(), comp.nPort, 0);
+    DWORD flags = (comp.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET req = conn
+        ? WinHttpOpenRequest(conn, L"POST", wpath.c_str(), nullptr,
+                             WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags)
+        : nullptr;
+
+    if (req && flags == WINHTTP_FLAG_SECURE) {
+        if (whost == L"localhost" || whost == L"127.0.0.1") {
+            DWORD security_flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA |
+                                   SECURITY_FLAG_IGNORE_CERT_CN_INVALID |
+                                   SECURITY_FLAG_IGNORE_CERT_DATE_INVALID;
+            WinHttpSetOption(req, WINHTTP_OPTION_SECURITY_FLAGS, &security_flags, sizeof(security_flags));
+        }
+    }
+
+    bool ok = false;
+    std::wstring headers = L"X-API-Key: " + std::wstring(api_key.begin(), api_key.end()) + L"\r\n" +
+                           L"Content-Type: application/json\r\n";
+    
+    if (req && WinHttpSendRequest(req, headers.c_str(), static_cast<DWORD>(headers.length()),
+                                  (LPVOID)json_payload.c_str(), static_cast<DWORD>(json_payload.length()),
+                                  static_cast<DWORD>(json_payload.length()), 0)
+            && WinHttpReceiveResponse(req, nullptr)) {
+        
+        DWORD statusCode = 0;
+        DWORD statusCodeSize = sizeof(statusCode);
+        if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                 WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusCodeSize,
+                                 WINHTTP_NO_HEADER_INDEX)) {
+            if (statusCode == 200 || statusCode == 201) {
+                DWORD bytesAvailable = 0;
+                while (WinHttpQueryDataAvailable(req, &bytesAvailable) && bytesAvailable > 0) {
+                    std::vector<char> buffer(bytesAvailable + 1, 0);
+                    DWORD bytesRead = 0;
+                    if (WinHttpReadData(req, buffer.data(), bytesAvailable, &bytesRead)) {
+                        out_response.append(buffer.data(), bytesRead);
+                    }
+                }
+                ok = true;
+            }
+        }
+    }
+
+    if (req)     WinHttpCloseHandle(req);
+    if (conn)    WinHttpCloseHandle(conn);
+    if (session) WinHttpCloseHandle(session);
+    return ok;
+}
+
 static void AgentStartActual() {
     WindowsService::LogInfo("PulseAgent starting...");
 
@@ -409,6 +1264,13 @@ static void AgentStartActual() {
                                  "Run PulseSetup.exe first.");
         return;
     }
+
+    // Initialize audit log
+    pulse::AuditLog::GetInstance().Init("C:\\ProgramData\\MediteraSec\\Pulse\\audit.log");
+    pulse::AuditLog::GetInstance().Write("service_started");
+
+    g_tray_ipc = std::make_unique<pulse::TrayIpcServer>();
+    g_tray_ipc->Start();
 
     if (!g_config.api_url.empty()) {
         g_api_url = g_config.api_url;
@@ -452,12 +1314,20 @@ static void AgentStartActual() {
     WindowsService::LogInfo("Agent ID: " + agent_id);
 
     // 2. Init core components
+    g_offline_queue = std::make_unique<pulse::OfflineQueue>();
+    {
+        std::string db_dir = "C:\\ProgramData\\MediteraSec\\Pulse";
+        CreateDirectoryA("C:\\ProgramData\\MediteraSec", nullptr);
+        CreateDirectoryA(db_dir.c_str(), nullptr);
+        g_offline_queue->Init(db_dir + "\\offline_queue.db", g_config.api_key);
+    }
+
     g_batcher    = new PulseBatcher(
                        agent_id,
                        g_config.batching.interval_seconds,
                        g_config.batching.max_events_per_batch);
     g_compressor = std::make_unique<Compressor>(g_config.compression.level);
-    g_mqtt       = std::make_unique<PulseMqttClient>(g_config.mqtt, agent_id);
+    g_mqtt       = std::make_unique<PulseMqttClient>(g_config.mqtt, agent_id, g_config.tenant_id);
     g_updater    = std::make_unique<UpdateChecker>(
                        agent_id, PULSE_AGENT_VERSION,
                        g_api_url);
@@ -467,27 +1337,48 @@ static void AgentStartActual() {
     g_dns_proxy    = std::make_unique<DnsProxy>(g_bloom_filter);
     g_deception    = std::make_unique<DeceptionManager>(g_api_url, agent_id, g_config.api_key);
     g_posture      = std::make_unique<PostureAuditor>();
+    g_health_reporter = std::make_unique<pulse::HealthReporter>();
 
     // 3. MQTT callbacks
     g_mqtt->SetConnectionLostCallback([](const std::string& cause) {
         WindowsService::LogWarning("MQTT connection lost: " + cause);
+        if (g_tray_ipc) {
+            json statusUpdate;
+            statusUpdate["event"] = "status_update";
+            statusUpdate["status"] = "inactive";
+            g_tray_ipc->SendMessage(statusUpdate.dump());
+        }
     });
     g_mqtt->SetConnectionSuccessCallback([agent_id]() {
         WindowsService::LogInfo("MQTT connected");
         
+        if (g_offline_queue) {
+            g_offline_queue->Drain(g_mqtt.get());
+        }
+
         // Publish ONLINE status immediately on every successful connection/reconnection
-        std::string status_topic = "pulse/agents/" + agent_id + "/status";
+        std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + agent_id + "/status";
         json status;
         status["online"] = true;
         status["agent_id"] = agent_id;
         std::string s = status.dump();
         std::vector<uint8_t> payload(s.begin(), s.end());
         g_mqtt->Publish(status_topic, payload, 1);
+
+        if (g_tray_ipc) {
+            json statusUpdate;
+            statusUpdate["event"] = "status_update";
+            statusUpdate["status"] = g_suspended ? "suspended" : "protected";
+            g_tray_ipc->SendMessage(statusUpdate.dump());
+        }
     });
 
-    // 4. Subscribe to command topic before connecting
-    std::string cmd_topic = "pulse/agents/" + agent_id + "/commands";
+    // 4. Subscribe to command and alerts topics before connecting
+    std::string cmd_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + agent_id + "/commands";
     g_mqtt->Subscribe(cmd_topic, HandleCommand);
+
+    std::string alerts_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + agent_id + "/alerts";
+    g_mqtt->Subscribe(alerts_topic, HandleAlert);
 
     // 5. Connect
     if (!g_mqtt->Connect())
@@ -500,7 +1391,7 @@ static void AgentStartActual() {
     g_net  = std::make_unique<NetworkCollector>();
 
     if (hc.process_monitoring.enabled) g_proc->Start();
-    if (hc.file_monitoring.enabled)
+    if (hc.file_monitoring.enabled && g_config.feature_flags.file_monitoring)
         g_file->Start(hc.file_monitoring.monitored_directories,
                       hc.file_monitoring.exclude_patterns);
     if (hc.network_monitoring.enabled)
@@ -517,10 +1408,16 @@ static void AgentStartActual() {
     if (na.udp_analyzer.enabled)  g_udp->Start(na.udp_analyzer.polling_interval_seconds);
 
     // 7.5. Start new modules
-    g_threat_intel->Start();
-    g_dns_proxy->Start();
-    if (g_deception->Deploy()) {
-        g_deception->Start();
+    if (g_config.feature_flags.threat_intel_sync) {
+        g_threat_intel->Start();
+    }
+    if (g_config.feature_flags.dns_proxy) {
+        g_dns_proxy->Start();
+    }
+    if (g_config.feature_flags.deception_manager) {
+        if (g_deception->Deploy()) {
+            g_deception->Start();
+        }
     }
     g_posture->Start();
 
@@ -545,8 +1442,13 @@ static void AgentStart() {
 }
 
 static void AgentStop() {
+    pulse::AuditLog::GetInstance().Write("service_stopped");
     WindowsService::LogInfo("PulseAgent stopping...");
     g_running = false;
+
+    if (g_tray_ipc) {
+        g_tray_ipc->Stop();
+    }
 
     // Join threads
     auto join = [](std::unique_ptr<std::thread>& t) {
@@ -559,6 +1461,7 @@ static void AgentStop() {
     join(g_heartbeat_thread);
     join(g_update_check_thread);
     join(g_watchdog_monitor_thread);
+    join(g_pause_timer_thread);
 
     // Stop collectors
     if (g_proc) g_proc->Stop();
@@ -582,7 +1485,7 @@ static void AgentStop() {
     
     if (g_mqtt && g_mqtt->IsConnected()) {
         // Publish OFFLINE status gracefully
-        std::string status_topic = "pulse/agents/" + g_config.agent_id + "/status";
+        std::string status_topic = "pulse/tenant/" + g_config.tenant_id + "/agents/" + g_config.agent_id + "/status";
         json status;
         status["online"] = false;
         status["agent_id"] = g_config.agent_id;
@@ -618,6 +1521,32 @@ static void RunConsole() {
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
+
+static HANDLE g_instance_mutex = nullptr;
+
+// Returns true if this is the FIRST instance, false if another is already running.
+static bool AcquireSingleInstanceMutex() {
+    g_instance_mutex = CreateMutexA(nullptr, TRUE, "Global\\PulseAgentSingleInstance");
+    if (!g_instance_mutex) {
+        // Could not create mutex at all (rare)
+        return true; // allow startup
+    }
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        // Another instance is already running
+        CloseHandle(g_instance_mutex);
+        g_instance_mutex = nullptr;
+        return false;
+    }
+    return true;
+}
+
+static void ReleaseSingleInstanceMutex() {
+    if (g_instance_mutex) {
+        ReleaseMutex(g_instance_mutex);
+        CloseHandle(g_instance_mutex);
+        g_instance_mutex = nullptr;
+    }
+}
 
 int main(int argc, char* argv[]) {
     std::cout << "PulseAgent v" PULSE_AGENT_VERSION " — MediteraSec\n";
@@ -658,6 +1587,11 @@ int main(int argc, char* argv[]) {
             return 0;
 
         } else if (arg == "--restarted-by-watchdog") {
+            // Enforce single-instance: if the service-mode agent is still running, bail out.
+            if (!AcquireSingleInstanceMutex()) {
+                WindowsService::LogWarning("[main] Watchdog restart blocked: PulseAgent is already running. Exiting duplicate.");
+                return 0;
+            }
             WindowsService::LogWarning("PulseAgent was restarted by the watchdog process!");
             g_restarted_by_watchdog = true;
             if (argc > 2) {
@@ -684,6 +1618,7 @@ int main(int argc, char* argv[]) {
                 CloseHandle(hExitEvent);
             }
             AgentStop();
+            ReleaseSingleInstanceMutex();
             return 0;
 
         } else {
@@ -698,6 +1633,12 @@ int main(int argc, char* argv[]) {
     }
 
     // Default: run as Windows service
+    // Acquire single-instance mutex — if SCM tries to start a second copy, exit cleanly.
+    if (!AcquireSingleInstanceMutex()) {
+        WindowsService::LogWarning("[main] PulseAgent already running (single-instance mutex held). Exiting.");
+        return 0;
+    }
+
     HANDLE hExitEvent = CreateEventA(nullptr, TRUE, TRUE, "Global\\VetraGuardPulseAgentExitEvent");
     if (hExitEvent) {
         SetEvent(hExitEvent);
@@ -705,6 +1646,8 @@ int main(int argc, char* argv[]) {
 
     WindowsService service("PulseAgent", "Pulse Security Agent");
     BOOL runSuccess = service.Run(AgentStart, AgentStop);
+
+    ReleaseSingleInstanceMutex();
 
     if (hExitEvent) {
         CloseHandle(hExitEvent);
@@ -715,4 +1658,11 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     return 0;
+}
+
+pulse::PulseMqttClient* GetMqttClient() {
+    return g_mqtt.get();
+}
+pulse::AgentConfig& GetAgentConfig() {
+    return g_config;
 }

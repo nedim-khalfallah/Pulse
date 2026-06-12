@@ -80,6 +80,9 @@ class TelemetryParser:
                     "command_line": process_event.get("command_line"),
                     "parent_process_id": process_event.get("parent_process_id"),
                     "user": process_event.get("user") or process_event.get("username"),
+                    "process_hash": process_event.get("process_hash"),
+                    "process_signature_valid": process_event.get("process_signature_valid"),
+                    "process_publisher": process_event.get("process_publisher"),
                     "details": process_event.get("details", ""),
                     "raw_event": process_event,
                 }

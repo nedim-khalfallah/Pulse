@@ -17,6 +17,7 @@ find_package(ZLIB REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(eclipse-paho-mqtt-c REQUIRED)
 find_package(PahoMqttCpp REQUIRED)
+find_package(unofficial-sqlite3 CONFIG REQUIRED)
 
 if(TARGET eclipse-paho-mqtt-c::paho-mqtt3as-static)
     set(PAHO_C_LIB eclipse-paho-mqtt-c::paho-mqtt3as-static)
@@ -48,6 +49,10 @@ set(SOURCES
     src/core/threat_intel_sync.cpp
     src/core/deception_manager.cpp
     src/core/posture_auditor.cpp
+    src/core/tray_ipc.cpp
+    src/core/health_reporter.cpp
+    src/core/offline_queue.cpp
+    src/core/audit_log.cpp
     # Host collectors
     src/host_collectors/process_collector.cpp
     src/host_collectors/file_collector.cpp
@@ -72,6 +77,10 @@ set(HEADERS
     include/threat_intel_sync.h
     include/deception_manager.h
     include/posture_auditor.h
+    include/tray_ipc.h
+    include/health_reporter.h
+    include/offline_queue.h
+    include/audit_log.h
     include/host_collectors/process_collector.h
     include/host_collectors/file_collector.h
     include/host_collectors/network_collector.h
@@ -109,6 +118,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
     ZLIB::ZLIB
     nlohmann_json::nlohmann_json
+    unofficial::sqlite3::sqlite3
     ${PAHO_C_LIB}
     ${PAHO_CPP_LIB}
     # Windows system libraries
@@ -118,6 +128,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     advapi32     # Windows Services + Registry
     userenv      # User environment queries
     winhttp      # HTTPS download for update checker
+    bcrypt       # Hashing helper
+    wintrust     # Signature helper
+    version      # Publisher info helper
 )
 
 # ─── Compiler flags ───────────────────────────────────────────────────────────

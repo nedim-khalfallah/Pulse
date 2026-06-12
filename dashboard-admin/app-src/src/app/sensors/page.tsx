@@ -1,9 +1,9 @@
-﻿// @ts-nocheck
+// @ts-nocheck
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { LayoutGrid, Table as TableIcon, Server, Wifi, Activity, Clock, List, Search, Power, PowerOff, Trash2, RefreshCw, Plus, Copy, Check, X, Terminal, Key, Shield, AlertTriangle, Zap } from 'lucide-react';
+import { LayoutGrid, Table as TableIcon, Server, Wifi, Activity, Clock, List, Search, Power, PowerOff, Trash2, RefreshCw, Plus, Copy, Check, X, Terminal, Key, Shield, AlertTriangle, Zap, HelpCircle } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
 import { sensorsService } from '@/lib/api-services';
 import apiClient from '@/lib/api-client';
@@ -326,58 +326,39 @@ export default function SensorsPage() {
 
             {/* Provision Agent Modal */}
             {showProvision && (
-                <div style={{
-                    position: 'fixed', inset: 0, zIndex: 1000,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-                    padding: '16px',
-                }}>
-                    <div style={{
-                        background: 'var(--bg-secondary, #1a1a2e)',
-                        border: '1px solid var(--border-medium, #2a2a4a)',
-                        borderRadius: '12px', width: '100%', maxWidth: '560px',
-                        boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
-                    }}>
+                <div className={styles.provisionOverlay}>
+                    <div className={styles.provisionModal}>
                         {/* Header */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', borderBottom: '1px solid var(--border-subtle, #222240)' }}>
+                        <div className={styles.provisionHeader}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <div style={{ padding: '8px', background: 'rgba(99,102,241,0.15)', borderRadius: '8px' }}>
-                                    <Key size={18} style={{ color: '#818cf8' }} />
+                                <div className={styles.provisionHeaderIcon}>
+                                    <Key size={18} />
                                 </div>
                                 <div>
-                                    <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary, #fff)' }}>Provision New Agent</h2>
-                                    <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-tertiary, #888)', marginTop: '2px' }}>Generate a one-time install token for a Windows endpoint</p>
+                                    <h2 className={styles.provisionTitle}>Provision New Agent</h2>
+                                    <p className={styles.provisionSubtitle}>Generate a one-time install token for a Windows endpoint</p>
                                 </div>
                             </div>
-                            <button onClick={() => { setShowProvision(false); setProvisionToken(null); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary, #888)', padding: '4px' }}>
+                            <button onClick={() => { setShowProvision(false); setProvisionToken(null); }} className={styles.provisionCloseBtn}>
                                 <X size={20} />
                             </button>
                         </div>
 
                         {/* Body */}
-                        <div style={{ padding: '24px' }}>
+                        <div className={styles.provisionBody}>
                             {!provisionToken ? (
                                 <div style={{ textAlign: 'center' }}>
-                                    <div style={{ width: '64px', height: '64px', margin: '0 auto 16px', background: 'rgba(99,102,241,0.1)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                        <Terminal size={28} style={{ color: '#818cf8' }} />
+                                    <div style={{ width: '64px', height: '64px', margin: '0 auto 16px', background: 'rgba(103,192,144,0.1)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-sage)' }}>
+                                        <Terminal size={28} />
                                     </div>
-                                    <p style={{ color: 'var(--text-secondary, #aaa)', fontSize: '14px', marginBottom: '24px', lineHeight: '1.6' }}>
-                                        Click <strong style={{ color: 'var(--text-primary,#fff)' }}>Generate Token</strong> to create a secure one-time provisioning token.
+                                    <p className={styles.provisionPromptText}>
+                                        Click <strong style={{ color: 'var(--text-primary)' }}>Generate Token</strong> to create a secure one-time provisioning token.
                                         Run the install command on the target Windows machine to register it as a sensor.
                                     </p>
                                     <button
                                         onClick={handleProvision}
                                         disabled={provisionLoading}
-                                        style={{
-                                            background: '#67C090',
-                                            color: '#124170',
-                                            border: 'none', borderRadius: '8px',
-                                            padding: '10px 28px', fontSize: '14px', fontWeight: 600,
-                                            cursor: provisionLoading ? 'not-allowed' : 'pointer',
-                                            display: 'inline-flex', alignItems: 'center', gap: '8px',
-                                            opacity: provisionLoading ? 0.7 : 1,
-                                            boxShadow: '0 2px 8px rgba(103,192,144,0.2)'
-                                        }}
+                                        className={styles.generateBtn}
                                     >
                                         {provisionLoading ? <RefreshCw size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <Key size={15} />}
                                         {provisionLoading ? 'Generating...' : 'Generate Token'}
@@ -385,110 +366,64 @@ export default function SensorsPage() {
                                 </div>
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    <div style={{ padding: '12px 16px', background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <Check size={16} style={{ color: '#22c55e', flexShrink: 0 }} />
-                                        <span style={{ fontSize: '13px', color: '#22c55e', fontWeight: 600 }}>Token generated! Valid for 24 hours.</span>
+                                    <div className={styles.provisionSuccessAlert}>
+                                        <Check size={16} style={{ flexShrink: 0 }} />
+                                        <span>Token generated! Valid for 24 hours.</span>
                                     </div>
 
                                     {/* One-Click Automatic Download Card */}
-                                    <div style={{
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        alignItems: 'center',
-                                        gap: '12px',
-                                        padding: '24px 20px',
-                                        background: 'rgba(103,192,144,0.05)',
-                                        border: '1px dashed rgba(103,192,144,0.25)',
-                                        borderRadius: '10px',
-                                        textAlign: 'center',
-                                        margin: '4px 0'
-                                    }}>
-                                        <div style={{
-                                            width: '48px',
-                                            height: '48px',
-                                            borderRadius: '50%',
-                                            background: 'rgba(103,192,144,0.1)',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            marginBottom: '4px'
-                                        }}>
-                                            <Zap size={22} style={{ color: '#67C090' }} />
+                                    <div className={styles.downloadCard}>
+                                        <div className={styles.downloadIconWrapper}>
+                                            <Zap size={22} />
                                         </div>
-                                        <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-primary, #fff)' }}>One-Click Automatic Installer</h4>
-                                        <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-tertiary, #888)', lineHeight: '1.5', maxWidth: '380px' }}>
+                                        <h4 className={styles.downloadTitle}>One-Click Automatic Installer</h4>
+                                        <p className={styles.downloadDesc}>
                                             Download the pre-configured Pulse Security Agent package. It contains the installer and the baked-in provisioning token.
                                         </p>
                                         <a
                                             href={provisionDownloadUrl || '#'}
-                                            style={{
-                                                background: '#67C090',
-                                                color: '#124170',
-                                                textDecoration: 'none',
-                                                borderRadius: '8px',
-                                                padding: '12px 28px',
-                                                fontSize: '13px',
-                                                fontWeight: 600,
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '8px',
-                                                marginTop: '8px',
-                                                cursor: 'pointer',
-                                                boxShadow: '0 4px 14px rgba(103,192,144,0.2)',
-                                                transition: 'all 0.2s ease',
-                                            }}
+                                            className={styles.downloadLinkBtn}
                                         >
                                             <Zap size={16} />
                                             Download Pulse Installer
                                         </a>
-                                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary, #888)', marginTop: '4px' }}>
+                                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
                                             Format: ZIP containing PulseWizard.exe & PulseAgent.exe
                                         </div>
                                     </div>
 
                                     {/* Advanced Manual Setup Section */}
-                                    <div style={{ borderTop: '1px solid var(--border-subtle, #222240)', paddingTop: '12px', marginTop: '4px' }}>
+                                    <div className={styles.advancedToggleSection}>
                                         <button
                                             onClick={() => setShowAdvanced(!showAdvanced)}
-                                            style={{
-                                                background: 'none',
-                                                border: 'none',
-                                                color: '#67C090',
-                                                fontSize: '12px',
-                                                fontWeight: 600,
-                                                cursor: 'pointer',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '4px',
-                                                padding: 0
-                                            }}
+                                            className={styles.advancedToggleBtn}
                                         >
                                             {showAdvanced ? 'Hide advanced setup options' : 'Show advanced manual setup options'}
                                         </button>
                                         
                                         {showAdvanced && (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                                            <div className={styles.advancedContent}>
                                                 <div>
-                                                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Provisioning Token</label>
-                                                    <div style={{ display: 'flex', gap: '8px' }}>
-                                                        <code style={{ flex: 1, padding: '10px 12px', background: 'var(--bg-tertiary,#111)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '12px', fontFamily: 'monospace', color: '#a5b4fc', wordBreak: 'break-all' }}>
+                                                    <label className={styles.cmdLabel}>Provisioning Token</label>
+                                                    <div className={styles.cmdInputWrapper}>
+                                                        <code className={styles.cmdCodeText}>
                                                             {provisionToken}
                                                         </code>
-                                                        <button onClick={() => copyToClipboard(provisionToken)} style={{ padding: '0 12px', background: 'var(--bg-tertiary,#111)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', cursor: 'pointer', color: copied ? '#22c55e' : 'var(--text-secondary,#aaa)', flexShrink: 0 }}>
-                                                             {copied ? <Check size={15} /> : <Copy size={15} />}
+                                                        <button onClick={() => copyToClipboard(provisionToken)} className={styles.cmdCopyBtn}>
+                                                             {copied ? <Check size={15} style={{ color: '#22c55e' }} /> : <Copy size={15} />}
                                                         </button>
                                                     </div>
                                                 </div>
 
                                                 <div>
-                                                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Option A — Setup Wizard (local dev)</label>
-                                                    <div style={{ position: 'relative' }}>
-                                                        <pre style={{ margin: 0, padding: '12px 16px', background: '#0d0d1a', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', color: '#94a3b8', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                                                    <label className={styles.cmdLabel}>Option A — Setup Wizard (local dev)</label>
+                                                    <div className={styles.cmdBlockPre}>
+                                                        <pre className={styles.cmdPre}>
                                                             {`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`}
                                                         </pre>
                                                         <button
                                                             onClick={() => copyToClipboard(`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`)}
-                                                            style={{ position: 'absolute', top: '8px', right: '8px', padding: '4px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '4px', cursor: 'pointer', color: 'var(--text-tertiary,#888)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                            className={styles.cmdPreCopyBtn}
                                                         >
                                                             <Copy size={11} /> Copy
                                                         </button>
@@ -496,14 +431,14 @@ export default function SensorsPage() {
                                                 </div>
 
                                                 <div>
-                                                    <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-tertiary,#888)', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '8px' }}>Option B — PowerShell (remote install)</label>
-                                                    <div style={{ position: 'relative' }}>
-                                                        <pre style={{ margin: 0, padding: '12px 16px', background: '#0d0d1a', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace', color: '#94a3b8', overflowX: 'auto', whiteSpace: 'pre-wrap' }}>
+                                                    <label className={styles.cmdLabel}>Option B — PowerShell (remote install)</label>
+                                                    <div className={styles.cmdBlockPre}>
+                                                        <pre className={styles.cmdPre}>
                                                              {`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`}
                                                         </pre>
                                                         <button
                                                             onClick={() => copyToClipboard(`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`)}
-                                                            style={{ position: 'absolute', top: '8px', right: '8px', padding: '4px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-medium,#2a2a4a)', borderRadius: '4px', cursor: 'pointer', color: 'var(--text-tertiary,#888)', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                            className={styles.cmdPreCopyBtn}
                                                         >
                                                             <Copy size={11} /> Copy
                                                         </button>
@@ -517,11 +452,11 @@ export default function SensorsPage() {
                                         onClick={() => setProvisionToken(null)} 
                                         style={{ 
                                             background: 'none', 
-                                            border: '1px solid #215B63', 
+                                            border: '1px solid var(--color-teal)', 
                                             borderRadius: '6px', 
                                             padding: '8px', 
                                             fontSize: '12px', 
-                                            color: '#215B63', 
+                                            color: 'var(--color-teal)', 
                                             cursor: 'pointer',
                                             fontWeight: 600,
                                             marginTop: '8px'
@@ -853,6 +788,55 @@ export default function SensorsPage() {
                     </div>
                 </div>
             )}
+
+            {/* Q&A Help & Troubleshooting section for non-IT users */}
+            <div className={styles.qnaSection}>
+                <h2 className={styles.qnaTitle}>
+                    <HelpCircle size={20} /> Common Questions & Support
+                </h2>
+                <div className={styles.qnaGrid}>
+                    <div className={styles.qnaCard}>
+                        <h3 className={styles.qnaQuestion}>
+                            <HelpCircle size={16} /> What is a Network Sensor?
+                        </h3>
+                        <p className={styles.qnaAnswer}>
+                            A sensor is a security monitor installed on your devices (like Windows or Linux computers). It monitors for suspicious actions or security threats and reports them here in real-time.
+                        </p>
+                    </div>
+
+                    <div className={styles.qnaCard}>
+                        <h3 className={styles.qnaQuestion}>
+                            <HelpCircle size={16} /> What do the green/yellow/red status dots mean?
+                        </h3>
+                        <div className={styles.qnaAnswer}>
+                            They indicate the active connection health of your sensors:
+                            <ul>
+                                <li><strong>Online (Green):</strong> Sensor is active, healthy, and transmitting security events normally.</li>
+                                <li><strong>Degraded (Yellow):</strong> Sensor is running, but experiencing connection delays or minor issues.</li>
+                                <li><strong>Offline (Red):</strong> Sensor has lost connection. Please check if the computer is turned off or disconnected from the internet.</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div className={styles.qnaCard}>
+                        <h3 className={styles.qnaQuestion}>
+                            <HelpCircle size={16} /> How do I register a new device?
+                        </h3>
+                        <p className={styles.qnaAnswer}>
+                            Click the <strong>Deploy New Agent</strong> button above. Generate a provisioning token, download the installation package, and run the installer on the machine you want to monitor.
+                        </p>
+                    </div>
+
+                    <div className={styles.qnaCard}>
+                        <h3 className={styles.qnaQuestion}>
+                            <HelpCircle size={16} /> Why is the logs count not increasing?
+                        </h3>
+                        <p className={styles.qnaAnswer}>
+                            A healthy sensor only sends data when something happens on that machine. If the computer is idle and there are no network changes or process actions, the log count will remain steady.
+                        </p>
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }

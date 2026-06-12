@@ -19,6 +19,9 @@ public:
     // Runs a one-time sync synchronously. Returns true if successful.
     bool SyncNow();
 
+    bool IsRunning() const { return running_; }
+    std::string GetLastSyncTime() const { return last_sync_time_; }
+
 private:
     void RunLoop();
     bool DownloadFilter(const std::string& url, const std::string& dest_path);
@@ -28,6 +31,7 @@ private:
     std::string api_key_;
     std::string base_url_;
     std::atomic<bool> running_{ false };
+    std::string last_sync_time_{ "never" };
 
     std::unique_ptr<std::thread> sync_thread_;
 

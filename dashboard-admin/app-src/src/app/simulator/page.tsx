@@ -163,7 +163,7 @@ export default function SimulatorPage() {
     };
 
     return (
-        <div className={styles.container}>
+        <div className={styles.page}>
             <div className={styles.header}>
                 <div>
                     <h1 className={styles.title}>Active Threat Simulator (Fire Drill)</h1>

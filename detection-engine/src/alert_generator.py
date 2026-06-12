@@ -91,7 +91,8 @@ class AlertGenerator:
         self.hybrid_min_confidence = escalation_config.get("hybrid_min_confidence", 0.55)
 
     def generate_alert(self, match: Dict[str, Any], detection_source: str = "rule",
-                       ml_prediction: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+                       ml_prediction: Optional[Dict[str, Any]] = None,
+                       learning_mode: bool = False) -> Optional[Dict[str, Any]]:
         """
         Generate an alert from a rule match.
 
@@ -105,13 +106,31 @@ class AlertGenerator:
         event = match["event"]
 
         alert_id = str(uuid.uuid4())
-        timestamp = datetime.now().isoformat()
+        
+        # Determine timestamp: event timestamp or fallback to now
+        event_ts = event.get("timestamp")
+        if event_ts:
+            if isinstance(event_ts, datetime):
+                timestamp = event_ts.isoformat()
+            elif isinstance(event_ts, (int, float)):
+                try:
+                    if event_ts > 1e11:
+                        timestamp = datetime.fromtimestamp(event_ts / 1000.0).isoformat()
+                    else:
+                        timestamp = datetime.fromtimestamp(event_ts).isoformat()
+                except Exception:
+                    timestamp = datetime.now().isoformat()
+            else:
+                timestamp = str(event_ts)
+        else:
+            timestamp = datetime.now().isoformat()
 
         alert = {
             "alert_id": alert_id,
             "timestamp": timestamp,
             "severity": rule.get("severity", "medium"),
             "rule_id": rule.get("id"),
+            "signature_id": rule.get("db_id"),
             "rule_name": rule.get("name"),
             "description": self._generate_description(
                 rule, event,
@@ -133,10 +152,17 @@ class AlertGenerator:
             "source_country_code": event.get("source_country_code"),
             "source_asn": event.get("source_asn"),
             "source_asn_org": event.get("source_asn_org"),
+            "destination_country": event.get("destination_country"),
+            "destination_country_code": event.get("destination_country_code"),
+            "destination_asn": event.get("destination_asn"),
+            "destination_asn_org": event.get("destination_asn_org"),
             # Threat intel enrichment fields
             "is_known_ioc": event.get("is_known_ioc", False),
             "ioc_type": event.get("ioc_type"),
             "ioc_source": event.get("ioc_source"),
+            "is_known_ioc_hash": event.get("is_known_ioc_hash", False),
+            "ioc_hash_type": event.get("ioc_hash_type"),
+            "ioc_hash_source": event.get("ioc_hash_source"),
         }
 
         # Attach ML enrichment when available
@@ -181,7 +207,7 @@ class AlertGenerator:
 
         # Stub check for EDR auto-containment actions
         if confidence >= 92:
-            logger.info(f"[EDR AUTO-CONTAINMENT] Confidence {confidence}% >= 92%. Triggering automated containment action.")
+            logger.info(f"[EDR AUTO-CONTAINMENT] PENDING IMPLEMENTATION - no action taken (Confidence {confidence}% >= 92%)")
         else:
             logger.info(f"[EDR MANUAL APPROVAL] Confidence {confidence}% < 92%. Routing to Guarded Manual Approval.")
 
@@ -206,6 +232,11 @@ class AlertGenerator:
                 alert.pop("ml_attack_confidence", None)
                 alert["description"] = self._generate_description(rule, event, detection_source="rule")
 
+        # ── 3. Learning Mode Suppression ──
+        if learning_mode:
+            alert["status"] = "suppressed"
+            alert.setdefault("context", {})["learning_mode"] = True
+
         # ── 3. Deduplication ──
         if self._is_duplicate(alert):
             logger.debug(f"Duplicate alert suppressed: {alert['rule_name']}")
@@ -225,7 +256,8 @@ class AlertGenerator:
 
         return alert
 
-    def generate_ml_alert(self, ml_prediction: Dict[str, Any], event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def generate_ml_alert(self, ml_prediction: Dict[str, Any], event: Dict[str, Any],
+                          learning_mode: bool = False) -> Optional[Dict[str, Any]]:
         """
         Generate an alert purely from ML model output (no rule match).
 
@@ -246,7 +278,24 @@ class AlertGenerator:
         severity = self._ml_class_to_severity(ml_class)
 
         alert_id = str(uuid.uuid4())
-        timestamp = datetime.now().isoformat()
+        
+        # Determine timestamp: event timestamp or fallback to now
+        event_ts = event.get("timestamp")
+        if event_ts:
+            if isinstance(event_ts, datetime):
+                timestamp = event_ts.isoformat()
+            elif isinstance(event_ts, (int, float)):
+                try:
+                    if event_ts > 1e11:
+                        timestamp = datetime.fromtimestamp(event_ts / 1000.0).isoformat()
+                    else:
+                        timestamp = datetime.fromtimestamp(event_ts).isoformat()
+                except Exception:
+                    timestamp = datetime.now().isoformat()
+            else:
+                timestamp = str(event_ts)
+        else:
+            timestamp = datetime.now().isoformat()
 
         alert = {
             "alert_id": alert_id,
@@ -276,10 +325,17 @@ class AlertGenerator:
             "source_country_code": event.get("source_country_code"),
             "source_asn": event.get("source_asn"),
             "source_asn_org": event.get("source_asn_org"),
+            "destination_country": event.get("destination_country"),
+            "destination_country_code": event.get("destination_country_code"),
+            "destination_asn": event.get("destination_asn"),
+            "destination_asn_org": event.get("destination_asn_org"),
             # Threat intel enrichment fields
             "is_known_ioc": event.get("is_known_ioc", False),
             "ioc_type": event.get("ioc_type"),
             "ioc_source": event.get("ioc_source"),
+            "is_known_ioc_hash": event.get("is_known_ioc_hash", False),
+            "ioc_hash_type": event.get("ioc_hash_type"),
+            "ioc_hash_source": event.get("ioc_hash_source"),
         }
 
         # Calculate confidence
@@ -309,7 +365,7 @@ class AlertGenerator:
 
         # Stub check for EDR auto-containment actions
         if confidence_score >= 92:
-            logger.info(f"[EDR AUTO-CONTAINMENT] Confidence {confidence_score}% >= 92%. Triggering automated containment action.")
+            logger.info(f"[EDR AUTO-CONTAINMENT] PENDING IMPLEMENTATION - no action taken (Confidence {confidence_score}% >= 92%)")
         else:
             logger.info(f"[EDR MANUAL APPROVAL] Confidence {confidence_score}% < 92%. Routing to Guarded Manual Approval.")
 
@@ -327,6 +383,11 @@ class AlertGenerator:
             logger.info(f"ML-only alert routed to Guarded Manual Approval (confidence {confidence_score}% between 50% and {self.ml_only_min_confidence*100}%)")
         elif confidence_score < 50:
             logger.info(f"ML-only alert routed to Silent Logs / Suppressed (confidence {confidence_score}% < 50%)")
+
+        # ── 3. Learning Mode Suppression ──
+        if learning_mode:
+            alert["status"] = "suppressed"
+            alert.setdefault("context", {})["learning_mode"] = True
 
         # ── 3. Deduplication ──
         if self._is_duplicate(alert):
@@ -555,6 +616,7 @@ class AlertGenerator:
     def _get_dedup_key(self, alert: Dict[str, Any]) -> str:
         """Extract ParentProcessId + SessionId + RootThreatClass for deduplication."""
         event = alert.get("raw_event", alert)
+        sensor_id = alert.get("sensor_id") or event.get("sensor_id") or "unknown"
         
         # Get parent process ID
         parent_process_id = event.get("parent_process_id") or "0"
@@ -573,7 +635,7 @@ class AlertGenerator:
         if not threat_class:
             threat_class = "Unknown"
             
-        return f"{parent_process_id}:{session_id}:{threat_class}"
+        return f"{sensor_id}:{parent_process_id}:{session_id}:{threat_class}"
 
     def _is_duplicate(self, alert: Dict[str, Any]) -> bool:
         """Check if alert is a duplicate within the deduplication window."""
@@ -660,39 +722,50 @@ class AlertGenerator:
         if not self.database or not self.database.conn:
             return
         try:
-            cursor = self.database.conn.cursor()
-            cursor.execute("SELECT context FROM alerts WHERE id = %s", (alert_id,))
-            row = cursor.fetchone()
-            if row:
-                context = row[0]
-                if not isinstance(context, dict):
-                    context = {}
-                
-                # Append supporting evidence
-                evidence = context.get("supporting_evidence", [])
-                evidence.append({
-                    "timestamp": child_alert.get("timestamp"),
-                    "rule_name": child_alert.get("rule_name"),
-                    "ml_class": child_alert.get("ml_class"),
-                    "ml_confidence": child_alert.get("ml_confidence"),
-                    "description": child_alert.get("description"),
-                    "raw_event": child_alert.get("raw_event", {})
-                })
-                context["supporting_evidence"] = evidence
-                
-                cursor.execute(
-                    "UPDATE alerts SET context = %s WHERE id = %s",
-                    (Json(context), alert_id)
-                )
-                self.database.conn.commit()
-                logger.info(f"Collapsed alert {child_alert.get('rule_name')} as supporting evidence for incident {alert_id}")
-            cursor.close()
+            with self.database.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT context FROM alerts WHERE id = %s", (alert_id,))
+                    row = cursor.fetchone()
+                    if row:
+                        context = row[0]
+                        if not isinstance(context, dict):
+                            context = {}
+                        
+                        # Append supporting evidence
+                        evidence = context.get("supporting_evidence", [])
+                        evidence.append({
+                            "timestamp": child_alert.get("timestamp"),
+                            "rule_name": child_alert.get("rule_name"),
+                            "ml_class": child_alert.get("ml_class"),
+                            "ml_confidence": child_alert.get("ml_confidence"),
+                            "description": child_alert.get("description"),
+                            "raw_event": child_alert.get("raw_event", {})
+                        })
+                        context["supporting_evidence"] = evidence
+                        
+                        cursor.execute(
+                            "UPDATE alerts SET context = %s WHERE id = %s",
+                            (Json(context), alert_id)
+                        )
+                        conn.commit()
+                        logger.info(f"Collapsed alert {child_alert.get('rule_name')} as supporting evidence for incident {alert_id}")
         except Exception as e:
             logger.error(f"Failed to update alert evidence in DB: {e}")
 
     def _write_to_suppressed_audit_log(self, alert: Dict[str, Any], reason: str):
         """Append suppressed/deduplicated alert details to a separate negative-training audit log."""
-        log_file = "suppressed_alerts_audit.jsonl"
+        log_file = self.config.get("alerts", {}).get("suppressed_log_path", "suppressed_alerts_audit.jsonl")
+        
+        # Ensure parent directory exists
+        try:
+            dir_name = os.path.dirname(log_file)
+            if dir_name and not os.path.exists(dir_name):
+                os.makedirs(dir_name, exist_ok=True)
+        except Exception as e:
+            logger.error(f"Failed to create directory for suppressed audit log: {e}")
+            # Fall back to local file path
+            log_file = "suppressed_alerts_audit.jsonl"
+
         try:
             log_entry = {
                 "suppression_reason": reason,

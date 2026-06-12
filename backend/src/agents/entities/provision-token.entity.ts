@@ -36,6 +36,9 @@ export class ProvisionToken {
     @Column({ name: 'used_by_agent_id', type: 'uuid', nullable: true })
     usedByAgentId: string | null;
 
+    @Column({ name: 'revoked', type: 'boolean', default: false })
+    revoked: boolean;
+
     // Relations
     @ManyToOne(() => Client)
     @JoinColumn({ name: 'client_id' })

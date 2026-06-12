@@ -67,8 +67,7 @@ export class SensorsController {
     @ApiOperation({ summary: 'Send heartbeat' })
     async heartbeat(@Request() req, @Param('id') id: string, @Ip() ip: string) {
         const clientId = req.user.clientId;
-        await this.sensorsService.heartbeat(clientId, +id, ip);
-        return { status: 'ok', message: 'Heartbeat received' };
+        return this.sensorsService.heartbeat(clientId, +id, ip);
     }
 
     @Get()
@@ -134,6 +133,25 @@ export class SensorsController {
         return sensor;
     }
 
+    @Get(':id/audit-log')
+    @SkipThrottle()
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.read')
+    @ApiOperation({ summary: 'Get paginated audit log for a sensor' })
+    @ApiQuery({ name: 'page', required: false })
+    @ApiQuery({ name: 'limit', required: false })
+    async getAuditLog(
+        @Request() req,
+        @Param('id') id: string,
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+    ) {
+        const clientId = req.user.clientId;
+        const p = page ? parseInt(page, 10) : 1;
+        const l = limit ? parseInt(limit, 10) : 50;
+        return this.sensorsService.getAuditLog(clientId, +id, p, l);
+    }
+
     @Put(':id/enable')
     @UseGuards(JwtAuthGuard, PermissionsGuard)
     @RequirePermissions('sensors.write')
@@ -168,13 +186,25 @@ export class SensorsController {
     @ApiOperation({ summary: 'Generate a new provisioning token' })
     async generateProvisionToken(@Request() req, @Headers('host') host?: string) {
         const clientId = req.user.clientId;
-        // Embed the tenant ID inside the mock token so local dev auto-registers to the correct tenant
-        const token = `TOKEN-${clientId}-` + Math.random().toString(36).substring(2, 15).toUpperCase();
+        
+        let token: string;
+        let expiresAt: Date;
+        
+        if (process.env.NODE_ENV === 'production') {
+            const result = await this.agentsService.generateToken({ clientId: String(clientId) });
+            token = result.token;
+            expiresAt = result.expiresAt;
+        } else {
+            // Embed the tenant ID inside the mock token so local dev auto-registers to the correct tenant
+            token = `TOKEN-${clientId}-` + Math.random().toString(36).substring(2, 15).toUpperCase();
+            expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        }
+        
         const downloadUrl = this.downloadService.generateSetupDownloadUrl(token, host);
         return { 
             token, 
             provisionToken: token, 
-            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            expiresAt,
             downloadUrl
         };
     }
@@ -186,4 +216,62 @@ export class SensorsController {
     async triggerUpdate(@Param('id') id: string) {
         return await this.agentsService.triggerUpdate(+id);
     }
+
+    @Post(':id/pause')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Pause a sensor' })
+    async pause(
+        @Request() req,
+        @Param('id') id: string,
+        @Body() body: { duration_minutes?: number; reason?: string }
+    ) {
+        const clientId = req.user.clientId;
+        const sensor = await this.sensorsService.findOne(clientId, +id);
+        if (!sensor) {
+            throw new NotFoundException(`Sensor with ID ${id} not found`);
+        }
+
+        await this.sensorsService.setStatus(clientId, +id, 'maintenance');
+
+        return this.agentsService.controlAgent(+id, 'pause', {
+            duration_minutes: body.duration_minutes || 0,
+            reason: body.reason || 'maintenance'
+        });
+    }
+
+    @Post(':id/resume')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Resume a paused sensor' })
+    async resume(@Request() req, @Param('id') id: string) {
+        const clientId = req.user.clientId;
+        const sensor = await this.sensorsService.findOne(clientId, +id);
+        if (!sensor) {
+            throw new NotFoundException(`Sensor with ID ${id} not found`);
+        }
+
+        await this.sensorsService.setStatus(clientId, +id, 'active');
+
+        return this.agentsService.controlAgent(+id, 'resume');
+    }
+
+    @Post(':id/command')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Send a control command to a sensor' })
+    async sendCommand(
+        @Request() req,
+        @Param('id') id: string,
+        @Body() body: { command: string; params?: any }
+    ) {
+        const clientId = req.user.clientId;
+        const sensor = await this.sensorsService.findOne(clientId, +id);
+        if (!sensor) {
+            throw new NotFoundException(`Sensor with ID ${id} not found`);
+        }
+
+        return this.agentsService.controlAgent(+id, body.command, body.params);
+    }
 }
+

@@ -1,7 +1,9 @@
 #include "service.h"
+#include <atomic>
 #include <iostream>
 #include <sstream>
 #include <fstream>
+#include <thread>
 
 namespace pulse {
 
@@ -159,8 +161,27 @@ void WINAPI WindowsService::ServiceMain(DWORD, LPSTR*) {
         instance_->service_name_.c_str(), ServiceCtrlHandler);
     if (!instance_->service_status_handle_) return;
 
-    instance_->ReportStatus(SERVICE_START_PENDING, NO_ERROR, 3000);
-    if (instance_->start_func_) instance_->start_func_();
+    // Report START_PENDING with a generous wait hint.
+    // Bump checkpoint every few seconds so SCM doesn't time us out during
+    // the MQTT connect / ETW setup / honey-token deployment phase.
+    instance_->ReportStatus(SERVICE_START_PENDING, NO_ERROR, 60000);
+
+    // Launch agent on a background thread so this SCM thread stays responsive.
+    std::atomic<bool> startDone{ false };
+    std::thread startThread([&startDone]() {
+        if (instance_->start_func_) instance_->start_func_();
+        startDone = true;
+    });
+
+    // Keep sending START_PENDING while initialization is in progress.
+    while (!startDone) {
+        Sleep(4000);  // every 4 s, well within the 60-s window
+        if (!startDone) {
+            instance_->ReportStatus(SERVICE_START_PENDING, NO_ERROR, 60000);
+        }
+    }
+    startThread.join();
+
     instance_->ReportStatus(SERVICE_RUNNING, NO_ERROR, 0);
     LogInfo("PulseAgent started");
 
@@ -174,7 +195,7 @@ void WINAPI WindowsService::ServiceCtrlHandler(DWORD ctrl) {
     switch (ctrl) {
     case SERVICE_CONTROL_STOP:
     case SERVICE_CONTROL_SHUTDOWN:
-        instance_->ReportStatus(SERVICE_STOP_PENDING, NO_ERROR, 5000);
+        instance_->ReportStatus(SERVICE_STOP_PENDING, NO_ERROR, 30000);
         if (instance_->stop_func_) instance_->stop_func_();
         
         if (instance_->shutdown_evt_) {

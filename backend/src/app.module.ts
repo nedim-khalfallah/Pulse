@@ -24,9 +24,14 @@ import { MlModule } from './ml/ml.module';
 import { AgentsModule } from './agents/agents.module';
 import { DownloadModule } from './download/download.module';
 import { ThreatIntelModule } from './threat-intel/threat-intel.module';
+import { ExclusionsModule } from './exclusions/exclusions.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TenantContextMiddleware } from './common/middleware/tenant-context.middleware';
+import { DashboardReadOnlyGuard } from './auth/guards/dashboard-read-only.guard';
+import { OnboardingModule } from './onboarding/onboarding.module';
+import { AccountModule } from './account/account.module';
+import { PaymentsModule } from './payments/payments.module';
 
 
 @Module({
@@ -99,6 +104,10 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
     AgentsModule,
     DownloadModule,
     ThreatIntelModule,
+    ExclusionsModule,
+    OnboardingModule,
+    AccountModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [
@@ -107,6 +116,11 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    // Global dashboard read-only guard
+    {
+      provide: APP_GUARD,
+      useClass: DashboardReadOnlyGuard,
     },
     // Global audit logging interceptor
     {

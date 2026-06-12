@@ -39,7 +39,7 @@ export class SuperAdminUsersService {
 
             const users = await this.usersRepository.find({
                 where,
-                relations: ['client'],
+                relations: ['client', 'userRoles', 'userRoles.role'],
                 order: { createdAt: 'DESC' },
             });
 
@@ -93,6 +93,7 @@ export class SuperAdminUsersService {
         return {
             ...user,
             roles: roles.map(r => r.role),
+            mustChangePassword: credentials?.mustChangePassword,
             lastPasswordChange: credentials?.passwordChangedAt,
         };
     }
@@ -126,15 +127,20 @@ export class SuperAdminUsersService {
                 userId: savedUser.id,
                 passwordHash: hashedPassword,
                 passwordChangedAt: new Date(),
+                mustChangePassword: createUserDto.mustChangePassword ?? false,
             });
             await this.credentialsRepository.save(credential);
 
-            // Auto-assign admin role to new users
-            const adminRole = await this.rolesRepository.findOne({ where: { name: 'admin' } });
-            if (adminRole) {
+            // Assign role (either custom roleId or default admin role)
+            let selectedRoleId = createUserDto.roleId;
+            if (!selectedRoleId) {
+                const defaultRole = await this.rolesRepository.findOne({ where: { name: 'admin' } });
+                selectedRoleId = defaultRole?.id;
+            }
+            if (selectedRoleId) {
                 const userRole = this.userRolesRepository.create({
                     userId: savedUser.id,
-                    roleId: adminRole.id,
+                    roleId: selectedRoleId,
                 });
                 await this.userRolesRepository.save(userRole);
             }
@@ -161,7 +167,29 @@ export class SuperAdminUsersService {
             throw new NotFoundException(`User with ID ${id} not found`);
         }
 
-        this.usersRepository.merge(user, updateUserDto);
+        const { roleId, mustChangePassword, ...userData } = updateUserDto;
+
+        if (roleId) {
+            // Delete existing roles
+            await this.userRolesRepository.delete({ userId: user.id });
+            const userRole = this.userRolesRepository.create({
+                userId: user.id,
+                roleId,
+            });
+            await this.userRolesRepository.save(userRole);
+        }
+
+        if (mustChangePassword !== undefined) {
+            let credentials = await this.credentialsRepository.findOne({
+                where: { userId: user.id },
+            });
+            if (credentials) {
+                credentials.mustChangePassword = mustChangePassword;
+                await this.credentialsRepository.save(credentials);
+            }
+        }
+
+        this.usersRepository.merge(user, userData);
         return this.usersRepository.save(user);
     }
 
@@ -185,7 +213,7 @@ export class SuperAdminUsersService {
     /**
      * Reset user password
      */
-    async resetPassword(id: number, newPassword: string) {
+    async resetPassword(id: number, newPassword: string, mustChangePassword?: boolean) {
         const user = await this.usersRepository.findOne({
             where: { id: id.toString(), deletedAt: IsNull() },
         });
@@ -206,10 +234,12 @@ export class SuperAdminUsersService {
                 userId: user.id,
                 passwordHash: hashedPassword,
                 passwordChangedAt: new Date(),
+                mustChangePassword: mustChangePassword ?? false,
             });
         } else {
             credentials.passwordHash = hashedPassword;
             credentials.passwordChangedAt = new Date();
+            credentials.mustChangePassword = mustChangePassword ?? false;
         }
 
         await this.credentialsRepository.save(credentials);

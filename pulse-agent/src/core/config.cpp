@@ -155,10 +155,11 @@ bool ConfigManager::LoadConfig(const std::string& path, AgentConfig& out) {
         json j = json::parse(config_data);
 
         // Identity
-        out.agent_id  = j.value("agent_id",  "");
-        out.tenant_id = j.value("tenant_id", "");
-        out.api_key   = j.value("api_key", "");
-        out.api_url   = j.value("api_url", "");
+        out.agent_id      = j.value("agent_id",  "");
+        out.tenant_id     = j.value("tenant_id", "");
+        out.api_key       = j.value("api_key", "");
+        out.api_url       = j.value("api_url", "");
+        out.dashboard_url = j.value("dashboard_url", "");
 
 
         // MQTT (written by WPF wizard from provisioning response)
@@ -243,6 +244,23 @@ bool ConfigManager::LoadConfig(const std::string& path, AgentConfig& out) {
                 "C:\\ProgramData\\MediteraSec\\Pulse\\logs\\agent.log");
         }
 
+        // Alert Policy
+        if (j.contains("alert_policy")) {
+            auto& ap = j["alert_policy"];
+            out.alert_policy.suppress_low                     = ap.value("suppress_low", false);
+            out.alert_policy.throttle_medium_batch_multiplier = ap.value("throttle_medium_batch_multiplier", 1);
+            out.alert_policy.escalate_critical_immediately    = ap.value("escalate_critical_immediately", true);
+        }
+
+        // Feature Flags
+        if (j.contains("feature_flags")) {
+            auto& ff = j["feature_flags"];
+            out.feature_flags.deception_manager = ff.value("deception_manager", true);
+            out.feature_flags.dns_proxy         = ff.value("dns_proxy", true);
+            out.feature_flags.file_monitoring   = ff.value("file_monitoring", true);
+            out.feature_flags.threat_intel_sync = ff.value("threat_intel_sync", true);
+        }
+
         return ValidateConfig(out);
 
     } catch (const std::exception& e) {
@@ -282,10 +300,11 @@ AgentConfig ConfigManager::GetDefaultConfig() {
 }
 
 void ConfigManager::SetDefaults(AgentConfig& c) {
-    c.agent_id  = "";
-    c.tenant_id = "";
-    c.api_key   = "";
-    c.api_url   = "";
+    c.agent_id      = "";
+    c.tenant_id     = "";
+    c.api_key       = "";
+    c.api_url       = "";
+    c.dashboard_url = "";
 
     c.mqtt.broker_host               = "mqtt.mediterasec.com";
     c.mqtt.broker_port               = 443;
@@ -342,6 +361,15 @@ void ConfigManager::SetDefaults(AgentConfig& c) {
     c.logging.level         = "INFO";
     c.logging.log_to_file   = true;
     c.logging.log_file_path = "C:\\ProgramData\\MediteraSec\\Pulse\\logs\\agent.log";
+
+    c.alert_policy.suppress_low                     = false;
+    c.alert_policy.throttle_medium_batch_multiplier = 1;
+    c.alert_policy.escalate_critical_immediately    = true;
+
+    c.feature_flags.deception_manager = true;
+    c.feature_flags.dns_proxy         = true;
+    c.feature_flags.file_monitoring   = true;
+    c.feature_flags.threat_intel_sync = true;
 }
 
 } // namespace pulse

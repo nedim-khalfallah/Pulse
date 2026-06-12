@@ -1,0 +1,63 @@
+name: Build & Package Windows Agent
+
+on:
+  push:
+    branches: [ main, "release/*" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore dependencies
+        run: |
+          dotnet restore pulse-tray/PulseTray.csproj
+          dotnet restore pulse-uninstaller/pulse-uninstaller.csproj
+
+      - name: Build and Publish PulseTray
+        run: dotnet publish pulse-tray/PulseTray.csproj -c Release -r win-x64 --self-contained true -o pulse-agent/dist
+
+      - name: Build and Publish PulseUninstaller
+        run: dotnet publish pulse-uninstaller/pulse-uninstaller.csproj -c Release -r win-x64 --self-contained true -o pulse-agent/dist
+
+      - name: Code Sign Executables
+        if: ${{ secrets.SIGNING_CERT_BASE64 != '' && secrets.SIGNING_CERT_PASSWORD != '' }}
+        shell: powershell
+        run: |
+          $certBytes = [System.Convert]::FromBase64String("${{ secrets.SIGNING_CERT_BASE64 }}")
+          [System.IO.File]::WriteAllBytes("cert.pfx", $certBytes)
+
+          $signtool = (Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits" -Filter "signtool.exe" -Recurse | Select-Object -First 1).FullName
+          Write-Host "Found signtool: $signtool"
+
+          & $signtool sign /f cert.pfx /p "${{ secrets.SIGNING_CERT_PASSWORD }}" /tr http://timestamp.digicert.com /td sha256 /fd sha256 pulse-agent/dist/PulseTray.exe
+          & $signtool sign /f cert.pfx /p "${{ secrets.SIGNING_CERT_PASSWORD }}" /tr http://timestamp.digicert.com /td sha256 /fd sha256 pulse-agent/dist/PulseUninstaller.exe
+
+      - name: Compile Inno Setup Installer
+        shell: pwsh
+        run: |
+          & "iscc" pulse-installer/PulseSetup.iss
+
+      - name: Code Sign Installer
+        if: ${{ secrets.SIGNING_CERT_BASE64 != '' && secrets.SIGNING_CERT_PASSWORD != '' }}
+        shell: powershell
+        run: |
+          $signtool = (Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits" -Filter "signtool.exe" -Recurse | Select-Object -First 1).FullName
+          & $signtool sign /f cert.pfx /p "${{ secrets.SIGNING_CERT_PASSWORD }}" /tr http://timestamp.digicert.com /td sha256 /fd sha256 pulse-installer/dist/PulseSetup-1.0.0.exe
+          Remove-Item cert.pfx -Force
+
+      - name: Upload Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PulseSetup-Installer
+          path: pulse-installer/dist/PulseSetup-1.0.0.exe

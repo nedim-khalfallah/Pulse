@@ -697,4 +697,133 @@ export class ReportsService {
 
         return filePath;
     }
+
+    async getSecuritySummary(clientId: string, fromDate?: Date, toDate?: Date) {
+        const startDate = fromDate || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const endDate = toDate || new Date();
+
+        const severityCounts = await this.alertsRepository
+            .createQueryBuilder('alert')
+            .select('alert.severity', 'severity')
+            .addSelect('COUNT(*)', 'count')
+            .where('alert.clientId = :clientId', { clientId })
+            .andWhere('alert.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate })
+            .groupBy('alert.severity')
+            .getRawMany();
+
+        const categoryCounts = await this.alertsRepository
+            .createQueryBuilder('alert')
+            .select('alert.title', 'category')
+            .addSelect('COUNT(*)', 'count')
+            .where('alert.clientId = :clientId', { clientId })
+            .andWhere('alert.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate })
+            .groupBy('alert.title')
+            .orderBy('count', 'DESC')
+            .getRawMany();
+
+        const sensors = await this.sensorsRepository.find({ where: { clientId } });
+        const sensorStats = {
+            total: sensors.length,
+            active: sensors.filter((s) => s.status === 'active').length,
+            inactive: sensors.filter((s) => s.status === 'inactive').length,
+            warning: sensors.filter((s) => s.status === 'warning').length,
+            maintenance: sensors.filter((s) => s.status === 'maintenance').length,
+        };
+
+        return {
+            period: {
+                start: startDate.toISOString(),
+                end: endDate.toISOString(),
+            },
+            severityCounts: severityCounts.reduce((acc, curr) => {
+                acc[curr.severity] = parseInt(curr.count, 10);
+                return acc;
+            }, { critical: 0, high: 0, medium: 0, low: 0 }),
+            categoryCounts: categoryCounts.map(c => ({
+                category: c.category,
+                count: parseInt(c.count, 10)
+            })),
+            topRules: categoryCounts.slice(0, 10).map(c => ({
+                category: c.category,
+                count: parseInt(c.count, 10)
+            })),
+            sensorStats,
+        };
+    }
+
+    async getPostureCompliance(clientId: string) {
+        const sensors = await this.sensorsRepository.find({
+            where: { clientId },
+            relations: ['metadata']
+        });
+
+        return sensors.map(sensor => {
+            const meta = sensor.metadata?.metadata || {};
+            const posture = meta.posture || {};
+            const osInfo = meta.os_info || sensor.softwareVersion || 'Windows Unknown';
+
+            let passedChecks = 0;
+            const totalChecks = 3;
+            if (posture.firewall_enabled) passedChecks++;
+            if (posture.defender_enabled) passedChecks++;
+            if (posture.bitlocker_enabled) passedChecks++;
+            const score = Math.round((passedChecks / totalChecks) * 100);
+
+            return {
+                sensorId: Number(sensor.id),
+                hostname: sensor.hostname,
+                status: sensor.status,
+                osInfo,
+                firewall: posture.firewall_enabled ? 'ON' : 'OFF',
+                defender: posture.defender_enabled ? 'ON' : 'OFF',
+                bitlocker: posture.bitlocker_enabled ? 'ON' : 'OFF',
+                complianceScore: score,
+            };
+        });
+    }
+
+    async getAuditTrail(clientId: string) {
+        const sensors = await this.sensorsRepository.find({ where: { clientId } });
+        const sensorIds = sensors.map(s => s.serialNumber);
+
+        if (sensorIds.length === 0) {
+            return [];
+        }
+
+        return await this.alertsRepository.manager.query(
+            `SELECT id, sensor_id as "sensorId", event_type as "eventType", event_data as "eventData", occurred_at as "occurredAt"
+             FROM sensor_audit_logs 
+             WHERE sensor_id = ANY($1) 
+             ORDER BY occurred_at DESC`,
+            [sensorIds]
+        );
+    }
+
+    async getIncidentReport(clientId: string, alertId: number) {
+        const alert = await this.alertsRepository.findOne({
+            where: { id: alertId, clientId }
+        });
+
+        if (!alert) {
+            throw new NotFoundException(`Alert with ID ${alertId} not found`);
+        }
+
+        const detectedAt = alert.detectedAt || alert.createdAt;
+        const timeBefore = new Date(detectedAt.getTime() - 5 * 60 * 1000);
+        const timeAfter = new Date(detectedAt.getTime() + 5 * 60 * 1000);
+
+        const telemetryTimeline = await this.alertsRepository.manager.query(
+            `SELECT id, event_type as "eventType", payload, event_timestamp as "eventTimestamp"
+             FROM telemetry_events 
+             WHERE sensor_id = $1 
+               AND event_timestamp BETWEEN $2 AND $3 
+             ORDER BY event_timestamp ASC`,
+            [Number(alert.sensorId), timeBefore, timeAfter]
+        );
+
+        return {
+            alert,
+            telemetryTimeline,
+        };
+    }
 }

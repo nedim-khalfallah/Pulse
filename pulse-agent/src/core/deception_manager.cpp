@@ -1,6 +1,7 @@
 #include "deception_manager.h"
 #include "service.h"
 #include "telemetry.h"
+#include "audit_log.h"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -189,6 +190,21 @@ bool DeceptionManager::Deploy() {
             honey_token_paths_.push_back(ssh_key);
             WindowsService::LogInfo("[DeceptionManager] Decoy SSH key already exists at " + ssh_key);
         }
+    }
+
+    // Write all deployed decoy paths to manifest file
+    try {
+        nlohmann::json manifest;
+        manifest["canary_files"] = canary_paths_;
+        manifest["honey_tokens"] = honey_token_paths_;
+        std::ofstream manifest_file("C:\\ProgramData\\MediteraSec\\Pulse\\deception_manifest.json");
+        if (manifest_file.is_open()) {
+            manifest_file << manifest.dump(4);
+            manifest_file.close();
+            WindowsService::LogInfo("[DeceptionManager] Deception manifest written successfully.");
+        }
+    } catch (const std::exception& e) {
+        WindowsService::LogError("[DeceptionManager] Failed to write deception manifest: " + std::string(e.what()));
     }
 
     return true;
@@ -538,6 +554,13 @@ void DeceptionManager::ReportAlert(bool is_honey_token, DWORD pid, const std::st
     } else {
         WindowsService::LogError("[DeceptionManager] Failed to report alert to backend.");
     }
+
+    nlohmann::json audit_payload;
+    audit_payload["is_honey_token"] = is_honey_token;
+    audit_payload["pid"] = pid;
+    audit_payload["filepath"] = filepath;
+    audit_payload["process_path"] = process_path;
+    pulse::AuditLog::GetInstance().Write("deception_triggered", audit_payload);
 }
 
 } // namespace pulse

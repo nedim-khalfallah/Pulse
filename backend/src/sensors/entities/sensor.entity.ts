@@ -41,6 +41,12 @@ export class Sensor {
     @Column({ name: 'last_heartbeat_at', nullable: true })
     lastHeartbeatAt: Date;
 
+    @Column({ name: 'suspended_at', type: 'timestamp', nullable: true })
+    suspendedAt: Date | null;
+
+    @Column({ name: 'suspension_reason', type: 'varchar', length: 100, nullable: true })
+    suspensionReason: string | null;
+
     @DeleteDateColumn({ name: 'deleted_at', nullable: true })
     deletedAt: Date;
 

@@ -4,9 +4,11 @@ import {
     BadRequestException,
     Logger,
     NotFoundException,
+    OnModuleInit,
+    OnModuleDestroy,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import * as semver from 'semver';
@@ -19,6 +21,8 @@ import { Sensor } from '../sensors/entities/sensor.entity';
 import { SensorMetadata } from '../sensors/entities/sensor-metadata.entity';
 import { ProvisionAgentDto } from './dto/provision-agent.dto';
 import { GenerateTokenDto } from './dto/generate-token.dto';
+import { Client } from '../clients/entities/client.entity';
+import * as jwt from 'jsonwebtoken';
 
 /**
  * Core service for the Pulse unified agent lifecycle:
@@ -29,8 +33,9 @@ import { GenerateTokenDto } from './dto/generate-token.dto';
  *   - Heartbeat version tracking (T0.7)
  */
 @Injectable()
-export class AgentsService {
+export class AgentsService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(AgentsService.name);
+    private mqttClient: mqtt.MqttClient;
 
     /** Provision token TTL: 48 hours */
     private readonly TOKEN_TTL_MS = 48 * 60 * 60 * 1000;
@@ -48,7 +53,94 @@ export class AgentsService {
         @InjectRepository(Sensor)
         private readonly sensorRepo: Repository<Sensor>,
         private readonly configService: ConfigService,
+        private readonly dataSource: DataSource,
     ) {}
+
+    async onModuleInit() {
+        // 1. Create table
+        try {
+            await this.dataSource.query(`
+                CREATE TABLE IF NOT EXISTS sensor_audit_logs (
+                    id SERIAL PRIMARY KEY,
+                    sensor_id VARCHAR(255) NOT NULL,
+                    event_type VARCHAR(100) NOT NULL,
+                    event_data JSONB NOT NULL,
+                    occurred_at TIMESTAMP NOT NULL DEFAULT NOW()
+                );
+            `);
+            this.logger.log('Successfully checked/created sensor_audit_logs table.');
+        } catch (err) {
+            this.logger.error(`Failed to create sensor_audit_logs table: ${err.message}`);
+        }
+
+        // 2. Connect to MQTT for audit log mirroring
+        const host = this.configService.get<string>('MQTT_HOST') ?? 'pulse-broker';
+        const port = parseInt(this.configService.get<string>('MQTT_PORT') ?? '1883', 10);
+        const username = 'engine';
+        const password = this.configService.get<string>('MQTT_PASSWORD') ?? 'engine-dev-password';
+
+        try {
+            this.logger.log(`Connecting MQTT consumer to mqtt://${host}:${port} as ${username}...`);
+            this.mqttClient = mqtt.connect(`mqtt://${host}:${port}`, {
+                username,
+                password,
+                connectTimeout: 5000,
+            });
+
+            this.mqttClient.on('connect', () => {
+                const topic = 'pulse/tenant/+/agents/+/audit';
+                this.logger.log(`AgentsService MQTT consumer connected. Subscribing to ${topic}...`);
+                this.mqttClient.subscribe(topic, { qos: 1 }, (err) => {
+                    if (err) {
+                        this.logger.error(`Failed to subscribe to MQTT topic ${topic}: ${err.message}`);
+                    } else {
+                        this.logger.log(`Successfully subscribed to MQTT topic ${topic}`);
+                    }
+                });
+            });
+
+            this.mqttClient.on('message', async (topic, message) => {
+                try {
+                    const parts = topic.split('/');
+                    if (parts.length >= 6 && parts[0] === 'pulse' && parts[1] === 'tenant' && parts[3] === 'agents' && parts[5] === 'audit') {
+                        const tenantId = parts[2];
+                        const agentId = parts[4];
+                        const payload = JSON.parse(message.toString());
+                        
+                        const eventType = payload.event || 'unknown';
+                        const eventData = { ...payload };
+                        delete eventData.ts;
+                        delete eventData.event;
+
+                        await this.dataSource.query(
+                            `INSERT INTO sensor_audit_logs (sensor_id, event_type, event_data, occurred_at) VALUES ($1, $2, $3, $4)`,
+                            [
+                                `pulse-agent-${agentId}`,
+                                eventType,
+                                JSON.stringify(eventData),
+                                payload.ts ? new Date(payload.ts) : new Date(),
+                            ]
+                        );
+                    }
+                } catch (e) {
+                    this.logger.error(`Failed to process MQTT audit message on topic ${topic}: ${e.message}`);
+                }
+            });
+
+            this.mqttClient.on('error', (err) => {
+                this.logger.error(`AgentsService MQTT consumer client error: ${err.message}`);
+            });
+        } catch (e) {
+            this.logger.error(`Failed to initialize MQTT consumer in AgentsService: ${e}`);
+        }
+    }
+
+    onModuleDestroy() {
+        if (this.mqttClient) {
+            this.mqttClient.end();
+            this.logger.log('AgentsService MQTT consumer disconnected.');
+        }
+    }
 
     // ─────────────────────────────────────────────────────────────────────────
     // T0.8 — Generate a provision token for a tenant (Super Admin only)
@@ -94,9 +186,21 @@ export class AgentsService {
         mqtt_username: string;
         mqtt_password: string;
         mqtt_tls: boolean;
+        api_key: string;
+        api_url: string;
+        dashboard_url: string;
+        feature_flags: {
+            deception_manager: boolean;
+            dns_proxy: boolean;
+            file_monitoring: boolean;
+            threat_intel_sync: boolean;
+        };
     }> {
         const tokenHash = this.hashToken(dto.token);
-        const tokenRecord = await this.tokenRepo.findOne({ where: { tokenHash } });
+        const tokenRecord = await this.tokenRepo.findOne({
+            where: { tokenHash },
+            relations: ['client', 'client.pricingPlan']
+        });
 
         // 1. Validate token existence
         if (!tokenRecord) {
@@ -107,6 +211,11 @@ export class AgentsService {
         // 2. Check expiry
         if (new Date() > tokenRecord.expiresAt) {
             throw new UnauthorizedException('Provision token has expired');
+        }
+
+        // 2a. Check if token is revoked
+        if (tokenRecord.revoked) {
+            throw new UnauthorizedException('Provision token has been revoked');
         }
 
         // 3. Check single-use
@@ -125,7 +234,7 @@ export class AgentsService {
             // Use agentId as serialNumber so it can be looked up later
             serialNumber: `pulse-agent-${agentId}`,
             hostname: 'unknown', // wizard will update via heartbeat
-            sensorType: 'pulse-agent',
+            sensorType: 'host_sensor',
             clientId: tokenRecord.clientId,
             status: 'active',
             lastSeenAt: new Date(),
@@ -162,6 +271,10 @@ export class AgentsService {
             `Mosquitto ACL registration is a manual step until infra automation is implemented.`,
         );
 
+        const feature_flags = tokenRecord.client
+            ? this.getAgentFeatureFlags(tokenRecord.client)
+            : { deception_manager: false, dns_proxy: false, file_monitoring: false, threat_intel_sync: false };
+
         return {
             agent_id: agentId,
             tenant_id: tokenRecord.clientId,
@@ -172,6 +285,10 @@ export class AgentsService {
             mqtt_username: mqttUsername,
             mqtt_password: mqttPassword,
             mqtt_tls: true,
+            api_key: tokenRecord.client?.apiKey || '',
+            api_url: this.configService.get<string>('API_BASE_URL') || 'https://api.mediterasec.com',
+            dashboard_url: this.configService.get<string>('FRONTEND_URL') || 'https://pulse.mediterasec.com',
+            feature_flags,
         };
     }
 
@@ -252,6 +369,7 @@ export class AgentsService {
         }
 
         const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+        const tenantId = sensor.clientId;
 
         if (!sensor['settings']) sensor['settings'] = {};
         sensor['settings']['pendingUpdate'] = true;
@@ -282,7 +400,7 @@ export class AgentsService {
             });
 
             client.on('connect', () => {
-                const topic = `pulse/agents/${agentId}/commands`;
+                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
                 this.logger.log(`MQTT connected. Publishing command to ${topic}...`);
                 client.publish(topic, JSON.stringify(payload), { qos: 1 }, (err) => {
                     if (err) {
@@ -313,6 +431,7 @@ export class AgentsService {
         }
 
         const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+        const tenantId = sensor.clientId;
 
         const payload = {
             command: 'simulate',
@@ -333,7 +452,7 @@ export class AgentsService {
             });
 
             client.on('connect', () => {
-                const topic = `pulse/agents/${agentId}/commands`;
+                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
                 this.logger.log(`MQTT connected. Publishing simulate command to ${topic}...`);
                 client.publish(topic, JSON.stringify(payload), { qos: 1 }, (err) => {
                     if (err) {
@@ -364,6 +483,7 @@ export class AgentsService {
         }
 
         const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+        const tenantId = sensor.clientId;
 
         const mqttPayload = {
             command,
@@ -384,7 +504,7 @@ export class AgentsService {
             });
 
             client.on('connect', () => {
-                const topic = `pulse/agents/${agentId}/commands`;
+                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
                 this.logger.log(`MQTT connected. Publishing ${command} command to ${topic}...`);
                 client.publish(topic, JSON.stringify(mqttPayload), { qos: 1 }, (err) => {
                     if (err) {
@@ -419,12 +539,114 @@ export class AgentsService {
     async recordHeartbeat(
         serialNumber: string,
         version: string,
+        tenantId?: string,
         ipAddress?: string,
-    ): Promise<void> {
+        health?: any,
+    ): Promise<any> {
         const sensor = await this.sensorRepo.findOne({ where: { serialNumber } });
         if (!sensor) {
             this.logger.warn(`Heartbeat received for unknown serial: ${serialNumber}`);
             return;
+        }
+
+        if (tenantId && String(sensor.clientId) !== String(tenantId)) {
+            this.logger.warn(`Heartbeat tenant mismatch for serial ${serialNumber}: sensor clientId=${sensor.clientId} vs topic tenantId=${tenantId}`);
+            return;
+        }
+
+        const client = await this.sensorRepo.manager.getRepository(Client).findOne({
+            where: { id: sensor.clientId },
+            relations: ['pricingPlan']
+        });
+
+        if (health) {
+            const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+            const metaRecord = await metadataRepo.findOne({ where: { sensorId: sensor.id } });
+            const metadata = metaRecord?.metadata || {};
+            metadata.health_data = health;
+            if (metaRecord) {
+                metaRecord.metadata = metadata;
+                await metadataRepo.save(metaRecord);
+            } else {
+                const newMeta = metadataRepo.create({
+                    sensorId: sensor.id,
+                    metadata: metadata,
+                });
+                await metadataRepo.save(newMeta);
+            }
+        }
+
+        if (client && (client.isActive === false || client.subscriptionStatus === 'suspended' || client.subscriptionStatus === 'cancelled')) {
+            const targetStatus = client.subscriptionStatus === 'cancelled' ? 'decommissioned' : 'suspended';
+            sensor.status = targetStatus;
+            sensor.lastHeartbeatAt = new Date();
+            sensor.lastSeenAt = new Date();
+            if (ipAddress) {
+                sensor.ipAddress = ipAddress;
+            }
+            await this.sensorRepo.save(sensor);
+
+            // Send suspend command to MQTT agent
+            const reason = client.subscriptionStatus === 'cancelled' ? 'cancelled' : 'suspended';
+            const message = client.subscriptionStatus === 'cancelled'
+                ? 'Your organization\'s subscription has been cancelled.'
+                : 'Your organization\'s subscription has been suspended. Contact support@mediterasec.com.';
+
+            await this.controlAgent(Number(sensor.id), 'suspend', { reason, message });
+            return { suspended: true, reason };
+        }
+
+        if (client && client.subscriptionStatus === 'grace_period') {
+            let daysRemaining = 0;
+            if (client.gracePeriodEndsAt) {
+                const msLeft = client.gracePeriodEndsAt.getTime() - new Date().getTime();
+                daysRemaining = Math.max(0, Math.ceil(msLeft / (1000 * 60 * 60 * 24)));
+            }
+
+            // Send grace_period warning command to MQTT agent
+            await this.controlAgent(Number(sensor.id), 'grace_period', { days_remaining: daysRemaining });
+
+            sensor.lastHeartbeatAt = new Date();
+            sensor.lastSeenAt = new Date();
+            sensor.status = 'active';
+            if (version) {
+                const oldVersion = (sensor as any).agentVersion;
+                (sensor as any).agentVersion = version;
+                if (sensor['settings'] && sensor['settings']['pendingUpdate'] && oldVersion && oldVersion !== version) {
+                    sensor['settings']['pendingUpdate'] = false;
+                    sensor['settings']['updateCompletedAt'] = new Date().toISOString();
+                }
+            }
+            if (ipAddress) {
+                sensor.ipAddress = ipAddress;
+            }
+            await this.sensorRepo.save(sensor);
+
+            // Sync policy/filter
+            const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+            const metaRecord = await metadataRepo.findOne({ where: { sensorId: sensor.id } });
+            const metadata = metaRecord?.metadata || {};
+            const notificationFilter = metadata.notification_filter || {
+                show_critical: true,
+                show_high: true,
+                show_medium: false,
+                show_low: false
+            };
+            const alertPolicy = metadata.alert_policy || {
+                suppress_low: false,
+                throttle_medium_batch_multiplier: 1,
+                escalate_critical_immediately: true
+            };
+            const featureFlags = client
+                ? this.getAgentFeatureFlags(client)
+                : { deception_manager: false, dns_proxy: false, file_monitoring: false, threat_intel_sync: false };
+            await this.controlAgent(sensor.id, 'config_sync', {
+                alert_policy: alertPolicy,
+                notification_filter: notificationFilter,
+                feature_flags: featureFlags
+            });
+
+            return { status: 'ok', gracePeriod: true, daysRemaining };
         }
 
         sensor.lastHeartbeatAt = new Date();
@@ -445,6 +667,32 @@ export class AgentsService {
             sensor.ipAddress = ipAddress;
         }
         await this.sensorRepo.save(sensor);
+
+        // Sync policy/filter
+        const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+        const metaRecord = await metadataRepo.findOne({ where: { sensorId: sensor.id } });
+        const metadata = metaRecord?.metadata || {};
+        const notificationFilter = metadata.notification_filter || {
+            show_critical: true,
+            show_high: true,
+            show_medium: false,
+            show_low: false
+        };
+        const alertPolicy = metadata.alert_policy || {
+            suppress_low: false,
+            throttle_medium_batch_multiplier: 1,
+            escalate_critical_immediately: true
+        };
+        const featureFlags = client
+            ? this.getAgentFeatureFlags(client)
+            : { deception_manager: false, dns_proxy: false, file_monitoring: false, threat_intel_sync: false };
+        await this.controlAgent(sensor.id, 'config_sync', {
+            alert_policy: alertPolicy,
+            notification_filter: notificationFilter,
+            feature_flags: featureFlags
+        });
+
+        return { status: 'ok' };
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -476,11 +724,12 @@ export class AgentsService {
         try {
             const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
             const metadataRecord = await metadataRepo.createQueryBuilder('sm')
+                .leftJoinAndSelect('sm.sensor', 'sensor')
                 .where("sm.metadata->>'mqtt_username' = :username", { username })
                 .getOne();
 
-            if (!metadataRecord) {
-                this.logger.warn(`MQTT Auth: User not found: ${username}`);
+            if (!metadataRecord || !metadataRecord.sensor || metadataRecord.sensor.status === 'decommissioned' || metadataRecord.sensor.deletedAt) {
+                this.logger.warn(`MQTT Auth: Active sensor not found for user: ${username}`);
                 return false;
             }
 
@@ -510,16 +759,13 @@ export class AgentsService {
             if (topic.startsWith('pulse/agents/') || topic.startsWith('vetraguard/agents/')) {
                 return true;
             }
+            if (topic.startsWith('pulse/tenant/') || topic.startsWith('vetraguard/tenant/')) {
+                return true;
+            }
             return false;
         }
 
-        // 3. For real agents, check if global telemetry topics (write-only)
-        if (topic === 'pulse/telemetry/host' || topic === 'pulse/telemetry/network' ||
-            topic === 'vetraguard/telemetry/host' || topic === 'vetraguard/telemetry/network') {
-            return acc === 2; // Write-only
-        }
-
-        // 4. Resolve agent ID to check agent-specific topics (pulse/agents/<agent_id>/#)
+        // 3. Resolve agent ID and tenant ID to check tenant-scoped topics
         try {
             const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
             const metadataRecord = await metadataRepo.createQueryBuilder('sm')
@@ -534,24 +780,40 @@ export class AgentsService {
 
             const sensor = metadataRecord.sensor;
             const agentId = sensor.serialNumber.replace('pulse-agent-', '');
+            const tenantId = sensor.clientId;
 
-            const expectedHeartbeatPulse = `pulse/agents/${agentId}/heartbeat`;
-            const expectedStatusPulse = `pulse/agents/${agentId}/status`;
-            const expectedCommandsPulse = `pulse/agents/${agentId}/commands`;
+            // Multi-tenant topics (under new scheme)
+            const expectedHeartbeatPulse = `pulse/tenant/${tenantId}/agents/${agentId}/heartbeat`;
+            const expectedStatusPulse = `pulse/tenant/${tenantId}/agents/${agentId}/status`;
+            const expectedCommandsPulse = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
+            const expectedAlertsPulse = `pulse/tenant/${tenantId}/agents/${agentId}/alerts`;
 
-            const expectedHeartbeatVetra = `vetraguard/agents/${agentId}/heartbeat`;
-            const expectedStatusVetra = `vetraguard/agents/${agentId}/status`;
-            const expectedCommandsVetra = `vetraguard/agents/${agentId}/commands`;
+            const expectedTelemetryHost = `pulse/tenant/${tenantId}/telemetry/host`;
+            const expectedTelemetryNet = `pulse/tenant/${tenantId}/telemetry/network`;
+
+            // Support VetraGuard prefix as fallback
+            const expectedHeartbeatVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/heartbeat`;
+            const expectedStatusVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/status`;
+            const expectedCommandsVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/commands`;
+            const expectedAlertsVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/alerts`;
+
+            const expectedTelemetryHostVetra = `vetraguard/tenant/${tenantId}/telemetry/host`;
+            const expectedTelemetryNetVetra = `vetraguard/tenant/${tenantId}/telemetry/network`;
 
             if (topic === expectedHeartbeatPulse || topic === expectedStatusPulse ||
                 topic === expectedHeartbeatVetra || topic === expectedStatusVetra) {
                 return acc === 2; // Write-only
             }
-            if (topic === expectedCommandsPulse || topic === expectedCommandsVetra) {
+            if (topic === expectedCommandsPulse || topic === expectedCommandsVetra ||
+                topic === expectedAlertsPulse || topic === expectedAlertsVetra) {
                 return acc === 1; // Read-only
             }
+            if (topic === expectedTelemetryHost || topic === expectedTelemetryNet ||
+                topic === expectedTelemetryHostVetra || topic === expectedTelemetryNetVetra) {
+                return acc === 2; // Write-only
+            }
 
-            this.logger.warn(`MQTT ACL: Denied access for user ${username} to topic ${topic}`);
+            this.logger.warn(`MQTT ACL: Denied access for user ${username} to topic ${topic} (Tenant: ${tenantId}, Agent: ${agentId})`);
             return false;
         } catch (e) {
             this.logger.error(`Failed to verify MQTT ACL: ${e}`);
@@ -670,6 +932,73 @@ export class AgentsService {
         };
     }
 
+    async deregister(agentId: string, clientId?: string): Promise<any> {
+        let serialNumber = agentId;
+        if (!serialNumber.startsWith('pulse-agent-')) {
+            serialNumber = `pulse-agent-${agentId}`;
+        }
+
+        const sensor = await this.sensorRepo.findOne({
+            where: { serialNumber }
+        });
+
+        if (!sensor) {
+            throw new NotFoundException(`Sensor with serial number ${serialNumber} not found`);
+        }
+
+        if (clientId && sensor.clientId !== String(clientId)) {
+            throw new UnauthorizedException('Sensor does not belong to client');
+        }
+
+        sensor.status = 'decommissioned';
+        sensor.deletedAt = new Date();
+        await this.sensorRepo.save(sensor);
+
+        this.logger.log(`Sensor deregistered/decommissioned: ${serialNumber}`);
+        return { status: 'ok', message: 'Sensor deregistered successfully' };
+    }
+
+    async setNotificationFilter(
+        agentId: string,
+        filter: { show_critical: boolean; show_high: boolean; show_medium: boolean; show_low: boolean }
+    ) {
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+
+        const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+        let metaRecord = await metadataRepo.findOne({ where: { sensorId: sensor.id } });
+        if (!metaRecord) {
+            metaRecord = metadataRepo.create({
+                sensorId: sensor.id,
+                metadata: {}
+            });
+        }
+
+        metaRecord.metadata = {
+            ...(metaRecord.metadata || {}),
+            notification_filter: filter
+        };
+
+        await metadataRepo.save(metaRecord);
+
+        // Sync with agent immediately via MQTT command
+        await this.controlAgent(sensor.id, 'set_notification_filter', {
+            show_critical: filter.show_critical,
+            show_high: filter.show_high,
+            show_medium: filter.show_medium,
+            show_low: filter.show_low
+        });
+
+        return { success: true };
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // Private helpers
     // ─────────────────────────────────────────────────────────────────────────
@@ -690,5 +1019,125 @@ export class AgentsService {
         const signature = crypto.createHmac('sha256', secret).update(payload).digest('hex');
         const baseUrl = this.configService.get<string>('API_BASE_URL') ?? 'https://api.mediterasec.com';
         return `${baseUrl}/download/agent?path=${encodeURIComponent(storagePath)}&exp=${expiresAt}&sig=${signature}`;
+    }
+
+    async generateDashboardLink(
+        clientId: string,
+        clientSlug: string,
+        agentId: string,
+        alertId?: number,
+    ): Promise<{ url: string }> {
+        const client = await this.sensorRepo.manager.getRepository(Client).findOne({
+            where: { id: clientId },
+            relations: ['users']
+        });
+        if (!client) {
+            throw new NotFoundException('Client not found');
+        }
+
+        const userEmail = client.contactEmail || (client.users && client.users.length > 0 ? client.users[0].email : `admin@${clientSlug || 'company'}.com`);
+        const payload = {
+            sub: userEmail,
+            email: userEmail,
+            clientId: client.id,
+            clientName: client.name,
+            roles: ['admin'],
+            permissions: ['telemetry.read', 'alerts.read'],
+            agentId,
+        };
+
+        const secret = this.configService.get<string>('JWT_SECRET') || 'secretKey';
+        const token = jwt.sign(payload, secret, { expiresIn: '5m' });
+
+        const dashboardBase = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+        let url = `${dashboardBase}/login?token=${encodeURIComponent(token)}`;
+        if (alertId) {
+            url += `&redirect=${encodeURIComponent(`/alerts/${alertId}`)}`;
+        }
+
+        this.logger.log(`Generated SSO dashboard link for agent ${agentId} under client ${client.name}`);
+        return { url };
+    }
+
+    async rotateCredentials(agentId: string, clientId: number): Promise<{ mqtt_username: string; mqtt_password: string }> {
+        // 1. Find the sensor
+        const serialNumber = `pulse-agent-${agentId}`;
+        const sensor = await this.sensorRepo.findOne({
+            where: { serialNumber, clientId: String(clientId) }
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor ${agentId} not found under this client`);
+        }
+
+        // 2. Load and update sensor metadata
+        const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);
+        let metadataRecord = await metadataRepo.findOne({
+            where: { sensorId: sensor.id }
+        });
+        if (!metadataRecord) {
+            metadataRecord = metadataRepo.create({
+                sensorId: sensor.id,
+                metadata: {}
+            });
+        }
+
+        const meta = metadataRecord.metadata || {};
+        const mqttUsername = meta.mqtt_username || `agent_${agentId.replace(/-/g, '').slice(0, 16)}`;
+        const mqttPassword = crypto.randomBytes(24).toString('hex');
+
+        metadataRecord.metadata = {
+            ...meta,
+            mqtt_username: mqttUsername,
+            mqtt_password: mqttPassword,
+            credential_last_rotated: new Date().toISOString()
+        };
+
+        await metadataRepo.save(metadataRecord);
+        this.logger.log(`MQTT credentials rotated for agentId=${agentId}, username=${mqttUsername}`);
+
+        return {
+            mqtt_username: mqttUsername,
+            mqtt_password: mqttPassword
+        };
+    }
+
+    getAgentFeatureFlags(client: Client): {
+        deception_manager: boolean;
+        dns_proxy: boolean;
+        file_monitoring: boolean;
+        threat_intel_sync: boolean;
+    } {
+        const plan = client.subscriptionPlan?.toLowerCase() || 'starter';
+        const overrides = client.customPlanOverrides || {};
+
+        let deception_manager = false;
+        let dns_proxy = false;
+        let file_monitoring = false;
+        let threat_intel_sync = false;
+
+        if (plan === 'enterprise') {
+            deception_manager = true;
+            dns_proxy = true;
+            file_monitoring = true;
+            threat_intel_sync = true;
+        } else if (plan === 'business' || plan === 'premium' || plan === 'pro') {
+            deception_manager = true;
+            dns_proxy = true;
+            file_monitoring = true;
+            threat_intel_sync = false;
+        }
+
+        // Apply overrides if explicitly defined
+        if (overrides.deception_manager !== undefined) deception_manager = !!overrides.deception_manager;
+        if (overrides.dns_proxy !== undefined) dns_proxy = !!overrides.dns_proxy;
+        if (overrides.file_monitoring !== undefined) file_monitoring = !!overrides.file_monitoring;
+        if (overrides.threat_intel_sync !== undefined) threat_intel_sync = !!overrides.threat_intel_sync;
+
+        return {
+            deception_manager,
+            dns_proxy,
+            file_monitoring,
+            threat_intel_sync,
+        };
     }
 }

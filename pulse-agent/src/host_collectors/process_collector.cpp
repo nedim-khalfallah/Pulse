@@ -17,14 +17,127 @@
 #undef PROCESS_TERMINATE
 #endif
 
+#include <bcrypt.h>
+#include <wintrust.h>
+#include <softpub.h>
+#include <winver.h>
+#include <fstream>
+
+#pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "wintrust.lib")
+#pragma comment(lib, "version.lib")
+
 namespace pulse {
+
+static std::string CalculateFileSHA256(const std::string& file_path) {
+    if (file_path.empty()) return "";
+
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0)
+        return "";
+
+    DWORD hash_obj_size = 0, result = 0;
+    if (BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH,
+                          reinterpret_cast<PUCHAR>(&hash_obj_size), sizeof(DWORD), &result, 0) != 0) {
+        BCryptCloseAlgorithmProvider(alg, 0);
+        return "";
+    }
+
+    std::vector<BYTE> hash_obj(hash_obj_size);
+    BCRYPT_HASH_HANDLE hash_h = nullptr;
+    if (BCryptCreateHash(alg, &hash_h, hash_obj.data(), hash_obj_size, nullptr, 0, 0) != 0) {
+        BCryptCloseAlgorithmProvider(alg, 0);
+        return "";
+    }
+
+    std::ifstream f(file_path, std::ios::binary);
+    if (!f.is_open()) {
+        BCryptDestroyHash(hash_h);
+        BCryptCloseAlgorithmProvider(alg, 0);
+        return "";
+    }
+
+    char buf[65536];
+    while (f.read(buf, sizeof(buf)) || f.gcount() > 0) {
+        BCryptHashData(hash_h, reinterpret_cast<PUCHAR>(buf),
+                       static_cast<ULONG>(f.gcount()), 0);
+    }
+
+    BYTE digest[32]{};
+    BCryptFinishHash(hash_h, digest, sizeof(digest), 0);
+    BCryptDestroyHash(hash_h);
+    BCryptCloseAlgorithmProvider(alg, 0);
+
+    char hex[65]{};
+    for (int i = 0; i < 32; ++i) {
+        sprintf_s(hex + i * 2, 3, "%02x", digest[i]);
+    }
+    return std::string(hex);
+}
+
+static bool IsFileSignatureValid(const std::string& file_path) {
+    if (file_path.empty()) return false;
+    
+    std::wstring wpath(file_path.begin(), file_path.end());
+    
+    WINTRUST_FILE_INFO fileInfo{};
+    fileInfo.cbStruct = sizeof(fileInfo);
+    fileInfo.pcwszFilePath = wpath.c_str();
+    
+    WINTRUST_DATA trustData{};
+    trustData.cbStruct = sizeof(trustData);
+    trustData.dwUIChoice = WTD_UI_NONE;
+    trustData.fdwRevocationChecks = WTD_REVOCATION_CHECK_NONE;
+    trustData.dwUnionChoice = WTD_CHOICE_FILE;
+    trustData.pFile = &fileInfo;
+    trustData.dwStateAction = WTD_STATEACTION_VERIFY;
+    
+    GUID policyGUID = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    LONG status = WinVerifyTrust(nullptr, &policyGUID, &trustData);
+    
+    trustData.dwStateAction = WTD_STATEACTION_CLOSE;
+    WinVerifyTrust(nullptr, &policyGUID, &trustData);
+    
+    return status == ERROR_SUCCESS;
+}
+
+static std::string GetFileCompanyName(const std::string& file_path) {
+    DWORD dummy = 0;
+    DWORD size = GetFileVersionInfoSizeA(file_path.c_str(), &dummy);
+    if (size == 0) return "";
+
+    std::vector<BYTE> data(size);
+    if (!GetFileVersionInfoA(file_path.c_str(), 0, size, data.data())) return "";
+
+    struct LANGANDCODEPAGE {
+        WORD wLanguage;
+        WORD wCodePage;
+    } *lpTranslate;
+    UINT cbTranslate = 0;
+
+    if (!VerQueryValueA(data.data(), "\\VarFileInfo\\Translation", (LPVOID*)&lpTranslate, &cbTranslate))
+        return "";
+
+    for (unsigned int i = 0; i < (cbTranslate / sizeof(struct LANGANDCODEPAGE)); i++) {
+        char subBlock[50];
+        sprintf_s(subBlock, sizeof(subBlock), "\\StringFileInfo\\%04x%04x\\CompanyName",
+                  lpTranslate[i].wLanguage, lpTranslate[i].wCodePage);
+        
+        char* companyName = nullptr;
+        UINT len = 0;
+        if (VerQueryValueA(data.data(), subBlock, (LPVOID*)&companyName, &len) && len > 0 && companyName != nullptr) {
+            return std::string(companyName);
+        }
+    }
+    return "";
+}
 
 static std::string WStringToString(const std::wstring& wstr) {
     if (wstr.empty()) return "";
-    int sz = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    if (sz <= 1) return "";
-    std::string str(sz - 1, 0);
-    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &str[0], sz, nullptr, nullptr);
+    int sz = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), static_cast<int>(wstr.length()), nullptr, 0, nullptr, nullptr);
+    if (sz <= 0) return "";
+    std::string str(sz, 0);
+    WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), static_cast<int>(wstr.length()), &str[0], sz, nullptr, nullptr);
     return str;
 }
 
@@ -47,6 +160,16 @@ static uint32_t GetHexVal(const EVT_VARIANT& var) {
     if (var.Type == EvtVarTypeUInt32) return var.UInt32Val;
     if (var.Type == EvtVarTypeUInt64) return static_cast<uint32_t>(var.UInt64Val);
     return 0;
+}
+
+static std::wstring GetSafeStringVal(PEVT_VARIANT pValues, DWORD count, DWORD index) {
+    if (index >= count) return L"";
+    return GetStringVal(pValues[index]);
+}
+
+static uint32_t GetSafeHexVal(PEVT_VARIANT pValues, DWORD count, DWORD index) {
+    if (index >= count) return 0;
+    return GetHexVal(pValues[index]);
 }
 
 static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEvent) {
@@ -98,24 +221,27 @@ static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEve
                 ev.type = (eventId == 4688) ? HostEventType::HOST_PROCESS_CREATE : HostEventType::HOST_PROCESS_TERMINATE;
 
                 if (eventId == 4688) {
-                    std::wstring wExePath = GetStringVal(pRenderedValues[1]);
-                    std::wstring wCmdLine = GetStringVal(pRenderedValues[2]);
-                    std::wstring wUsername = GetStringVal(pRenderedValues[3]);
+                    std::wstring wExePath = GetSafeStringVal(pRenderedValues, dwPropertyCount, 1);
+                    std::wstring wCmdLine = GetSafeStringVal(pRenderedValues, dwPropertyCount, 2);
+                    std::wstring wUsername = GetSafeStringVal(pRenderedValues, dwPropertyCount, 3);
                     
                     ev.executable_path = WStringToString(wExePath);
                     ev.command_line = WStringToString(wCmdLine);
                     ev.username = WStringToString(wUsername);
-                    ev.process_id = GetHexVal(pRenderedValues[4]);
-                    ev.parent_process_id = GetHexVal(pRenderedValues[5]);
+                    ev.process_id = GetSafeHexVal(pRenderedValues, dwPropertyCount, 4);
+                    ev.parent_process_id = GetSafeHexVal(pRenderedValues, dwPropertyCount, 5);
+                    ev.process_hash = CalculateFileSHA256(ev.executable_path);
+                    ev.process_signature_valid = IsFileSignatureValid(ev.executable_path);
+                    ev.process_publisher = GetFileCompanyName(ev.executable_path);
                     
-                    WindowsService::LogInfo("[ProcessCollector] Process Create: " + ev.executable_path + " cmd: " + ev.command_line);
+                    WindowsService::LogInfo("[ProcessCollector] Process Create: " + ev.executable_path + " cmd: " + ev.command_line + " hash: " + ev.process_hash);
                 } else if (eventId == 4689) {
-                    std::wstring wExePath = GetStringVal(pRenderedValues[6]);
-                    std::wstring wUsername = GetStringVal(pRenderedValues[3]);
+                    std::wstring wExePath = GetSafeStringVal(pRenderedValues, dwPropertyCount, 6);
+                    std::wstring wUsername = GetSafeStringVal(pRenderedValues, dwPropertyCount, 3);
 
                     ev.executable_path = WStringToString(wExePath);
                     ev.username = WStringToString(wUsername);
-                    ev.process_id = GetHexVal(pRenderedValues[5]);
+                    ev.process_id = GetSafeHexVal(pRenderedValues, dwPropertyCount, 5);
                     
                     WindowsService::LogInfo("[ProcessCollector] Process Terminate: " + ev.executable_path);
                 }

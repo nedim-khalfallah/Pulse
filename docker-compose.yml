@@ -107,11 +107,16 @@ services:
       OTX_API_KEY:          ${OTX_API_KEY:-}
       MAXMIND_LICENSE_KEY:  ${MAXMIND_LICENSE_KEY:-}
       GITHUB_TOKEN:         ${GITHUB_TOKEN:-}
+      VIRUSTOTAL_API_KEY:   ${VIRUSTOTAL_API_KEY:-}
     volumes:
       # ML model artefacts and source code — read-only bind mount
       - ./detection-engine/ml_v3:/app/ml_v3:ro
+      - ./detection-engine/src:/app/src:ro
+      - ./detection-engine/config:/app/config:ro
       # GeoLite2 databases — written by pulse-geoipupdate sidecar
       - geoip-data:/app/geoip:ro
+      # Persistent engine data (e.g. suppressed audit log)
+      - ./detection-engine/data:/app/data:rw
     networks:
       - pulse-net
     depends_on:
@@ -167,6 +172,8 @@ services:
       MQTT_PORT:     1883
       NODE_ENV:      development
       ML_V3_MODELS_DIR: /app/ml_v3/models
+      SUBSCRIPTION_GRACE_PERIOD_DAYS: 7
+      DUNNING_ENABLED: "true"
     volumes:
       - ./detection-engine/ml_v3/models:/app/ml_v3/models:ro
       - ./backend/dist-binaries:/tmp/dist-binaries:ro

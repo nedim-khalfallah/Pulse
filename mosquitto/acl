@@ -1,12 +1,12 @@
 # =============================================================
-# Mosquitto ACL — Development (updated in Phase 5 for per-tenant)
+# Mosquitto ACL — Development (updated for multi-tenant isolation)
 # =============================================================
 
 # Detection engine can read all tenant topics
 user engine
-topic read Pulse/#
+topic read pulse/#
 topic read vetraguard/#
 
 # Default write access for sensors publishing telemetry
-# Each client gets their own credentials in Phase 5
-# Pattern: topic readwrite Pulse/<client_slug>/#
+# Each client gets their own credentials verified dynamically via Webhook
+# Pattern: topic readwrite pulse/tenant/<client_id>/#

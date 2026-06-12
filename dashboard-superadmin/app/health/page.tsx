@@ -209,7 +209,7 @@ export default function HealthPage() {
                             <Tooltip 
                                 contentStyle={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-medium)', borderRadius: 'var(--radius-md)' }}
                                 itemStyle={{ color: 'var(--text-primary)' }}
-                                formatter={(value: number) => [`${value}%`, 'Memory Used']}
+                                formatter={(value: any) => [`${value}%`, 'Memory Used']}
                             />
                             <Area 
                                 type="monotone" 

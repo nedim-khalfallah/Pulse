@@ -24,10 +24,10 @@ public:
     void Stop();
 
     nlohmann::json GetPostureJson();
+    void AuditSystem();
 
 private:
     void RunLoop();
-    void AuditSystem();
 
     std::atomic<bool> running_{ false };
     std::unique_ptr<std::thread> audit_thread_;

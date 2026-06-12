@@ -19,7 +19,7 @@
 
 /* ═══════════════════════════════════════════════════════════════════════
    Dark Mode Tokens (superadmin is dark-only)
-   Palette: Mint #AAFFC7 | Sage #67C090 | Teal #215B63 | Navy #124170
+   Palette: Sage #67C090 | Teal #215B63 | Navy #124170
    ═══════════════════════════════════════════════════════════════════════ */
 :root {
   /* ── Backgrounds (Light Mode) ───────────────────────────────────────── */
@@ -40,7 +40,7 @@
   --heading-color: #215B63;
 
   /* ── Brand palette ──────────────────────────────────────────────────── */
-  --color-mint:  #AAFFC7;
+  --color-mint:  #67C090;
   --color-sage:  #67C090;
   --color-teal:  #215B63;
   --color-navy:  #124170;
@@ -66,7 +66,7 @@
   --sidebar-label:      rgba(170, 255, 199, 0.55);
 
   /* ── Nav states — per spec ──────────────────────────────────────────── */
-  --nav-active-bg:   #AAFFC7;
+  --nav-active-bg:   #67C090;
   --nav-active-text: #215B63;
 
   /* ── Buttons — per spec ─────────────────────────────────────────────── */
@@ -89,7 +89,7 @@
   /* ── Charts — per spec ──────────────────────────────────────────────── */
   --chart-1:    #67C090;
   --chart-2:    #215B63;
-  --chart-3:    #AAFFC7;
+  --chart-3:    #67C090;
   --chart-4:    #124170;
   --chart-grid: rgba(103, 192, 144, 0.15);
   --chart-axis: #215B63;
@@ -110,13 +110,21 @@
   /* ── Layout ─────────────────────────────────────────────────────────── */
   --page-max-width: 1440px;
   --page-padding:   32px;
-  --navbar-height:  64px;
-  --sidebar-width:  248px;
+  --navbar-height:  56px;
+  --sidebar-width:  76px;
 
   /* ── Scrollbar ──────────────────────────────────────────────────────── */
   --scrollbar-track:       #F0F7F4;
   --scrollbar-thumb:       rgba(103, 192, 144, 0.35);
   --scrollbar-thumb-hover: #67C090;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* --- Tailwind v4 Theme Mapping ------------------------------------------- */
@@ -151,7 +159,7 @@
   --color-brand-teal:      var(--color-teal);
   --color-brand-navy:      var(--color-navy);
   --color-brand-primary:   #67C090;
-  --color-brand-secondary: #AAFFC7;
+  --color-brand-secondary: #67C090;
 
   /* Fonts */
   --font-sans:    var(--font-sans);
@@ -375,7 +383,7 @@ a { text-decoration: none; color: inherit; }
   }
   .nav-tab:hover { background: var(--bg-tertiary); color: var(--text-primary); }
   .nav-tab.active { background: #124170; color: #FFFFFF; font-weight: 600; }
-  .nav-tab.active svg { color: #AAFFC7; }
+  .nav-tab.active svg { color: #67C090; }
 
   /* ── Filter bar ───────────────────────────────────────────────────────── */
   .filter-bar {
@@ -415,12 +423,15 @@ a { text-decoration: none; color: inherit; }
     transition: background 150ms, color 150ms;
     font-size: 14px;
     font-weight: 500;
-    color: var(--sidebar-text);
+    color: var(--sidebar-text) !important;
   }
   .sidebar-link:hover:not(.active) {
     background: rgba(255,255,255,0.07);
-    color: #AAFFC7 !important;  /* beats un-layered a{color:inherit} */
+    color: #67C090 !important;  /* beats un-layered a{color:inherit} */
   }
-  .sidebar-link.active { color: var(--nav-active-text) !important; }
+  .sidebar-link.active {
+    color: #67C090 !important;
+    background: rgba(103, 192, 144, 0.12) !important;
+  }
 
 } /* end @layer components */

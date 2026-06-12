@@ -322,7 +322,7 @@ export default function LogsPage() {
                     <div className={styles.logsList}>
                         {paginatedLogs.map((log: any) => (
                         <div key={log.id} className={styles.logItem}>
-                            <div className={`${styles.pulseDot} ${styles[log.level || 'info']}`} />
+                            <div className={`${styles.consolePrompt} ${styles[log.level || 'info']}`}>&gt;</div>
                             <div className={styles.logContent}>
                                 <div className={styles.logHeader}>
                                     <span className={styles.logComponent}>

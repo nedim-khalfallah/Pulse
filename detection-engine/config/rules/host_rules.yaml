@@ -38,6 +38,15 @@
     - field: "file_path"
       operator: "regex"
       value: '(?i)System32.*(\.(exe|dll|sys|ocx|cpl|scr|drv|efi|bat|cmd|vbs|ps1|js)$|[\\/]drivers[\\/]etc[\\/]hosts$)'
+    - field: "file_path"
+      operator: "not_contains"
+      value: "Windows\\System32\\ControlLib.dll"
+    - field: "file_path"
+      operator: "not_contains"
+      value: "Windows\\System32\\drivers\\RTKVHD64.sys"
+    - field: "file_path"
+      operator: "not_contains"
+      value: "EgisTouch"
   recommended_actions:
     - "Verify file integrity"
     - "Investigate process that modified file"
@@ -47,7 +56,7 @@
     - "system_file"
   mitre_attack:
     tactic: "Defense Evasion"
-    technique: "T1564 - Hide Artifacts"
+    technique: "T1565.001 - Data Manipulation: Stored Data Manipulation"
 
 - id: "HOST-003"
   name: "Unauthorized Network Connection"
@@ -93,13 +102,10 @@
 - id: "HOST-005"
   name: "Scheduled Task Created"
   description: "Scheduled task created: {details}"
-  severity: "low"
+  severity: "medium"
   sensor_type: "host"
   event_type: "scheduled_task_created"
-  conditions:
-    - field: "event_type"
-      operator: "equals"
-      value: "scheduled_task_created"
+  conditions: []
   recommended_actions:
     - "Review scheduled task details"
     - "Delete if malicious"
@@ -122,7 +128,7 @@
   conditions:
     - field: "file_path"
       operator: "regex"
-      value: "\\.(encrypted|locked|crypt|crypto|vault|aes|rsa|enc)$"
+      value: "(?i)\\.(encrypted|locked|crypt|crypto|vault|aes|rsa|enc)$"
   recommended_actions:
     - "IMMEDIATE: Isolate affected system from network"
     - "Stop the encrypting process"
@@ -146,7 +152,7 @@
   conditions:
     - field: "command_line"
       operator: "regex"
-      value: "(vssadmin.*delete.*shadows|wmic.*shadowcopy.*delete|bcdedit.*recoveryenabled.*no)"
+      value: "(?i)(vssadmin.*delete.*shadows|wmic.*shadowcopy.*delete|bcdedit.*recoveryenabled.*no)"
   recommended_actions:
     - "IMMEDIATE: Isolate system"
     - "Kill suspicious process"
@@ -169,10 +175,7 @@
   conditions:
     - field: "process_name"
       operator: "regex"
-      value: "(vss|backup|sql|msexchange|sophos|symantec|mcafee|defender)"
-    - field: "process_name"
-      operator: "not_contains"
-      value: "vssvc.exe"
+      value: "(?i)(vss|backup|sql|msexchange|sophos|symantec|mcafee|defender)"
   recommended_actions:
     - "Investigate process that terminated the service"
     - "Restart critical services"
@@ -216,7 +219,7 @@
   description: "Registry credential store accessed - {file_path}"
   severity: "critical"
   sensor_type: "host"
-  event_type: "file_created"
+  event_type: "file_modified"
   conditions:
     - field: "file_path"
       operator: "regex"
@@ -242,7 +245,7 @@
   conditions:
     - field: "process_name"
       operator: "regex"
-      value: "(mimikatz|sekurlsa|kiwi|pypykatz|lazagne|procdump|dumpert)"
+      value: "(?i)(mimikatz|sekurlsa|kiwi|pypykatz|lazagne|procdump|dumpert)"
   recommended_actions:
     - "IMMEDIATE: Isolate system"
     - "Kill process immediately"
@@ -330,7 +333,7 @@
     - "psexec"
   mitre_attack:
     tactic: "Lateral Movement"
-    technique: "T1570 - Lateral Tool Transfer"
+    technique: "T1021.002 - Remote Services: SMB/Windows Admin Shares"
 
 - id: "HOST-015"
   name: "RDP Connection Initiated"
@@ -436,7 +439,7 @@
   conditions:
     - field: "file_path"
       operator: "regex"
-      value: "(\\\\Start Menu\\\\Programs\\\\Startup\\\\)"
+      value: "(?i)(\\\\Start Menu\\\\Programs\\\\Startup\\\\)"
   recommended_actions:
     - "Investigate created file"
     - "Verify legitimate software installation"

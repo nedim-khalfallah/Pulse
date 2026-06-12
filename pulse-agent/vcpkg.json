@@ -5,6 +5,7 @@
     "zlib",
     "nlohmann-json",
     "paho-mqtt",
-    "paho-mqttpp3"
+    "paho-mqttpp3",
+    "sqlite3"
   ]
 }

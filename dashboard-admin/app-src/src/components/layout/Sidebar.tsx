@@ -35,7 +35,7 @@ const navItems: NavItem[] = [
     { href: '/reports', labelKey: 'nav.reports', icon: <BarChart2 size={20} /> },
     { href: '/simulator', labelKey: 'nav.simulator', icon: <Flame size={20} /> },
     { href: '/users', labelKey: 'nav.users', icon: <Users size={20} /> },
-    { href: '/subscription', labelKey: 'nav.subscription', icon: <CreditCard size={20} /> },
+    { href: '/settings', labelKey: 'nav.settings', icon: <CreditCard size={20} /> },
     { href: '/profile', labelKey: 'nav.profile', icon: <User size={20} /> },
 ];
 

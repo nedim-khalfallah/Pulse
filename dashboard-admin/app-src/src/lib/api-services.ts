@@ -311,7 +311,19 @@ export const sensorsService = {
         const response = await apiClient.post('/agents/publish-vps-update', { version });
         return response.data;
     },
+
+    /**
+     * Send a control command to a specific sensor
+     */
+    async sendCommand(id: string | number, command: string, params?: any): Promise<{ status: string; message: string }> {
+        const response = await apiClient.post<{ status: string; message: string }>(
+            `/sensors/${id}/command`,
+            { command, params }
+        );
+        return response.data;
+    },
 };
+
 
 // ============================================
 // Telemetry Service
@@ -538,6 +550,38 @@ export const reportsService = {
         const response = await apiClient.get('/reports/statistics');
         return response.data;
     },
+
+    /**
+     * Get security summary
+     */
+    async getSecuritySummary(params?: { startDate?: string; endDate?: string }): Promise<any> {
+        const response = await apiClient.get('/reports/security-summary', { params });
+        return response.data;
+    },
+
+    /**
+     * Get posture compliance
+     */
+    async getPostureCompliance(): Promise<any> {
+        const response = await apiClient.get('/reports/posture-compliance');
+        return response.data;
+    },
+
+    /**
+     * Get audit trail
+     */
+    async getAuditTrail(): Promise<any> {
+        const response = await apiClient.get('/reports/audit-trail');
+        return response.data;
+    },
+
+    /**
+     * Get incident report
+     */
+    async getIncidentReport(alertId: number | string): Promise<any> {
+        const response = await apiClient.get(`/reports/incident/${alertId}`);
+        return response.data;
+    },
 };
 
 // ============================================
@@ -626,4 +670,158 @@ export const subscriptionService = {
         return response.data;
     },
 };
+
+// ============================================
+// Exclusions Service
+// ============================================
+
+export const exclusionsService = {
+    /**
+     * Get all exclusions for the client (including global rules)
+     */
+    async getExclusions(): Promise<any[]> {
+        const response = await apiClient.get('/exclusions');
+        return Array.isArray(response.data) ? response.data : [];
+    },
+
+    /**
+     * Create a client exclusion
+     */
+    async createExclusion(data: {
+        name: string;
+        description?: string;
+        conditions: any;
+        sensorId?: number | null;
+        ruleId?: string | null;
+        mlClass?: string | null;
+        source?: string;
+    }): Promise<any> {
+        const response = await apiClient.post('/exclusions', data);
+        return response.data;
+    },
+
+    /**
+     * Update an exclusion
+     */
+    async updateExclusion(id: number | string, data: {
+        name?: string;
+        description?: string;
+        conditions?: any;
+        isEnabled?: boolean;
+        reviewNotes?: string;
+    }): Promise<any> {
+        const response = await apiClient.patch(`/exclusions/${id}`, data);
+        return response.data;
+    },
+
+    /**
+     * Delete an exclusion
+     */
+    async deleteExclusion(id: number | string): Promise<void> {
+        await apiClient.delete(`/exclusions/${id}`);
+    },
+
+    /**
+     * Generate a draft exclusion from an alert ID
+     */
+    async generateFromAlert(alertId: number | string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/from-alert/${alertId}`);
+        return response.data;
+    },
+
+    /**
+     * Get historical impact report for an exclusion ID
+     */
+    async getImpact(id: number | string): Promise<any> {
+        const response = await apiClient.get(`/exclusions/${id}/impact`);
+        return response.data;
+    },
+
+    /**
+     * Get historical impact report for raw draft conditions
+     */
+    async getDraftImpact(conditions: any): Promise<any> {
+        const response = await apiClient.post('/exclusions/draft/impact', { conditions });
+        return response.data;
+    },
+
+    /**
+     * List all global exclusions (Super Admin only)
+     */
+    async listGlobal(): Promise<any[]> {
+        const response = await apiClient.get('/exclusions/global/list');
+        return Array.isArray(response.data) ? response.data : [];
+    },
+
+    /**
+     * Create a global exclusion (Super Admin only)
+     */
+    async createGlobal(data: {
+        name: string;
+        description?: string;
+        conditions: any;
+        ruleId?: string | null;
+        mlClass?: string | null;
+        source?: string;
+    }): Promise<any> {
+        const response = await apiClient.post('/exclusions/global/create', data);
+        return response.data;
+    },
+
+    /**
+     * Toggle the auto-enriched kill switch (Super Admin only)
+     */
+    async toggleKillSwitch(enabled: boolean, reason: string): Promise<any> {
+        const response = await apiClient.post('/exclusions/global/kill-switch', { enabled, reason });
+        return response.data;
+    },
+
+    /**
+     * Approve a VirusTotal auto-enrichment candidate (Super Admin only)
+     */
+    async approveVtPending(id: number | string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/${id}/approve-vt`);
+        return response.data;
+    },
+
+    /**
+     * Reject a VirusTotal auto-enrichment candidate (Super Admin only)
+     */
+    async rejectVtPending(id: number | string, reason: string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/${id}/reject-vt`, { reason });
+        return response.data;
+    },
+};
+
+// ============================================
+// Account Self-Service Service
+// ============================================
+
+export const accountService = {
+    async getSubscription(): Promise<any> {
+        const response = await apiClient.get('/account/subscription');
+        return response.data;
+    },
+    async getInvoices(): Promise<any[]> {
+        const response = await apiClient.get('/account/invoices');
+        return Array.isArray(response.data) ? response.data : [];
+    },
+    async getUsage(): Promise<any> {
+        const response = await apiClient.get('/account/usage');
+        return response.data;
+    },
+    async requestUpgrade(planName: string, notes?: string): Promise<any> {
+        const response = await apiClient.post('/account/upgrade-request', { planName, notes });
+        return response.data;
+    },
+    async requestCancellation(reason?: string): Promise<any> {
+        const response = await apiClient.post('/account/cancel-request', { reason });
+        return response.data;
+    },
+    async generateInstallerLink(): Promise<any> {
+        const response = await apiClient.post('/account/generate-installer-link');
+        return response.data;
+    },
+};
+
 

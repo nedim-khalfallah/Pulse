@@ -137,8 +137,8 @@ def add_granted_access_semantic(df: pd.DataFrame) -> pd.DataFrame:
     ga = pd.to_numeric(df["granted_access"], errors="coerce").fillna(0).to_numpy(dtype=np.int64)
     # PROCESS_VM_READ (0x0010) — used by Mimikatz / LSASS dumpers
     df["ga_vm_read"]       = ((ga & 0x0010) != 0).astype(np.uint8)
-    # PROCESS_ALL_ACCESS (0x1F1FFF on modern Windows)
-    df["ga_all_access"]    = ((ga & 0x1F1FFF) == 0x1F1FFF).astype(np.uint8)
+    # PROCESS_ALL_ACCESS (0x1FFFFF on modern Windows)
+    df["ga_all_access"]    = ((ga & 0x1FFFFF) == 0x1FFFFF).astype(np.uint8)
     # PROCESS_QUERY_LIMITED_INFORMATION (0x1000) — common in recon
     df["ga_query_limited"] = ((ga & 0x1000) != 0).astype(np.uint8)
     return df

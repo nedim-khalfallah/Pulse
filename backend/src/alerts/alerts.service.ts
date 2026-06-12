@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, Not } from 'typeorm';
 import { Alert, AlertStateTransition } from './entities/alert.entity';
 
 @Injectable()
@@ -23,6 +23,8 @@ export class AlertsService {
         }
         if (filters?.state) {
             where.currentState = filters.state;
+        } else {
+            where.currentState = Not('suppressed');
         }
         if (filters?.sensorId) {
             where.sensorId = filters.sensorId;
@@ -65,7 +67,7 @@ export class AlertsService {
      * Get severity counts for a client's alerts
      */
     async getSeverityCounts(clientId: string) {
-        const alerts = await this.alertsRepository.find({ where: { clientId } });
+        const alerts = await this.alertsRepository.find({ where: { clientId, currentState: Not('suppressed') } });
         return {
             low: alerts.filter(a => a.severity === 'low').length,
             medium: alerts.filter(a => a.severity === 'medium').length,
@@ -153,6 +155,8 @@ export class AlertsService {
 
         if (filters?.state) {
             query.andWhere('alert.currentState = :state', { state: filters.state });
+        } else {
+            query.andWhere('alert.currentState != :state', { state: 'suppressed' });
         }
 
         if (filters?.clientId) {

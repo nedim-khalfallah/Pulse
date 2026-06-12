@@ -83,6 +83,7 @@ class ThreatIntelEnricher:
         self._lock: threading.Lock = threading.Lock()
         self._ioc_ips:     Set[str] = set()
         self._ioc_domains: Set[str] = set()
+        self._ioc_hashes:  Set[str] = set()
         self._last_fetch:  Optional[datetime] = None
         self._total_iocs:  int = 0
 
@@ -141,9 +142,11 @@ class ThreatIntelEnricher:
         Checks:
           1. source IP (src_ip / source_ip) against IOC IP set
           2. queried domain (query_name for DNS events) against IOC domain set
+          3. file/process hashes (process_hash, md5, sha256) against IOC hash set
 
         Fields added only when a match is found:
             is_known_ioc, ioc_type, ioc_source
+            is_known_ioc_hash, ioc_hash_type, ioc_hash_source
         """
         if not self._enabled:
             return event
@@ -163,6 +166,24 @@ class ThreatIntelEnricher:
             event["ioc_type"]     = "domain"
             event["ioc_source"]   = "AlienVault OTX"
             return event
+
+        # Check file/process hash
+        process_hash = event.get("process_hash") or event.get("md5") or event.get("sha256")
+        if process_hash:
+            hash_str = str(process_hash).strip().lower()
+            if self._match_hash(hash_str):
+                event["is_known_ioc_hash"] = True
+                if len(hash_str) == 32:
+                    event["ioc_hash_type"] = "md5"
+                elif len(hash_str) == 64:
+                    event["ioc_hash_type"] = "sha256"
+                else:
+                    event["ioc_hash_type"] = "unknown"
+                event["ioc_hash_source"] = "AlienVault OTX"
+            else:
+                event.setdefault("is_known_ioc_hash", False)
+        else:
+            event.setdefault("is_known_ioc_hash", False)
 
         # No match — ensure field is present but False
         event.setdefault("is_known_ioc", False)
@@ -194,6 +215,10 @@ class ThreatIntelEnricher:
                 return parent in self._ioc_domains
         return False
 
+    def _match_hash(self, hash_str: str) -> bool:
+        with self._lock:
+            return hash_str in self._ioc_hashes
+
     # ── Background refresh loop ────────────────────────────────────────────────
 
     def _background_loop(self):
@@ -211,6 +236,7 @@ class ThreatIntelEnricher:
         """Fetch pulses from OTX, parse IOCs, update in-memory sets."""
         new_ips:     Set[str] = set()
         new_domains: Set[str] = set()
+        new_hashes:  Set[str] = set()
 
         headers = {"X-OTX-API-KEY": self._api_key, "Accept": "application/json"}
         page     = 1
@@ -240,7 +266,7 @@ class ThreatIntelEnricher:
                     break  # No more pages
 
                 for pulse in results:
-                    self._parse_pulse_indicators(pulse, new_ips, new_domains)
+                    self._parse_pulse_indicators(pulse, new_ips, new_domains, new_hashes)
                     fetched += 1
 
                 # Pagination: OTX uses 'next' URL or count-based
@@ -262,25 +288,27 @@ class ThreatIntelEnricher:
         with self._lock:
             self._ioc_ips     = new_ips
             self._ioc_domains = new_domains
-            self._total_iocs  = len(new_ips) + len(new_domains)
+            self._ioc_hashes  = new_hashes
+            self._total_iocs  = len(new_ips) + len(new_domains) + len(new_hashes)
             self._last_fetch  = datetime.now(tz=timezone.utc)
 
         logger.info(
             f"[threat-intel] OTX sync complete — "
-            f"pulses={fetched}, IPs={len(new_ips)}, domains={len(new_domains)}, "
+            f"pulses={fetched}, IPs={len(new_ips)}, domains={len(new_domains)}, hashes={len(new_hashes)}, "
             f"total IOCs={self._total_iocs}"
         )
 
         # Persist to disk cache
-        self._save_cache_to_disk(new_ips, new_domains)
+        self._save_cache_to_disk(new_ips, new_domains, new_hashes)
 
     @staticmethod
     def _parse_pulse_indicators(
         pulse: dict,
         ips: Set[str],
         domains: Set[str],
+        hashes: Set[str],
     ):
-        """Extract IP and domain indicators from a single OTX pulse."""
+        """Extract IP, domain, and hash indicators from a single OTX pulse."""
         for indicator in pulse.get("indicators", []):
             itype = indicator.get("type", "")
             value = indicator.get("indicator", "").strip()
@@ -297,16 +325,19 @@ class ThreatIntelEnricher:
                     except Exception:
                         pass
                 domains.add(value.lower().rstrip("."))
+            elif itype in ("FileHash-MD5", "FileHash-SHA256"):
+                hashes.add(value.lower())
 
     # ── Disk cache ─────────────────────────────────────────────────────────────
 
-    def _save_cache_to_disk(self, ips: Set[str], domains: Set[str]):
+    def _save_cache_to_disk(self, ips: Set[str], domains: Set[str], hashes: Set[str]):
         try:
             self._cache_file.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "fetched_at": datetime.now(tz=timezone.utc).isoformat(),
                 "ips":        sorted(ips),
                 "domains":    sorted(domains),
+                "hashes":     sorted(hashes),
             }
             tmp = self._cache_file.with_suffix(".tmp")
             tmp.write_text(json.dumps(payload))
@@ -322,16 +353,18 @@ class ThreatIntelEnricher:
             data    = json.loads(self._cache_file.read_text())
             ips     = set(data.get("ips", []))
             domains = set(data.get("domains", []))
+            hashes  = set(data.get("hashes", []))
             with self._lock:
                 self._ioc_ips     = ips
                 self._ioc_domains = domains
-                self._total_iocs  = len(ips) + len(domains)
+                self._ioc_hashes  = hashes
+                self._total_iocs  = len(ips) + len(domains) + len(hashes)
                 fetched_at = data.get("fetched_at")
                 if fetched_at:
                     self._last_fetch = datetime.fromisoformat(fetched_at)
             logger.info(
                 f"[threat-intel] Loaded IOC cache from disk — "
-                f"IPs={len(ips)}, domains={len(domains)}, "
+                f"IPs={len(ips)}, domains={len(domains)}, hashes={len(hashes)}, "
                 f"fetched_at={data.get('fetched_at', 'unknown')}"
             )
         except Exception as exc:

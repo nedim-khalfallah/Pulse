@@ -152,7 +152,7 @@ export default function ReportDetailPage({
 
     if (!report) {
         return (
-            <div className={styles.container}>
+            <div className={styles.page}>
                 <div className={styles.notFound}>
                     <h1>Report Not Found</h1>
                     <Link href="/reports" className={styles.backLink}>
@@ -164,7 +164,7 @@ export default function ReportDetailPage({
     }
 
     return (
-        <div className={styles.container}>
+        <div className={styles.page}>
             <Link href="/reports" className={styles.backLink}>
                 <ArrowLeft size={16} />
                 Back to Reports

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "telemetry.h"
+#include "config.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -43,6 +44,10 @@ public:
     bool GetNextNetworkBatch(NetworkBatch& batch, int timeout_ms = -1);
 
     bool IsRunning() const { return running_; }
+    size_t GetEventsLastBatch() const { return last_batch_size_.load(); }
+
+    void SetAlertPolicy(const AlertPolicyConfig& policy);
+    void FlushBothBatches();
 
 private:
     std::string agent_id_;
@@ -68,9 +73,12 @@ private:
 
     std::unique_ptr<std::thread> batching_thread_;
     std::chrono::system_clock::time_point last_batch_time_;
+    std::atomic<size_t> last_batch_size_{ 0 };
+
+    AlertPolicyConfig alert_policy_;
+    mutable std::mutex alert_policy_mutex_;
 
     void BatchingLoop();
-    void FlushBothBatches();
     bool ShouldFlush() const;
 };
 

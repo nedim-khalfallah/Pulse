@@ -67,7 +67,7 @@ export default function NotificationSettingsPage() {
     };
 
     return (
-        <div className={styles.container}>
+        <div className={styles.page}>
             <header className={styles.header}>
                 <Link href="/" className={styles.backLink}>
                     <ArrowLeft size={16} />

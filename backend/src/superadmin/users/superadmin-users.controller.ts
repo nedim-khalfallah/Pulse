@@ -59,8 +59,9 @@ export class SuperAdminUsersController {
     async resetPassword(
         @Param('id') id: string,
         @Body('newPassword') newPassword: string,
+        @Body('mustChangePassword') mustChangePassword?: boolean,
     ) {
-        return this.superAdminUsersService.resetPassword(+id, newPassword);
+        return this.superAdminUsersService.resetPassword(+id, newPassword, mustChangePassword);
     }
 
     @Put(':id/activate')

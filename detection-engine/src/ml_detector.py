@@ -64,31 +64,7 @@ for _v3_parent in [
         sys.path.insert(0, _v3_str)
 
 
-_WINDOWS_SYSTEM_ALLOWLIST = frozenset({
-    "dmclient.exe",       # Device Management Client (Windows telemetry)
-    "svchost.exe",        # Service Host (ubiquitous; handles hundreds of services)
-    "taskhostw.exe",      # Task Host Window (runs scheduled tasks)
-    "runtimebroker.exe",  # Runtime Broker (UWP app permissions)
-    "sihost.exe",         # Shell Infrastructure Host
-    "ctfmon.exe",         # CTF Loader (text input)
-    "searchindexer.exe",  # Windows Search Indexer
-    "spoolsv.exe",        # Print Spooler
-    "lsaiso.exe",         # LSA Isolated (Credential Guard)
-    "fontdrvhost.exe",    # Font Driver Host
-    "dllhost.exe",        # COM Surrogate
-    "backgroundtaskhost.exe",  # Background Task Host
-    "smartscreen.exe",    # Windows SmartScreen
-    "securityhealthservice.exe",  # Windows Security Health
-    "msiexec.exe",        # Windows Installer
-    "wmiprvse.exe",       # WMI Provider Host
-    "dashost.exe",        # Device Association Framework Provider Host
-    "devicecensus.exe",   # Device Census (telemetry)
-    "musnotification.exe",  # Windows Update notification
-    "usocoreworker.exe",  # Update Session Orchestrator
-    "searchprotocolhost.exe",
-    "searchfilterhost.exe",
-    "conhost.exe",
-})
+
 
 
 class MLDetector:
@@ -293,6 +269,28 @@ class MLDetector:
             classes: List[str]       = self._net_metadata["label_encoder_classes"]
             benign_idx: int          = classes.index("Benign") if "Benign" in classes else 0
 
+
+
+            # Skip network ML analysis for allowlisted common/benign processes
+            proc_name = str(event.get("process_name") or event.get("process_image") or "").lower()
+            proc_basename = proc_name.replace("/", "\\").split("\\")[-1]
+            proc_exe = f"{proc_basename}.exe" if proc_basename and not proc_basename.endswith(".exe") else proc_basename
+            _NETWORK_PROCESS_ALLOWLIST = {
+                "language_server.exe",
+                "nvidia share.exe",
+                "nvsphelper64.exe",
+                "chrome.exe",
+                "msedge.exe",
+                "firefox.exe",
+                "teams.exe",
+                "webcatalog.exe",
+                "code.exe",
+                "git.exe",
+                "antigravity.exe",
+            }
+            if proc_exe in _NETWORK_PROCESS_ALLOWLIST:
+                return None
+
             # Skip non-flow event types. The network model was trained exclusively on
             # TCP/UDP flow statistics (bytes, packets, inter-arrival times). Applying it
             # to DNS queries, HTTP requests, or other structured protocol events produces
@@ -380,41 +378,6 @@ class MLDetector:
                   the raw 49-feature vector directly.
         """
         try:
-            # ── Known-good Windows Process Allowlist (FP Prevention) ──────────
-            proc_name = str(event.get("process_name") or event.get("process_image") or "").lower()
-            proc_basename = proc_name.replace("/", "\\").split("\\")[-1]
-            if proc_basename and not proc_basename.endswith(".exe"):
-                proc_exe = f"{proc_basename}.exe"
-            else:
-                proc_exe = proc_basename
-
-            if proc_exe in _WINDOWS_SYSTEM_ALLOWLIST:
-                cmdline = str(event.get("cmdline") or event.get("command_line") or event.get("CommandLine") or "").lower()
-                target_image = str(event.get("target_image") or event.get("TargetImage") or "").lower()
-                
-                is_suspicious = False
-                
-                # 1. LSASS target
-                if "lsass" in target_image:
-                    is_suspicious = True
-                # 2. Encoded command terms
-                elif any(term in cmdline for term in ("-enc", "-encodedcommand", "frombase64string")):
-                    is_suspicious = True
-                # 3. Temp/User AppData path
-                elif any(t in proc_name for t in ("\\temp\\", "\\appdata\\", "\\downloads\\", "/temp/", "/appdata/", "/downloads/")):
-                    is_suspicious = True
-                # 4. Network indicators in command line
-                else:
-                    import re
-                    _IP_RE = re.compile(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b")
-                    _URL_RE = re.compile(r"https?://", re.IGNORECASE)
-                    if _IP_RE.search(cmdline) or _URL_RE.search(cmdline):
-                        is_suspicious = True
-                
-                if not is_suspicious:
-                    logger.debug(f"[ml-v3] Skipping ML classification for allowlisted process: {proc_basename}")
-                    return None
-
             _t0_host = time.perf_counter()  # [QA-06]
             from host_features_v3 import build_host_feature_vector_v3, V3_HOST_FEATURE_NAMES
 

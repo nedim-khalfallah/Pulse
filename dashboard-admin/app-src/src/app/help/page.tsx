@@ -5,7 +5,7 @@ import styles from './help.module.css';
 
 export default function HelpPage() {
     return (
-        <div className={styles.container}>
+        <div className={styles.page}>
             <header className={styles.header}>
                 <h1 className={styles.title}>Help & About</h1>
                 <p className={styles.subtitle}>

@@ -1,6 +1,7 @@
 .page {
     padding: var(--page-padding);
-    max-width: 1600px;
+    max-width: calc(1440px - 4rem);
+    width: calc(100% - 4rem);
     margin: 0 auto;
 }
 
@@ -685,6 +686,291 @@
     border: 1px solid var(--border-secondary);
 }
 
+/* ─── Provision Agent Modal ──────────────────────────────────────────────── */
+.provisionOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(12, 45, 69, 0.7);
+    backdrop-filter: blur(4px);
+    padding: 1rem;
+}
+
+.provisionModal {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    width: 100%;
+    max-width: 560px;
+    box-shadow: var(--shadow-xl);
+    overflow: hidden;
+    animation: zoomIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.provisionHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border-secondary);
+}
+
+.provisionHeaderIcon {
+    padding: 0.5rem;
+    background: rgba(103, 192, 144, 0.12);
+    border-radius: var(--radius-md);
+    color: var(--color-sage);
+}
+
+.provisionTitle {
+    font-family: var(--font-data);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.provisionSubtitle {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.provisionCloseBtn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-tertiary);
+    padding: 4px;
+    transition: color 0.2s ease;
+}
+
+.provisionCloseBtn:hover {
+    color: var(--text-primary);
+}
+
+.provisionBody {
+    padding: 1.5rem;
+}
+
+.provisionPromptText {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    margin-bottom: 1.5rem;
+    line-height: 1.6;
+}
+
+.generateBtn {
+    background: #67C090;
+    color: #124170;
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 0.625rem 1.75rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    box-shadow: 0 4px 12px rgba(103, 192, 144, 0.25);
+    transition: all 0.2s ease;
+}
+
+.generateBtn:hover:not(:disabled) {
+    background: #5aad7f;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(103, 192, 144, 0.35);
+}
+
+.generateBtn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.provisionSuccessAlert {
+    padding: 0.75rem 1rem;
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    border-radius: var(--radius-md);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--status-success);
+    font-weight: 600;
+}
+
+.downloadCard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1.5rem 1.25rem;
+    background: var(--bg-hover);
+    border: 1px dashed var(--border-primary);
+    border-radius: var(--radius-md);
+    text-align: center;
+    margin: 0.25rem 0;
+}
+
+.downloadIconWrapper {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(103, 192, 144, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-sage);
+}
+
+.downloadTitle {
+    font-family: var(--font-data);
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.downloadDesc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+    max-width: 380px;
+}
+
+.downloadLinkBtn {
+    background: #67C090;
+    color: #124170;
+    text-decoration: none;
+    border-radius: var(--radius-md);
+    padding: 0.625rem 1.5rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(103, 192, 144, 0.2);
+    transition: all 0.2s ease;
+}
+
+.downloadLinkBtn:hover {
+    background: #5aad7f;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(103, 192, 144, 0.3);
+}
+
+.advancedToggleSection {
+    border-top: 1px solid var(--border-secondary);
+    padding-top: 0.75rem;
+    margin-top: 0.25rem;
+}
+
+.advancedToggleBtn {
+    background: none;
+    border: none;
+    color: var(--color-sage);
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+}
+
+.advancedContent {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.cmdLabel {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    display: block;
+    margin-bottom: 0.5rem;
+}
+
+.cmdInputWrapper {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.cmdCodeText {
+    flex: 1;
+    padding: 0.625rem 0.75rem;
+    background: #091a27;
+    border: 1px solid #14324a;
+    border-radius: var(--radius-md);
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    color: #a5b4fc;
+    word-break: break-all;
+}
+
+.cmdCopyBtn {
+    padding: 0 0.75rem;
+    background: #091a27;
+    border: 1px solid #14324a;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.2s ease;
+}
+
+.cmdCopyBtn:hover {
+    color: var(--text-primary);
+    border-color: var(--color-sage);
+}
+
+.cmdBlockPre {
+    position: relative;
+}
+
+.cmdPre {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    background: #091a27;
+    border: 1px solid #14324a;
+    border-radius: var(--radius-md);
+    font-size: 0.7rem;
+    font-family: var(--font-mono);
+    color: #94a3b8;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    line-height: 1.5;
+}
+
+.cmdPreCopyBtn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 4px 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid #14324a;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.2s ease;
+}
+
+.cmdPreCopyBtn:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+
 /* Loading / empty states */
 .loadingState,
 .emptyState {
@@ -693,3 +979,81 @@
     color: var(--text-secondary);
     font-size: 0.9375rem;
 }
+
+/* Q&A Section Styles */
+.qnaSection {
+    margin-top: 3.5rem;
+    padding-top: 2.5rem;
+    border-top: 1px dashed var(--border-primary);
+}
+
+.qnaTitle {
+    font-family: var(--font-sans);
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--color-teal);
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+}
+
+[data-theme='dark'] .qnaTitle {
+    color: var(--color-mint);
+}
+
+.qnaGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.qnaCard {
+    background: var(--card-bg);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.qnaCard:hover {
+    border-color: var(--color-sage);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md), 0 6px 20px rgba(103, 192, 144, 0.08);
+}
+
+.qnaQuestion {
+    font-weight: 700;
+    font-size: 0.9375rem;
+    color: var(--text-primary);
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.qnaQuestion svg {
+    color: var(--color-sage);
+    flex-shrink: 0;
+    margin-top: 3px;
+}
+
+.qnaAnswer {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.qnaAnswer ul {
+    margin-top: 0.5rem;
+    padding-left: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.qnaAnswer li {
+    font-size: 0.8125rem;
+}

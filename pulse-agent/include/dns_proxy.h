@@ -13,7 +13,7 @@
 namespace pulse {
 
 struct AdapterDnsInfo {
-    std::string friendly_name;
+    std::wstring friendly_name;
     bool is_dhcp = true;
     std::vector<std::string> dns_servers;
 };
@@ -42,7 +42,7 @@ private:
     mutable std::mutex events_mutex_;
     std::vector<DnsQueryEvent> pending_events_;
 
-    std::map<std::string, AdapterDnsInfo> original_dns_settings_;
+    std::map<std::wstring, AdapterDnsInfo> original_dns_settings_;
 };
 
 } // namespace pulse

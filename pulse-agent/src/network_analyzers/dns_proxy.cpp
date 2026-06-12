@@ -73,21 +73,36 @@ std::vector<DnsQueryEvent> DnsProxy::GetEvents() {
 
 void DnsProxy::HijackDns() {
     ULONG outBufLen = 15000;
-    PIP_ADAPTER_ADDRESSES addresses = (PIP_ADAPTER_ADDRESSES)malloc(outBufLen);
+    PIP_ADAPTER_ADDRESSES addresses = nullptr;
     ULONG flags = GAA_FLAG_INCLUDE_ALL_INTERFACES;
-    if (GetAdaptersAddresses(AF_INET, flags, nullptr, addresses, &outBufLen) == ERROR_BUFFER_OVERFLOW) {
-        free(addresses);
-        addresses = (PIP_ADAPTER_ADDRESSES)malloc(outBufLen);
-    }
+    DWORD result = ERROR_SUCCESS;
+    ULONG iterations = 0;
 
-    if (GetAdaptersAddresses(AF_INET, flags, nullptr, addresses, &outBufLen) == NO_ERROR) {
+    do {
+        addresses = (PIP_ADAPTER_ADDRESSES)malloc(outBufLen);
+        if (addresses == nullptr) {
+            WindowsService::LogError("[DnsProxy] Out of memory allocating adapters buffer");
+            return;
+        }
+
+        result = GetAdaptersAddresses(AF_INET, flags, nullptr, addresses, &outBufLen);
+        if (result == ERROR_BUFFER_OVERFLOW) {
+            free(addresses);
+            addresses = nullptr;
+        } else {
+            break;
+        }
+        iterations++;
+    } while ((result == ERROR_BUFFER_OVERFLOW) && (iterations < 3));
+
+    if (result == NO_ERROR && addresses != nullptr) {
         for (PIP_ADAPTER_ADDRESSES curr = addresses; curr != nullptr; curr = curr->Next) {
             if (curr->OperStatus == IfOperStatusUp && curr->IfType != IF_TYPE_SOFTWARE_LOOPBACK) {
                 std::wstring wname = curr->FriendlyName ? curr->FriendlyName : L"";
-                std::string friendlyName(wname.begin(), wname.end());
+                if (wname.empty()) continue;
 
                 AdapterDnsInfo info;
-                info.friendly_name = friendlyName;
+                info.friendly_name = wname;
                 info.is_dhcp = true;
 
                 IP_ADAPTER_DNS_SERVER_ADDRESS* dns = curr->FirstDnsServerAddress;
@@ -103,33 +118,50 @@ void DnsProxy::HijackDns() {
                     dns = dns->Next;
                 }
 
-                original_dns_settings_[friendlyName] = info;
+                original_dns_settings_[wname] = info;
 
-                // Hijack to 127.0.0.1
-                std::string cmd = "netsh interface ipv4 set dns name=\"" + friendlyName + "\" static 127.0.0.1 primary";
-                system(cmd.c_str());
-                WindowsService::LogInfo("[DnsProxy] Hijacked DNS for adapter: " + friendlyName + " to 127.0.0.1");
+                // Hijack to 127.0.0.1 using unicode-safe _wsystem
+                std::wstring cmd = L"netsh interface ipv4 set dns name=\"" + wname + L"\" static 127.0.0.1 primary";
+                _wsystem(cmd.c_str());
+
+                // Convert friendlyName for ANSI logger logging
+                int len = WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), nullptr, 0, nullptr, nullptr);
+                std::string logName(len, 0);
+                WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), &logName[0], len, nullptr, nullptr);
+                WindowsService::LogInfo("[DnsProxy] Hijacked DNS for adapter: " + logName + " to 127.0.0.1");
             }
         }
+    } else {
+        WindowsService::LogError("[DnsProxy] GetAdaptersAddresses failed with error: " + std::to_string(result));
     }
-    free(addresses);
+
+    if (addresses != nullptr) {
+        free(addresses);
+    }
 }
 
 void DnsProxy::RestoreDns() {
-    for (auto const& [name, info] : original_dns_settings_) {
-        std::string cmd;
+    for (auto const& [wname, info] : original_dns_settings_) {
+        // Convert friendlyName for ANSI logger logging
+        int len = WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), nullptr, 0, nullptr, nullptr);
+        std::string logName(len, 0);
+        WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), &logName[0], len, nullptr, nullptr);
+
+        std::wstring cmd;
         if (info.dns_servers.empty()) {
-            cmd = "netsh interface ipv4 set dns name=\"" + name + "\" dhcp";
-            system(cmd.c_str());
-            WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + name + " to DHCP");
+            cmd = L"netsh interface ipv4 set dns name=\"" + wname + L"\" dhcp";
+            _wsystem(cmd.c_str());
+            WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + logName + " to DHCP");
         } else {
-            cmd = "netsh interface ipv4 set dns name=\"" + name + "\" static " + info.dns_servers[0] + " primary";
-            system(cmd.c_str());
+            std::wstring wDns0(info.dns_servers[0].begin(), info.dns_servers[0].end());
+            cmd = L"netsh interface ipv4 set dns name=\"" + wname + L"\" static " + wDns0 + L" primary";
+            _wsystem(cmd.c_str());
             for (size_t i = 1; i < info.dns_servers.size(); ++i) {
-                std::string cmdAdd = "netsh interface ipv4 add dns name=\"" + name + "\" " + info.dns_servers[i] + " index=" + std::to_string(i + 1);
-                system(cmdAdd.c_str());
+                std::wstring wDnsI(info.dns_servers[i].begin(), info.dns_servers[i].end());
+                std::wstring cmdAdd = L"netsh interface ipv4 add dns name=\"" + wname + L"\" " + wDnsI + L" index=" + std::to_wstring(i + 1);
+                _wsystem(cmdAdd.c_str());
             }
-            WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + name + " to original static servers");
+            WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + logName + " to original static servers");
         }
     }
     original_dns_settings_.clear();

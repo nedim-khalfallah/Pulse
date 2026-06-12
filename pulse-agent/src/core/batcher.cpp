@@ -41,16 +41,54 @@ void PulseBatcher::Stop() {
 // ── Host event ingestion ──────────────────────────────────────────────────────
 
 void PulseBatcher::AddProcessEvent(const ProcessEvent& ev) {
-    std::lock_guard<std::mutex> lk(host_batch_mutex_);
-    current_host_batch_.process_events.push_back(ev);
+    bool suppress = false;
+    bool escalate = false;
+    {
+        std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+        suppress = alert_policy_.suppress_low;
+        escalate = alert_policy_.escalate_critical_immediately;
+    }
+
+    if (suppress && ev.process_signature_valid) {
+        return; // Suppress/drop low-priority telemetry
+    }
+
+    bool should_escalate = false;
+    {
+        std::lock_guard<std::mutex> lk(host_batch_mutex_);
+        current_host_batch_.process_events.push_back(ev);
+        if (!ev.process_signature_valid && escalate) {
+            should_escalate = true;
+        }
+    }
+
+    if (should_escalate) {
+        FlushBothBatches();
+    }
 }
 
 void PulseBatcher::AddFileEvent(const FileEvent& ev) {
+    bool suppress = false;
+    {
+        std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+        suppress = alert_policy_.suppress_low;
+    }
+    if (suppress) {
+        return; // Drop standard file event under suppress_low
+    }
     std::lock_guard<std::mutex> lk(host_batch_mutex_);
     current_host_batch_.file_events.push_back(ev);
 }
 
 void PulseBatcher::AddNetworkEvent(const NetworkEvent& ev) {
+    bool suppress = false;
+    {
+        std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+        suppress = alert_policy_.suppress_low;
+    }
+    if (suppress) {
+        return; // Drop standard host network event under suppress_low
+    }
     std::lock_guard<std::mutex> lk(host_batch_mutex_);
     current_host_batch_.network_events.push_back(ev);
 }
@@ -58,18 +96,56 @@ void PulseBatcher::AddNetworkEvent(const NetworkEvent& ev) {
 // ── Network event ingestion ───────────────────────────────────────────────────
 
 void PulseBatcher::AddTcpEvent(const TcpConnectionEvent& ev) {
+    bool suppress = false;
+    {
+        std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+        suppress = alert_policy_.suppress_low;
+    }
+    if (suppress) {
+        return; // Drop standard TCP connection event under suppress_low
+    }
     std::lock_guard<std::mutex> lk(net_batch_mutex_);
     current_net_batch_.tcp_events.push_back(ev);
 }
 
 void PulseBatcher::AddUdpEvent(const UdpEndpointEvent& ev) {
+    bool suppress = false;
+    {
+        std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+        suppress = alert_policy_.suppress_low;
+    }
+    if (suppress) {
+        return; // Drop standard UDP connection event under suppress_low
+    }
     std::lock_guard<std::mutex> lk(net_batch_mutex_);
     current_net_batch_.udp_events.push_back(ev);
 }
 
 void PulseBatcher::AddDnsEvent(const DnsQueryEvent& ev) {
-    std::lock_guard<std::mutex> lk(net_batch_mutex_);
-    current_net_batch_.dns_events.push_back(ev);
+    bool suppress = false;
+    bool escalate = false;
+    {
+        std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+        suppress = alert_policy_.suppress_low;
+        escalate = alert_policy_.escalate_critical_immediately;
+    }
+
+    if (suppress && !ev.is_suspicious) {
+        return; // Drop standard non-suspicious DNS query under suppress_low
+    }
+
+    bool should_escalate = false;
+    {
+        std::lock_guard<std::mutex> lk(net_batch_mutex_);
+        current_net_batch_.dns_events.push_back(ev);
+        if (ev.is_suspicious && escalate) {
+            should_escalate = true;
+        }
+    }
+
+    if (should_escalate) {
+        FlushBothBatches();
+    }
 }
 
 // ── Consumers ─────────────────────────────────────────────────────────────────
@@ -120,11 +196,14 @@ void PulseBatcher::BatchingLoop() {
 
 void PulseBatcher::FlushBothBatches() {
     uint64_t now_ms = TimeUtils::NowMs();
+    size_t host_events = 0;
+    size_t net_events = 0;
 
     // ── Host batch ────────────────────────────────────────────────────────────
     {
         std::lock_guard<std::mutex> lk(host_batch_mutex_);
-        if (current_host_batch_.GetTotalEventCount() > 0) {
+        host_events = current_host_batch_.GetTotalEventCount();
+        if (host_events > 0) {
             current_host_batch_.batch_id    = sequence_number_++;
             current_host_batch_.timestamp_ms = now_ms;
             current_host_batch_.is_compressed = false;
@@ -141,7 +220,8 @@ void PulseBatcher::FlushBothBatches() {
     // ── Network batch ─────────────────────────────────────────────────────────
     {
         std::lock_guard<std::mutex> lk(net_batch_mutex_);
-        if (current_net_batch_.GetTotalEventCount() > 0) {
+        net_events = current_net_batch_.GetTotalEventCount();
+        if (net_events > 0) {
             current_net_batch_.batch_id     = sequence_number_++;
             current_net_batch_.timestamp_ms  = now_ms;
             current_net_batch_.is_compressed = false;
@@ -155,7 +235,16 @@ void PulseBatcher::FlushBothBatches() {
         }
     }
 
+    if (host_events > 0 || net_events > 0) {
+        last_batch_size_ = host_events + net_events;
+    }
+
     last_batch_time_ = std::chrono::system_clock::now();
+}
+
+void PulseBatcher::SetAlertPolicy(const AlertPolicyConfig& policy) {
+    std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+    alert_policy_ = policy;
 }
 
 bool PulseBatcher::ShouldFlush() const {
@@ -173,10 +262,44 @@ bool PulseBatcher::ShouldFlush() const {
             static_cast<size_t>(max_events_per_batch_))
             return true;
     }
+
+    // Determine target interval based on policy and critical events presence
+    int target_interval = interval_seconds_;
+    int multiplier = 1;
+    {
+        std::lock_guard<std::mutex> lk(alert_policy_mutex_);
+        multiplier = alert_policy_.throttle_medium_batch_multiplier;
+    }
+
+    if (multiplier > 1) {
+        bool has_critical = false;
+        {
+            std::lock_guard<std::mutex> hl(host_batch_mutex_);
+            for (const auto& ev : current_host_batch_.process_events) {
+                if (!ev.process_signature_valid) {
+                    has_critical = true;
+                    break;
+                }
+            }
+        }
+        if (!has_critical) {
+            std::lock_guard<std::mutex> nl(net_batch_mutex_);
+            for (const auto& ev : current_net_batch_.dns_events) {
+                if (ev.is_suspicious) {
+                    has_critical = true;
+                    break;
+                }
+            }
+        }
+        if (!has_critical) {
+            target_interval = interval_seconds_ * multiplier;
+        }
+    }
+
     // Check time interval
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now() - last_batch_time_).count();
-    if (elapsed >= interval_seconds_) {
+    if (elapsed >= target_interval) {
         std::lock_guard<std::mutex> hl(host_batch_mutex_);
         std::lock_guard<std::mutex> nl(net_batch_mutex_);
         return current_host_batch_.GetTotalEventCount() > 0 ||

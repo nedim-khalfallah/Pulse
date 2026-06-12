@@ -2,38 +2,43 @@
     position: fixed;
     left: 1rem;
     top: 50%;
-    transform: translateY(-50%) translateX(-100px);
+    transform: translateY(-50%);
     width: 56px;
     background: var(--bg-secondary);
     border-radius: var(--radius-xl);
     padding: 0.875rem 0.375rem;
     z-index: 90;
-    transition: transform var(--transition-normal);
+    transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
     box-shadow: var(--shadow-lg);
     border: 1px solid var(--border-subtle);
+    overflow: hidden;
 }
 
-.sidebar.visible {
-    transform: translateY(-50%) translateX(0);
+.sidebar:hover {
+    width: 200px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
 }
 
 .sidebarContent {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    align-items: center;
+    align-items: stretch;
 }
 
 .sidebarLink {
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: 44px;
+    justify-content: flex-start;
     height: 44px;
     border-radius: var(--radius-md);
     color: var(--text-tertiary);
-    transition: all var(--transition-fast);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     position: relative;
+    padding: 0 12px;
+    gap: 12px;
+    text-decoration: none;
+    white-space: nowrap;
 }
 
 .sidebarLink:hover {
@@ -49,11 +54,57 @@
 .sidebarLink.active::before {
     content: '';
     position: absolute;
-    left: -0.375rem;
+    left: 0;
     top: 50%;
     transform: translateY(-50%);
-    width: 2px;
+    width: 3px;
     height: 60%;
     background: var(--text-primary);
     border-radius: 0 2px 2px 0;
+}
+
+.sidebarIcon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    position: relative;
+}
+
+.badge {
+    position: absolute;
+    top: -5px;
+    right: -7px;
+    background: var(--status-critical);
+    color: white;
+    font-size: 8px;
+    font-weight: 700;
+    min-width: 14px;
+    height: 14px;
+    border-radius: 99px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--bg-secondary);
+    line-height: 1;
+}
+
+.sidebarLabel {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateX(-10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: none;
+}
+
+/* When the sidebar is hovered, show the labels */
+.sidebar:hover .sidebarLabel {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    transition-delay: 0.05s;
 }

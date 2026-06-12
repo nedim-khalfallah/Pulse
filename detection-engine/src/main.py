@@ -22,9 +22,12 @@ from alert_generator import AlertGenerator
 from database import Database
 from correlation_engine import CorrelationEngine
 from ml_detector import MLDetector
-from geoip import GeoIPEnricher
 from threat_intel import ThreatIntelEnricher
 from sigma_sync import SigmaSyncService
+from filter_engine import FilterEngine
+from exclusion_enricher import ExclusionEnricher
+from geoip import GeoIPEnricher
+
 
 
 # Configure logging
@@ -61,6 +64,8 @@ class DetectionEngine:
         self.geoip_enricher = None
         self.threat_intel_enricher = None
         self.sigma_sync = None
+        self.filter_engine = None
+        self.exclusion_enricher = None
         self.telemetry_queue = queue.Queue(maxsize=5000)
 
     def _load_config(self, config_path: str) -> dict:
@@ -83,6 +88,14 @@ class DetectionEngine:
                 if mqtt_pass:
                     config["mqtt"]["password"] = mqtt_pass
 
+            # Inject VirusTotal API Key and enable VT lookups if key is present in environment
+            if "exclusion_enricher" not in config:
+                config["exclusion_enricher"] = {}
+            vt_key = os.getenv("VIRUSTOTAL_API_KEY")
+            if vt_key:
+                config["exclusion_enricher"]["vt_api_key"] = vt_key
+                config["exclusion_enricher"]["vt_enabled"] = True
+
             return config
         except Exception as e:
             logger.error(f"Failed to load configuration: {e}")
@@ -96,6 +109,25 @@ class DetectionEngine:
         db_config = self.config.get("database", {})
         try:
             self.database = Database(db_config)
+            
+            # Initialize pre-detection filter engine
+            try:
+                self.filter_engine = FilterEngine(self.database)
+                self.filter_engine.warm_from_disk()
+            except Exception as e:
+                logger.error(f"Failed to initialize FilterEngine: {e}")
+
+            # Initialize exclusion enricher
+            try:
+                enricher_config = self.config.get("exclusion_enricher", {})
+                if enricher_config.get("enabled", True):
+                    self.exclusion_enricher = ExclusionEnricher(
+                        self.database, self.config, replay_callback=self._replay_event
+                    )
+                    self.exclusion_enricher.start()
+            except Exception as e:
+                logger.error(f"Failed to initialize ExclusionEnricher: {e}")
+
         except Exception as e:
             logger.warning(f"Database initialization failed: {e}")
             logger.warning("Continuing without database storage")
@@ -123,7 +155,7 @@ class DetectionEngine:
 
         # Initialize MQTT subscriber
         mqtt_config = self.config.get("mqtt", {})
-        self.mqtt_subscriber = MQTTSubscriber(mqtt_config, self._handle_message)
+        self.mqtt_subscriber = MQTTSubscriber(mqtt_config)
 
         # Initialize Geo-IP enricher
         geoip_config = self.config.get("geoip", {})
@@ -239,16 +271,11 @@ class DetectionEngine:
         return f"{size_bytes:.1f} TB"
 
     def _handle_message(self, topic: str, payload: dict):
-        """Enqueue incoming MQTT message, processing heartbeats instantly."""
+        """Process incoming MQTT message."""
         try:
-            if "/agents/" in topic:
-                self._process_message_sync(topic, payload)
-            else:
-                self.telemetry_queue.put_nowait((topic, payload))
-        except queue.Full:
-            logger.warning(f"Telemetry queue full! Dropping message on {topic}")
+            self._process_message_sync(topic, payload)
         except Exception as e:
-            logger.error(f"Error enqueueing MQTT message: {e}")
+            logger.error(f"Error processing MQTT message: {e}")
 
     def _process_message_sync(self, topic: str, payload: dict):
         """
@@ -262,22 +289,24 @@ class DetectionEngine:
             # Handle status/heartbeat messages separately from telemetry
             if "/agents/" in topic:
                 parts = topic.split("/")
-                if len(parts) >= 3:
-                    sensor_id = parts[2]
-                    if topic.endswith("/heartbeat"):
-                        logger.info(f"💓 HEARTBEAT from {sensor_id}")
-                        if self.database:
-                            self.database.update_sensor_heartbeat(sensor_id, payload=payload)
-                        return
-                    elif topic.endswith("/status"):
-                        is_online = payload.get("online", True)
-                        logger.info(f"📡 STATUS from {sensor_id}: {'ONLINE' if is_online else 'OFFLINE'}")
-                        if self.database:
-                            if is_online:
+                if "agents" in parts:
+                    idx = parts.index("agents")
+                    if idx + 1 < len(parts):
+                        sensor_id = parts[idx + 1]
+                        if topic.endswith("/heartbeat"):
+                            logger.info(f"💓 HEARTBEAT from {sensor_id}")
+                            if self.database:
                                 self.database.update_sensor_heartbeat(sensor_id, payload=payload)
-                            else:
-                                self.database.mark_sensor_offline(sensor_id)
-                        return
+                            return
+                        elif topic.endswith("/status"):
+                            is_online = payload.get("online", True)
+                            logger.info(f"📡 STATUS from {sensor_id}: {'ONLINE' if is_online else 'OFFLINE'}")
+                            if self.database:
+                                if is_online:
+                                    self.database.update_sensor_heartbeat(sensor_id, payload=payload)
+                                else:
+                                    self.database.mark_sensor_offline(sensor_id)
+                            return
 
             # Log telemetry reception
             sensor_id = payload.get("sensor_id", "unknown")
@@ -322,53 +351,74 @@ class DetectionEngine:
                 if self.threat_intel_enricher:
                     event = self.threat_intel_enricher.enrich(event)
 
+                # ── Pre-detection filtering and auto-enrichment ────────
+                client_id = None
+                sensor_in_learning = False
+                if self.database:
+                    client_id = self.database.get_client_id_for_sensor(sensor_id)
+                    sensor_in_learning = self.database.is_sensor_in_learning_mode(sensor_id)
+
+                # Enqueue process hash for auto-enrichment (non-blocking)
+                if self.exclusion_enricher and event.get("process_hash"):
+                    self.exclusion_enricher.enqueue_hash(
+                        sha256=event["process_hash"],
+                        process_name=event.get("process_name", ""),
+                        publisher=event.get("process_publisher", ""),
+                        signature_valid=bool(event.get("process_signature_valid", False)),
+                    )
+
+                # Pre-detection filter check
+                if self.filter_engine:
+                    drop, reason, in_shadow = self.filter_engine.should_filter(event, client_id)
+                    if drop:
+                        logger.debug(f"🟤 FILTERED [{reason}]: {event.get('event_type')}")
+                        benign_count += 1
+                        self._log_benign_event(event)
+                        continue
+                    elif in_shadow:
+                        event["_shadow_filter_candidate"] = reason
+
                 matches = self.rule_engine.evaluate(event)
 
                 # ML prediction (runs regardless of rule result)
                 ml_prediction = self.ml_detector.predict(event) if self.ml_detector else None
 
+                matched_rule_id = None
                 if matches:
                     alert_count += len(matches)
                     for match in matches:
                         # Determine detection source — hybrid if ML also fired
                         detection_source = "hybrid" if ml_prediction else "rule"
                         alert = self.alert_generator.generate_alert(
-                            match, detection_source=detection_source, ml_prediction=ml_prediction
+                            match, detection_source=detection_source, ml_prediction=ml_prediction,
+                            learning_mode=sensor_in_learning
                         )
                         if alert:
                             self._process_alert(alert, event)
-
-                            correlation_matches = self.correlation_engine.add_event(
-                                event,
-                                matched_rule=match.get("rule_id")
-                            )
-                            correlation_count += len(correlation_matches)
-                            for corr_match in correlation_matches:
-                                self._process_correlation_match(corr_match)
-
-                    # If ML also fired on this rule-matched event, no second alert needed
-                    # (already embedded as hybrid above)
+                        if not matched_rule_id:
+                            matched_rule_id = match.get("rule_id")
 
                 elif ml_prediction:
                     # ML-only detection — rule engine found nothing but ML is confident
                     alert_count += 1
-                    alert = self.alert_generator.generate_ml_alert(ml_prediction, event)
+                    alert = self.alert_generator.generate_ml_alert(
+                        ml_prediction, event, learning_mode=sensor_in_learning
+                    )
                     if alert:
                         self._process_alert(alert, event)
-                        correlation_matches = self.correlation_engine.add_event(event)
-                        correlation_count += len(correlation_matches)
-                        for corr_match in correlation_matches:
-                            self._process_correlation_match(corr_match)
 
                 else:
                     # Benign event — neither rule nor ML fired
                     benign_count += 1
                     self._log_benign_event(event)
 
-                    correlation_matches = self.correlation_engine.add_event(event)
-                    correlation_count += len(correlation_matches)
-                    for corr_match in correlation_matches:
-                        self._process_correlation_match(corr_match)
+                # ALWAYS add the event to the correlation engine exactly once!
+                correlation_matches = self.correlation_engine.add_event(
+                    event, matched_rule=matched_rule_id
+                )
+                correlation_count += len(correlation_matches)
+                for corr_match in correlation_matches:
+                    self._process_correlation_match(corr_match)
 
             # Summary log
             summary = (
@@ -470,6 +520,19 @@ class DetectionEngine:
         # Generate alert in database for correlation match
         if self.database:
             try:
+                # Extract source and destination IPs from events in the chain
+                src_ip = None
+                dst_ip = None
+                sensor_type = "network"
+                event_type = "correlation"
+                for e in corr_match.events:
+                    if not src_ip:
+                        src_ip = e.data.get("src_ip") or e.data.get("source_ip")
+                    if not dst_ip:
+                        dst_ip = e.data.get("dst_ip") or e.data.get("destination_ip")
+                    sensor_type = e.data.get("sensor_type") or "network"
+                    event_type = e.event_type
+
                 alert_data = {
                     "rule_id": corr_match.correlation_id,
                     "rule_name": f"[CORRELATION] {corr_match.pattern_name}",
@@ -478,8 +541,31 @@ class DetectionEngine:
                     "event_ids": [e.event_id for e in corr_match.events],
                     "mitre_attack": corr_match.mitre_attack,
                     "correlation_id": corr_match.correlation_id,
+                    "sensor_id": corr_match.events[-1].sensor_id if corr_match.events else "unknown",
+                    "timestamp": corr_match.timestamp.isoformat(),
+                    "status": "new",
+                    "detection_source": "correlation",
+                    "tags": ["correlation", corr_match.pattern_name.lower().replace(" ", "-")],
+                    "source_ip": src_ip,
+                    "destination_ip": dst_ip,
+                    "sensor_type": sensor_type,
+                    "event_type": event_type,
+                    "raw_event": {
+                        "events_in_chain": [
+                            {
+                                "event_id": e.event_id,
+                                "event_type": e.event_type,
+                                "timestamp": e.timestamp.isoformat(),
+                                "src_ip": e.data.get("src_ip") or e.data.get("source_ip"),
+                                "dst_ip": e.data.get("dst_ip") or e.data.get("destination_ip"),
+                                "dst_port": e.data.get("dst_port"),
+                                "process_name": e.data.get("process_name"),
+                                "command_line": e.data.get("command_line") or e.data.get("cmdline")
+                            } for e in corr_match.events
+                        ]
+                    }
                 }
-                self.alert_generator.generate_alert(alert_data)
+                self.database.insert_alert(alert_data)
             except Exception as e:
                 logger.error(f"Failed to save correlation alert: {e}")
 
@@ -507,13 +593,12 @@ class DetectionEngine:
         logger.info("Detection engine started successfully")
         logger.info("Waiting for telemetry from sensors...")
 
-        # Main loop processes the telemetry queue
+        # Main loop processes the subscriber queue
         try:
             while self.running:
                 try:
-                    topic, payload = self.telemetry_queue.get(timeout=1.0)
-                    self._process_message_sync(topic, payload)
-                    self.telemetry_queue.task_done()
+                    topic, payload = self.mqtt_subscriber.get_queue().get(timeout=0.1)
+                    self._handle_message(topic, payload)
                 except queue.Empty:
                     pass
                 except Exception as e:
@@ -536,10 +621,44 @@ class DetectionEngine:
 
         # Threat intel background thread is a daemon — terminates automatically
 
+        if self.filter_engine:
+            self.filter_engine.stop()
+
+        if self.exclusion_enricher:
+            self.exclusion_enricher.stop()
+
         if self.database:
             self.database.close()
 
         logger.info("Detection engine stopped")
+
+    def _replay_event(self, event: dict):
+        """Re-evaluate an event through rule engine and ML detector during a compromise replay."""
+        try:
+            # Mark event context as replayed
+            event["_replayed"] = True
+            
+            # Re-evaluate
+            matches = self.rule_engine.evaluate(event)
+            ml_prediction = self.ml_detector.predict(event) if self.ml_detector else None
+            
+            if matches:
+                for match in matches:
+                    alert = self.alert_generator.generate_alert(
+                        match, detection_source="rule", ml_prediction=ml_prediction
+                    )
+                    if alert:
+                        alert.setdefault("context", {})["replayed"] = True
+                        alert["context"]["replay_reason"] = "compromised_exclusion"
+                        self._process_alert(alert, event)
+            elif ml_prediction:
+                alert = self.alert_generator.generate_ml_alert(ml_prediction, event)
+                if alert:
+                    alert.setdefault("context", {})["replayed"] = True
+                    alert["context"]["replay_reason"] = "compromised_exclusion"
+                    self._process_alert(alert, event)
+        except Exception as e:
+            logger.error(f"Failed to replay event: {e}")
 
 
 def signal_handler(sig, frame):

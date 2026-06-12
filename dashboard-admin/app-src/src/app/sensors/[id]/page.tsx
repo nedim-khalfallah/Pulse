@@ -18,7 +18,10 @@ import {
     ListFilter,
     ShieldCheck,
     AlertTriangle,
-    Eye
+    Eye,
+    Fingerprint,
+    Globe,
+    Sliders
 } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import AlertModal from '@/components/ui/AlertModal';
@@ -37,6 +40,42 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
     const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
     const [selectedAlert, setSelectedAlert] = useState<any | null>(null);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
+    const [commandFeedback, setCommandFeedback] = useState<{ text: string, type: 'success' | 'error' } | null>(null);
+
+    const handleTriggerCommand = async (command: string, params?: any) => {
+        if (actionLoading) return;
+        setActionLoading(command);
+        try {
+            await sensorsService.sendCommand(sensorId, command, params);
+            setCommandFeedback({ text: `Command '${command}' triggered successfully.`, type: 'success' });
+            setTimeout(() => setCommandFeedback(null), 3000);
+        } catch (error: any) {
+            console.error(`Failed to trigger command ${command}:`, error);
+            setCommandFeedback({ text: `Failed to trigger command: ${error.message || error}`, type: 'error' });
+            setTimeout(() => setCommandFeedback(null), 4000);
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
+    const handleToggleCollector = async (name: string, active: boolean) => {
+        const command = active ? 'pause_collector' : 'resume_collector';
+        const label = active ? 'disable' : 'enable';
+        if (actionLoading) return;
+        setActionLoading(name);
+        try {
+            await sensorsService.sendCommand(sensorId, command, { collector: name });
+            setCommandFeedback({ text: `Request to ${label} ${name} collector sent.`, type: 'success' });
+            setTimeout(() => setCommandFeedback(null), 3000);
+        } catch (error: any) {
+            console.error(`Failed to toggle collector ${name}:`, error);
+            setCommandFeedback({ text: `Failed: ${error.message || error}`, type: 'error' });
+            setTimeout(() => setCommandFeedback(null), 4000);
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
 
     // Acknowledge a single alert
     const handleAcknowledge = async (alert: any, e?: React.MouseEvent) => {
@@ -284,43 +323,260 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
 
             {/* Split Panel Visualization Layout */}
             <section className={styles.splitLayout}>
-                {/* Left Side: Metadata Specifications */}
-                <div className={styles.detailsCard}>
-                    <div className={styles.cardTitle}>
-                        <Cpu size={14} /> Node Specifications
+                {/* Left Side: Metadata Specifications & Health */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                    <div className={styles.detailsCard}>
+                        <div className={styles.cardTitle}>
+                            <Cpu size={14} /> Node Specifications
+                        </div>
+                        <div className={styles.friendlySpecsBox}>
+                            <div className={styles.friendlyRow}>
+                                <span className={styles.friendlyLabel}>
+                                    <Fingerprint size={14} /> Device ID
+                                </span>
+                                <span className={`${styles.friendlyValue} ${styles.mono}`}>{sensor.id}</span>
+                            </div>
+                            <div className={styles.friendlyRow}>
+                                <span className={styles.friendlyLabel}>
+                                    <Server size={14} /> Operating System
+                                </span>
+                                <span className={styles.friendlyValue}>{sensor.os || 'Windows/Linux'}</span>
+                            </div>
+                            <div className={styles.friendlyRow}>
+                                <span className={styles.friendlyLabel}>
+                                    <Globe size={14} /> IP Address
+                                </span>
+                                <span className={`${styles.friendlyValue} ${styles.mono}`}>{sensor.ipAddress || '—'}</span>
+                            </div>
+                            <div className={styles.friendlyRow}>
+                                <span className={styles.friendlyLabel}>
+                                    <Wifi size={14} /> Sensor Type
+                                </span>
+                                <span className={styles.friendlyValue}>
+                                    {sensor.type === 'pulse-agent' ? 'Pulse Security Agent' : sensor.type === 'host' ? 'Host Monitor' : 'Network Monitor'}
+                                </span>
+                            </div>
+                            <div className={styles.friendlyRow}>
+                                <span className={styles.friendlyLabel}>
+                                    <Activity size={14} /> Connection Status
+                                </span>
+                                <span className={`${styles.statusPill} ${styles[sensor.status]}`}>
+                                    <span className={styles.statusDot} />
+                                    {sensor.status === 'online' ? 'Connected' : sensor.status === 'offline' ? 'Disconnected' : 'Degraded'}
+                                </span>
+                            </div>
+                            <div className={styles.friendlyRow}>
+                                <span className={styles.friendlyLabel}>
+                                    <Layers size={14} /> Logs Received Today
+                                </span>
+                                <span className={styles.friendlyValue}>{eventsTodayCount.toLocaleString()}</span>
+                            </div>
+                            <div className={styles.friendlyRow}>
+                                <span className={styles.friendlyLabel}>
+                                    <Clock size={14} /> Last Seen
+                                </span>
+                                <span className={styles.friendlyValue}>{new Date(sensor.lastHeartbeat).toLocaleTimeString()}</span>
+                            </div>
+                        </div>
                     </div>
-                    <div className={styles.detailsList}>
-                        <div className={styles.detailsRow}>
-                            <span className={styles.detailsLabel}>Node UUID</span>
-                            <span className={`${styles.detailsValue} ${styles.detailsMono}`}>{sensor.id}</span>
+
+                    <div className={styles.detailsCard}>
+                        <div className={styles.cardTitle}>
+                            <Activity size={14} /> Agent Health Metrics
                         </div>
-                        <div className={styles.detailsRow}>
-                            <span className={styles.detailsLabel}>OS Distribution</span>
-                            <span className={styles.detailsValue}>{sensor.os || 'Linux Kernel'}</span>
+                        {sensor.metadata?.health_data ? (
+                            <div className={styles.friendlySpecsBox} style={{ gap: '0.875rem' }}>
+                                {/* CPU */}
+                                <div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '0.375rem' }}>
+                                        <span style={{ color: 'var(--text-secondary)' }}>CPU Usage</span>
+                                        <strong style={{ color: 'var(--text-primary)' }}>
+                                            {sensor.metadata.health_data.cpu_percent !== undefined ? `${sensor.metadata.health_data.cpu_percent.toFixed(1)}%` : '—'}
+                                        </strong>
+                                    </div>
+                                    <div style={{ height: '6px', background: 'var(--bg-tertiary)', borderRadius: '3px', overflow: 'hidden' }}>
+                                        <div style={{ 
+                                            height: '100%', 
+                                            width: `${Math.min(100, sensor.metadata.health_data.cpu_percent || 0)}%`, 
+                                            background: (sensor.metadata.health_data.cpu_percent || 0) > 80 ? 'var(--status-critical)' : 'var(--color-teal)',
+                                        }} />
+                                    </div>
+                                </div>
+
+                                {/* Memory */}
+                                <div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '0.375rem' }}>
+                                        <span style={{ color: 'var(--text-secondary)' }}>Memory Usage</span>
+                                        <strong style={{ color: 'var(--text-primary)' }}>
+                                            {sensor.metadata.health_data.memory_mb !== undefined ? `${sensor.metadata.health_data.memory_mb.toFixed(1)} MB` : '—'}
+                                        </strong>
+                                    </div>
+                                    <div style={{ height: '6px', background: 'var(--bg-tertiary)', borderRadius: '3px', overflow: 'hidden' }}>
+                                        <div style={{ 
+                                            height: '100%', 
+                                            width: `${Math.min(100, ((sensor.metadata.health_data.memory_mb || 0) / 512) * 100)}%`, 
+                                            background: 'var(--color-teal)',
+                                        }} />
+                                    </div>
+                                </div>
+
+                                <div className={styles.friendlyRow} style={{ marginTop: '0.5rem' }}>
+                                    <span className={styles.friendlyLabel}>
+                                        <ShieldCheck size={14} /> Watchdog Process
+                                    </span>
+                                    <span className={`${styles.statusPill} ${sensor.metadata.health_data.watchdog_alive ? styles.online : styles.offline}`}>
+                                        <span className={styles.statusDot} />
+                                        {sensor.metadata.health_data.watchdog_alive ? 'Secured' : 'Stopped'}
+                                    </span>
+                                </div>
+
+                                <div className={styles.friendlyRow}>
+                                    <span className={styles.friendlyLabel}>
+                                        <Activity size={14} /> MQTT Reconnects
+                                    </span>
+                                    <span className={styles.friendlyValue}>{sensor.metadata.health_data.mqtt_reconnect_count ?? 0}</span>
+                                </div>
+
+                                <div className={styles.friendlyRow}>
+                                    <span className={styles.friendlyLabel}>
+                                        <Layers size={14} /> Last Batch Size
+                                    </span>
+                                    <span className={styles.friendlyValue}>{sensor.metadata.health_data.events_last_batch ?? 0} events</span>
+                                </div>
+
+                                <div className={styles.friendlyRow}>
+                                    <span className={styles.friendlyLabel}>
+                                        <Clock size={14} /> Threat Intel Sync
+                                    </span>
+                                    <span className={styles.friendlyValue} style={{ fontSize: '12px' }}>{sensor.metadata.health_data.threat_intel_last_sync ?? 'never'}</span>
+                                </div>
+
+                                <div className={styles.friendlyRow}>
+                                    <span className={styles.friendlyLabel}>
+                                        <CheckCircle size={14} /> Canary Files
+                                    </span>
+                                    <span className={styles.friendlyValue}>{sensor.metadata.health_data.deception_files_deployed ?? 0} deployed</span>
+                                </div>
+
+                                {/* Collector Grid */}
+                                <div style={{ marginTop: '0.75rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
+                                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.75rem' }}>
+                                        Collector Thread Status
+                                    </div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem 1rem' }}>
+                                        {Object.entries(sensor.metadata.health_data.collectors || {}).map(([name, active]: [string, any]) => (
+                                            <div key={name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                <span style={{ color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
+                                                    {name.replace('_', ' ')}
+                                                </span>
+                                                <span style={{ 
+                                                    display: 'inline-flex', 
+                                                    alignItems: 'center', 
+                                                    gap: '4px',
+                                                    fontWeight: 600,
+                                                    color: active ? 'var(--status-success)' : 'var(--text-tertiary)'
+                                                }}>
+                                                    <span style={{ 
+                                                        width: '6px', 
+                                                        height: '6px', 
+                                                        borderRadius: '50%', 
+                                                        background: active ? 'var(--status-success)' : 'var(--text-tertiary)'
+                                                    }} />
+                                                    {active ? 'Active' : 'Off'}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div style={{ padding: '2rem 1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '13px' }}>
+                                Health diagnostics not active on this node type.
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Agent Control Panel */}
+                    <div className={styles.detailsCard}>
+                        <div className={styles.cardTitle}>
+                            <Sliders size={14} /> Agent Control Panel
                         </div>
-                        <div className={styles.detailsRow}>
-                            <span className={styles.detailsLabel}>IP Address</span>
-                            <span className={`${styles.detailsValue} ${styles.detailsMono}`}>{sensor.ipAddress || '—'}</span>
-                        </div>
-                        <div className={styles.detailsRow}>
-                            <span className={styles.detailsLabel}>Collector Type</span>
-                            <span className={styles.detailsValue} style={{ textTransform: 'capitalize' }}>
-                                {sensor.type} Probe
-                            </span>
-                        </div>
-                        <div className={styles.detailsRow}>
-                            <span className={styles.detailsLabel}>Ingress Status</span>
-                            <span className={styles.detailsValue}>
-                                <Badge variant={sensor.status}>{sensor.status}</Badge>
-                            </span>
-                        </div>
-                        <div className={styles.detailsRow}>
-                            <span className={styles.detailsLabel}>Ingest Volume Today</span>
-                            <span className={styles.detailsValue}>{eventsTodayCount.toLocaleString()} events</span>
-                        </div>
-                        <div className={styles.detailsRow}>
-                            <span className={styles.detailsLabel}>Last Connection Sync</span>
-                            <span className={styles.detailsValue}>{new Date(sensor.lastHeartbeat).toLocaleTimeString()}</span>
+                        <div className={styles.friendlySpecsBox} style={{ gap: '1rem' }}>
+                            {commandFeedback && (
+                                <div style={{ 
+                                    padding: '8px 12px', 
+                                    borderRadius: '6px', 
+                                    fontSize: '12px', 
+                                    fontWeight: 600,
+                                    background: commandFeedback.type === 'success' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.1)',
+                                    color: commandFeedback.type === 'success' ? 'var(--status-success)' : 'var(--status-critical)',
+                                    border: `1px solid ${commandFeedback.type === 'success' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.2)'}`,
+                                    textAlign: 'center',
+                                    transition: 'all 0.3s ease'
+                                }}>
+                                    {commandFeedback.text}
+                                </div>
+                            )}
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                <button 
+                                    className={styles.controlActionBtn}
+                                    onClick={() => handleTriggerCommand('flush_batch')}
+                                    disabled={!!actionLoading}
+                                >
+                                    {actionLoading === 'flush_batch' ? 'Flushing...' : 'Flush Telemetry'}
+                                </button>
+                                <button 
+                                    className={styles.controlActionBtn}
+                                    onClick={() => handleTriggerCommand('run_posture_audit')}
+                                    disabled={!!actionLoading}
+                                >
+                                    {actionLoading === 'run_posture_audit' ? 'Auditing...' : 'Run Posture Audit'}
+                                </button>
+                                <button 
+                                    className={styles.controlActionBtn}
+                                    onClick={() => handleTriggerCommand('sync_threat_intel')}
+                                    disabled={!!actionLoading}
+                                >
+                                    {actionLoading === 'sync_threat_intel' ? 'Syncing...' : 'Sync Threat Intel'}
+                                </button>
+                            </div>
+
+                            {/* Collector Toggles */}
+                            {sensor.metadata?.health_data?.collectors && (
+                                <div style={{ marginTop: '0.75rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
+                                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.75rem' }}>
+                                        Toggle Collectors
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                        {Object.entries(sensor.metadata.health_data.collectors).map(([name, active]: [string, any]) => (
+                                            <div key={name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px' }}>
+                                                <span style={{ color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
+                                                    {name.replace('_', ' ')}
+                                                </span>
+                                                <button
+                                                    onClick={() => handleToggleCollector(name, active)}
+                                                    disabled={!!actionLoading}
+                                                    style={{
+                                                        background: active ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.05)',
+                                                        color: active ? 'var(--status-success)' : 'var(--status-critical)',
+                                                        border: `1px solid ${active ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.1)'}`,
+                                                        borderRadius: '4px',
+                                                        padding: '2px 8px',
+                                                        fontSize: '11px',
+                                                        fontWeight: 600,
+                                                        cursor: 'pointer',
+                                                        opacity: actionLoading === name ? 0.5 : 1,
+                                                        transition: 'all 0.2s ease'
+                                                    }}
+                                                >
+                                                    {actionLoading === name ? 'Sending...' : (active ? 'Pause' : 'Resume')}
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

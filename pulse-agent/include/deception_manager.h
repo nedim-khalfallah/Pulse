@@ -25,6 +25,7 @@ public:
     void Stop();
 
     bool IsRunning() const { return running_; }
+    size_t GetDeployedCount() const { return canary_paths_.size() + honey_token_paths_.size(); }
     void ReportAlert(bool is_honey_token, DWORD pid, const std::string& filepath);
 
 private:

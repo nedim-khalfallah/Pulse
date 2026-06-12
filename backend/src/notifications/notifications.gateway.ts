@@ -13,6 +13,7 @@ import { Logger, UseGuards, OnModuleInit, OnModuleDestroy } from '@nestjs/common
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Client } from 'pg';
+import * as mqtt from 'mqtt';
 
 /**
  * WebSocket Gateway for real-time notifications.
@@ -42,6 +43,7 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection,
     private readonly logger = new Logger(NotificationsGateway.name);
     private clientRooms: Map<string, { clientId: string; userId: string }> = new Map();
     private pgClient: Client;
+    private mqttClient: mqtt.MqttClient;
 
     constructor(
         private jwtService: JwtService,
@@ -70,6 +72,28 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection,
             await this.pgClient.connect();
             this.logger.log('Connected to PostgreSQL for Notifications LISTEN/NOTIFY');
 
+            // Set up Mosquitto connection for agent alert forwarding
+            const mqttHost = process.env.MQTT_HOST || '127.0.0.1';
+            const mqttPort = process.env.MQTT_PORT || '1883';
+            const mqttUser = 'engine';
+            const mqttPass = process.env.MQTT_PASSWORD || 'engine-dev-password';
+
+            try {
+                this.mqttClient = mqtt.connect(`mqtt://${mqttHost}:${mqttPort}`, {
+                    username: mqttUser,
+                    password: mqttPass,
+                    connectTimeout: 5000,
+                });
+                this.mqttClient.on('connect', () => {
+                    this.logger.log('WebSocket Gateway connected to Mosquitto MQTT broker for agent alert delivery');
+                });
+                this.mqttClient.on('error', (err) => {
+                    this.logger.error(`MQTT connection error in NotificationsGateway: ${err.message}`);
+                });
+            } catch (err) {
+                this.logger.error(`Failed to connect to MQTT in NotificationsGateway: ${err.message}`);
+            }
+
             // Set up listener
             this.pgClient.on('notification', (msg) => {
                 try {
@@ -90,6 +114,7 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection,
                         };
                         
                         this.pushAlert(String(clientId), alertData);
+                        this.forwardAlertToMqtt(payload);
                     } else if (msg.channel === 'sensor_status' && msg.payload) {
                         const payload = JSON.parse(msg.payload);
                         const clientId = payload.client_id;
@@ -168,6 +193,77 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection,
     async onModuleDestroy() {
         if (this.pgClient) {
             await this.pgClient.end();
+        }
+        if (this.mqttClient) {
+            this.mqttClient.end();
+        }
+    }
+
+    private async forwardAlertToMqtt(payload: any) {
+        if (!this.mqttClient || !this.mqttClient.connected) {
+            this.logger.warn('MQTT client not connected, skipping agent alert delivery');
+            return;
+        }
+
+        try {
+            const sensorId = payload.sensor_id;
+            
+            // Retrieve sensor serial number
+            const res = await this.pgClient.query('SELECT serial_number FROM sensors WHERE id = $1', [sensorId]);
+            if (res && res.rows && res.rows.length > 0) {
+                const serialNumber = res.rows[0].serial_number;
+                const agentId = serialNumber.replace('pulse-agent-', '');
+                const tenantId = payload.client_id;
+
+                // Retrieve notification filter preferences from sensor_metadata
+                const metadataRes = await this.pgClient.query('SELECT metadata FROM sensor_metadata WHERE sensor_id = $1', [sensorId]);
+                let filter = {
+                    show_critical: true,
+                    show_high: true,
+                    show_medium: false,
+                    show_low: false
+                };
+                if (metadataRes && metadataRes.rows && metadataRes.rows.length > 0) {
+                    const meta = metadataRes.rows[0].metadata || {};
+                    if (meta.notification_filter) {
+                        filter = meta.notification_filter;
+                    }
+                }
+
+                // Apply severity filtering
+                const severity = (payload.severity || 'low').toLowerCase();
+                let shouldDeliver = false;
+                if (severity === 'critical') shouldDeliver = filter.show_critical;
+                else if (severity === 'high') shouldDeliver = filter.show_high;
+                else if (severity === 'medium') shouldDeliver = filter.show_medium;
+                else if (severity === 'low') shouldDeliver = filter.show_low;
+
+                if (!shouldDeliver) {
+                    this.logger.log(`Alert ${payload.id} (severity: ${payload.severity}) filtered out by sensor ${sensorId} notification settings`);
+                    return;
+                }
+
+                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/alerts`;
+                const alertPayload = {
+                    alert_id: payload.id,
+                    severity: payload.severity,
+                    title: payload.title,
+                    description: payload.description,
+                    timestamp: payload.detected_at || new Date().toISOString(),
+                };
+
+                this.mqttClient.publish(topic, JSON.stringify(alertPayload), { qos: 1 }, (err) => {
+                    if (err) {
+                        this.logger.error(`Failed to publish alert to agent MQTT topic ${topic}: ${err.message}`);
+                    } else {
+                        this.logger.log(`Alert ${payload.id} successfully forwarded to agent topic ${topic}`);
+                    }
+                });
+            } else {
+                this.logger.warn(`No sensor found with ID ${sensorId} to forward alert to MQTT`);
+            }
+        } catch (err) {
+            this.logger.error(`Error querying sensor or forwarding alert to MQTT: ${err.message}`);
         }
     }
 

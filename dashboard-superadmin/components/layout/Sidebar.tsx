@@ -10,6 +10,7 @@ import {
     Radio,
     Shield,
     ShieldCheck,
+    ShieldAlert,
     AlertTriangle,
     FileText,
     DollarSign,
@@ -21,6 +22,7 @@ import {
     HelpCircle,
     BrainCircuit,
     Blocks,
+
     ChevronRight,
     ChevronDown
 } from 'lucide-react';
@@ -30,6 +32,7 @@ import { clearAuth } from '@/lib/api-client';
 const menuGroups = [
     {
         title: 'Core Management',
+        icon: Building2,
         items: [
             { icon: Home,          label: 'Overview',      href: '/' },
             { icon: Building2,     label: 'Organizations', href: '/clients' },
@@ -39,15 +42,18 @@ const menuGroups = [
     },
     {
         title: 'Threat Detection',
+        icon: ShieldAlert,
         items: [
             { icon: AlertTriangle, label: 'Active Alerts', href: '/alerts' },
             { icon: Shield,        label: 'Signatures',    href: '/signatures' },
             { icon: ShieldCheck,   label: 'Sigma Review',  href: '/signatures/review' },
+            { icon: ShieldAlert,   label: 'Exclusion Policy', href: '/exclusions' },
             { icon: BrainCircuit,  label: 'ML Engine',     href: '/models' },
         ]
     },
     {
         title: 'Analytics & Audit',
+        icon: BarChart3,
         items: [
             { icon: FileText,      label: 'System Logs',   href: '/logs' },
             { icon: BarChart3,     label: 'Reports',       href: '/reports' },
@@ -57,6 +63,7 @@ const menuGroups = [
     },
     {
         title: 'System & Policy',
+        icon: Settings,
         items: [
             { icon: Blocks,        label: 'Integrations',  href: '/integrations' },
             { icon: Bell,          label: 'Notifications', href: '/notifications' },
@@ -69,144 +76,139 @@ export default function Sidebar() {
     const pathname = usePathname();
     const router = useRouter();
 
-    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+    const [activeGroupIndex, setActiveGroupIndex] = useState(0);
+    const [hoveredGroupIndex, setHoveredGroupIndex] = useState<number | null>(null);
 
-    // Initialize open groups based on active route
+    // Sync active group index when pathname changes
     useEffect(() => {
-        const initial: Record<string, boolean> = { ...openGroups };
-        let stateChanged = false;
-        
-        menuGroups.forEach(group => {
-            const hasActive = group.items.some(item => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
-            if (hasActive && !initial[group.title]) {
-                initial[group.title] = true;
-                stateChanged = true;
-            }
-        });
-        
-        // Default to keeping Threat Detection open always
-        if (initial['Threat Detection'] === undefined) {
-            initial['Threat Detection'] = true;
-            stateChanged = true;
-        }
-
-        if (stateChanged) {
-            setOpenGroups(initial);
+        const index = menuGroups.findIndex(group => 
+            group.items.some(item => 
+                pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))
+            )
+        );
+        if (index !== -1) {
+            setActiveGroupIndex(index);
         }
     }, [pathname]);
+
+    const currentExpandedIndex = hoveredGroupIndex !== null ? hoveredGroupIndex : activeGroupIndex;
 
     const handleLogout = () => {
         clearAuth();
         router.push('/login');
     };
 
-    const toggleGroup = (title: string) => {
-        setOpenGroups(prev => ({ ...prev, [title]: !prev[title] }));
-    };
-
     return (
-        // Brand: Navy bg, left Sage border accent
         <aside
-            className="fixed left-0 top-[var(--navbar-height)] bottom-0 w-[var(--sidebar-width)] flex flex-col z-40"
+            className="fixed left-4 top-1/2 -translate-y-1/2 w-14 hover:w-60 h-fit flex flex-col z-40 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] bg-[var(--sidebar-bg)] border border-border-primary/50 rounded-2xl shadow-xl overflow-hidden py-4 group"
             style={{
-                background: 'var(--sidebar-bg)',
-                borderRight: '1px solid var(--border-primary)',
-                borderLeft: '3px solid rgba(103,192,144,0.2)',
+                borderLeft: '3px solid rgba(103,192,144,0.3)',
             }}
+            onMouseLeave={() => setHoveredGroupIndex(null)}
         >
             {/* Navigation */}
-            <nav className="flex-1 overflow-y-auto py-4 px-3 custom-scrollbar">
-                <div className="space-y-4">
-                    {menuGroups.map((group) => {
-                        const isOpen = openGroups[group.title] || false;
-                        const hasActiveInside = group.items.some(item => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)));
-                        
-                        return (
-                            <div key={group.title} className="space-y-1">
-                                <button
-                                    onClick={() => toggleGroup(group.title)}
-                                    className="w-full flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-[rgba(255,255,255,0.05)] transition-colors cursor-pointer group"
-                                >
-                                    <span
-                                        className={`text-[11px] font-bold uppercase tracking-wider ${hasActiveInside ? 'text-[var(--nav-active-text)]' : 'text-[var(--sidebar-label)] group-hover:text-white transition-colors'}`}
-                                    >
+            <nav className="overflow-y-auto overflow-x-hidden px-2 space-y-2 scrollbar-none">
+                {menuGroups.map((group, groupIdx) => {
+                    const GroupIcon = group.icon;
+                    const isExpanded = groupIdx === currentExpandedIndex;
+                    return (
+                        <div 
+                            key={group.title} 
+                            className="space-y-1"
+                            onMouseEnter={() => setHoveredGroupIndex(groupIdx)}
+                        >
+                            {/* Group Header Button */}
+                            <button
+                                className={`w-full flex items-center justify-between h-9 px-3 rounded-lg transition-all duration-200 select-none ${
+                                    isExpanded 
+                                    ? 'bg-white/5 font-semibold' 
+                                    : 'hover:bg-white/5 hover:text-white'
+                                }`}
+                                style={{
+                                    color: isExpanded ? 'var(--color-sage)' : 'rgba(255, 255, 255, 0.55)'
+                                }}
+                            >
+                                <div className="flex items-center gap-3">
+                                    <span className="flex-shrink-0 flex items-center justify-center w-5 h-5">
+                                        <GroupIcon size={16} />
+                                    </span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none group-hover:pointer-events-auto">
                                         {group.title}
                                     </span>
-                                    {isOpen ? (
-                                        <ChevronDown className={`w-3.5 h-3.5 ${hasActiveInside ? 'text-[var(--nav-active-text)]' : 'text-[var(--sidebar-label)]'}`} />
-                                    ) : (
-                                        <ChevronRight className={`w-3.5 h-3.5 ${hasActiveInside ? 'text-[var(--nav-active-text)]' : 'text-[var(--sidebar-label)]'}`} />
-                                    )}
-                                </button>
-                                
-                                <AnimatePresence initial={false}>
-                                    {isOpen && (
-                                        <motion.ul
-                                            initial={{ height: 0, opacity: 0 }}
-                                            animate={{ height: 'auto', opacity: 1 }}
-                                            exit={{ height: 0, opacity: 0 }}
-                                            transition={{ duration: 0.2 }}
-                                            className="space-y-0.5 overflow-hidden pl-1"
-                                        >
-                                            {group.items.map((item) => {
-                                                const Icon = item.icon;
-                                                const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
-                                                return (
-                                                    <li key={item.href}>
-                                                        <Link
-                                                            href={item.href}
-                                                            className={`sidebar-link${isActive ? ' active' : ''}`}
-                                                            style={{ color: isActive ? 'var(--nav-active-text)' : 'var(--sidebar-text)' }}
-                                                        >
-                                                            {isActive && (
-                                                                <motion.div
-                                                                    layoutId="activeNav"
-                                                                    className="absolute inset-0 rounded-[var(--radius-md)] z-[-1]"
-                                                                    style={{ background: 'var(--nav-active-bg)', borderLeft: '3px solid var(--nav-active-text)' }}
-                                                                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                                                                />
-                                                            )}
-                                                            <Icon size={16} />
-                                                            <span style={{ fontWeight: isActive ? 700 : 500, fontSize: '0.9rem' }}>{item.label}</span>
-                                                        </Link>
-                                                    </li>
-                                                );
-                                            })}
-                                        </motion.ul>
-                                    )}
-                                </AnimatePresence>
-                            </div>
-                        );
-                    })}
-                </div>
+                                </div>
+                                <span className="hidden group-hover:block transition-transform duration-300">
+                                    {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                </span>
+                            </button>
+
+                            {/* Sub-items (Accordion Content) */}
+                            <AnimatePresence initial={false}>
+                                {isExpanded && (
+                                    <motion.ul
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: 'auto', opacity: 1 }}
+                                        exit={{ height: 0, opacity: 0 }}
+                                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                                        className="overflow-hidden space-y-0.5"
+                                    >
+                                        {group.items.map((item) => {
+                                            const Icon = item.icon;
+                                            const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+                                            return (
+                                                <li key={item.href}>
+                                                    <Link
+                                                        href={item.href}
+                                                        className={`sidebar-link flex items-center h-8 px-3 rounded-lg gap-3 transition-colors ${
+                                                            isActive ? 'active' : ''
+                                                        }`}
+                                                    >
+                                                        <span className="flex-shrink-0 flex items-center justify-center w-5 h-5 pl-1 group-hover:pl-0 transition-all duration-300">
+                                                            <Icon size={15} />
+                                                        </span>
+                                                        <span className="text-xs font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none group-hover:pointer-events-auto">
+                                                            {item.label}
+                                                        </span>
+                                                    </Link>
+                                                </li>
+                                            );
+                                        })}
+                                    </motion.ul>
+                                )}
+                            </AnimatePresence>
+                        </div>
+                    );
+                })}
             </nav>
 
             {/* Footer */}
-            <div className="p-4 space-y-1" style={{ borderTop: '1px solid var(--border-primary)' }}>
+            <div className="px-2 pt-4 space-y-1 border-t border-white/5 flex-shrink-0">
                 <Link
                     href="/help"
-                    className="sidebar-link"
-                    style={{ color: pathname.startsWith('/help') ? 'var(--nav-active-text)' : 'var(--sidebar-text)', fontSize: '0.9rem' }}
+                    className={`sidebar-link flex items-center h-8 px-3 rounded-lg gap-3 transition-colors ${
+                        pathname.startsWith('/help') ? 'active' : ''
+                    }`}
                 >
-                    <HelpCircle size={16} />
-                    <span>Documentation</span>
+                    <span className="flex-shrink-0 flex items-center justify-center w-5 h-5">
+                        <HelpCircle size={16} />
+                    </span>
+                    <span className="text-xs font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none group-hover:pointer-events-auto">
+                        Documentation
+                    </span>
                 </Link>
                 
                 <button
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-[var(--radius-md)] transition-all duration-200 text-[0.9rem] font-medium cursor-pointer"
-                    style={{ color: 'var(--sidebar-text-muted)', fontFamily: 'var(--font-sans)' }}
-                    onMouseEnter={e => {
-                        e.currentTarget.style.color = '#ff6b6b';
-                        e.currentTarget.style.background = 'rgba(255,100,100,0.12)';
-                    }}
-                    onMouseLeave={e => {
-                        e.currentTarget.style.color = 'var(--sidebar-text-muted)';
-                        e.currentTarget.style.background = 'transparent';
+                    className="w-full flex items-center h-8 px-3 rounded-lg gap-3 transition-colors hover:bg-red-500/10 hover:text-red-400 cursor-pointer"
+                    style={{
+                        color: 'rgba(255, 255, 255, 0.55)'
                     }}
                 >
-                    <LogOut size={16} />
-                    Logout
+                    <span className="flex-shrink-0 flex items-center justify-center w-5 h-5 text-inherit">
+                        <LogOut size={16} />
+                    </span>
+                    <span className="text-xs font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none group-hover:pointer-events-auto">
+                        Logout
+                    </span>
                 </button>
             </div>
         </aside>

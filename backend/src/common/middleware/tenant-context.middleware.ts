@@ -85,8 +85,8 @@ export class TenantContextMiddleware implements NestMiddleware {
                         (req as any).tenantQueryRunner = queryRunner;
 
                         // Ensure the transaction is committed and runner released
-                        // when the response finishes.
-                        res.on('finish', async () => {
+                        // when the response finishes or the request closes.
+                        const cleanup = async () => {
                             try {
                                 if (!queryRunner.isReleased) {
                                     if (queryRunner.isTransactionActive) {
@@ -97,7 +97,9 @@ export class TenantContextMiddleware implements NestMiddleware {
                             } catch (releaseErr) {
                                 this.logger.warn(`QueryRunner release error: ${releaseErr.message}`);
                             }
-                        });
+                        };
+                        res.on('finish', cleanup);
+                        res.on('close', cleanup);
                     } catch (queryErr) {
                         await queryRunner.release();
                         throw queryErr;

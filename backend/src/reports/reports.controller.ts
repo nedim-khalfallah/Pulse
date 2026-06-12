@@ -9,6 +9,7 @@ import {
     Request,
     NotFoundException,
     Logger,
+    Query,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -100,6 +101,44 @@ export class ReportsController {
         const stats = await this.reportsService.getStatisticsSummary(clientId);
 
         return stats;
+    }
+
+    @Get('security-summary')
+    @RequirePermissions('reports.read')
+    @ApiOperation({ summary: 'Get security summary report' })
+    async getSecuritySummary(
+        @Request() req,
+        @Query('startDate') startDateStr?: string,
+        @Query('endDate') endDateStr?: string,
+    ) {
+        const clientId = req.user.clientId;
+        const fromDate = startDateStr ? new Date(startDateStr) : undefined;
+        const toDate = endDateStr ? new Date(endDateStr) : undefined;
+        return await this.reportsService.getSecuritySummary(clientId, fromDate, toDate);
+    }
+
+    @Get('posture-compliance')
+    @RequirePermissions('reports.read')
+    @ApiOperation({ summary: 'Get posture compliance report' })
+    async getPostureCompliance(@Request() req) {
+        const clientId = req.user.clientId;
+        return await this.reportsService.getPostureCompliance(clientId);
+    }
+
+    @Get('audit-trail')
+    @RequirePermissions('reports.read')
+    @ApiOperation({ summary: 'Get workspace audit trail report' })
+    async getAuditTrail(@Request() req) {
+        const clientId = req.user.clientId;
+        return await this.reportsService.getAuditTrail(clientId);
+    }
+
+    @Get('incident/:alertId')
+    @RequirePermissions('reports.read')
+    @ApiOperation({ summary: 'Get detailed incident report' })
+    async getIncidentReport(@Request() req, @Param('alertId') alertId: string) {
+        const clientId = req.user.clientId;
+        return await this.reportsService.getIncidentReport(clientId, +alertId);
     }
 
     @Post('cleanup')

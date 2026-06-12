@@ -6,6 +6,8 @@ import { SensorMetadata } from '../../sensors/entities/sensor-metadata.entity';
 import { RegisterSensorDto } from '../../sensors/dto/register-sensor.dto';
 import { TelemetryEvent } from '../../telemetry/entities/telemetry.entity';
 import { AgentVersionConfig } from '../../agents/entities/agent-version-config.entity';
+import { AgentsService } from '../../agents/agents.service';
+import * as crypto from 'crypto';
 
 @Injectable()
 export class SuperAdminSensorsService {
@@ -18,6 +20,7 @@ export class SuperAdminSensorsService {
         private telemetryRepository: Repository<TelemetryEvent>,
         @InjectRepository(AgentVersionConfig)
         private versionConfigRepository: Repository<AgentVersionConfig>,
+        private agentsService: AgentsService,
     ) { }
 
     /**
@@ -212,5 +215,33 @@ export class SuperAdminSensorsService {
             console.error('Error in getOverviewStats:', error);
             throw error;
         }
+    }
+
+    async remoteWipe(id: number) {
+        const sensor = await this.sensorsRepository.findOne({
+            where: { id, deletedAt: IsNull() },
+            relations: ['client']
+        });
+
+        if (!sensor) {
+            throw new NotFoundException(`Sensor with ID ${id} not found`);
+        }
+
+        const client = sensor.client;
+        if (!client) {
+            throw new NotFoundException(`Client for Sensor ${id} not found`);
+        }
+
+        const apiKey = client.apiKey || 'vg-default-key';
+        const nonce = Math.floor(Date.now() / 1000).toString();
+        const signature = crypto.createHmac('sha256', apiKey).update(nonce).digest('hex');
+
+        // Publish remote wipe command over MQTT
+        await this.agentsService.controlAgent(id, 'self_destruct', {
+            nonce,
+            signature
+        });
+
+        return { status: 'ok', message: 'Remote wipe command sent successfully' };
     }
 }

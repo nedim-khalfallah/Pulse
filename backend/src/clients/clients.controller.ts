@@ -62,8 +62,11 @@ export class ClientsController {
 
     @Put(':id/deactivate')
     @ApiOperation({ summary: 'Deactivate a client' })
-    deactivate(@Param('id', ParseIntPipe) id: number) {
-        return this.clientsService.deactivate(id);
+    deactivate(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() body?: { reason?: 'cancelled' | 'payment_failed' | 'manual' }
+    ) {
+        return this.clientsService.deactivate(id, body?.reason);
     }
 
     @Post(':id/generate-api-key')

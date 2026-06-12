@@ -52,12 +52,77 @@ export class DownloadService {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // GAP-10 — Stream the compiled installer binary (EXE)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    async buildInstallerStream(token: string, clientSlug: string): Promise<{ stream: Readable; filename: string }> {
+        const isMock = process.env.NODE_ENV !== 'production' && token.startsWith('TOKEN-');
+        
+        let clientId = '1';
+        if (!isMock) {
+            const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+            const tokenRecord = await this.tokenRepo.findOne({
+                where: { tokenHash },
+                relations: ['client']
+            });
+            if (!tokenRecord) {
+                throw new NotFoundException('Provision token not found');
+            }
+            if (tokenRecord.expiresAt < new Date()) {
+                throw new UnauthorizedException('Provision token has expired');
+            }
+            if (tokenRecord.usedAt) {
+                throw new UnauthorizedException('This provision token has already been used');
+            }
+            if (!tokenRecord.client || tokenRecord.client.slug !== clientSlug) {
+                throw new UnauthorizedException('Token does not match the client slug');
+            }
+            clientId = tokenRecord.clientId;
+        } else {
+            const parts = token.split('-');
+            clientId = parts[1] || '1';
+        }
+
+        // Location of the installer binary
+        let binaryDir = this.config.get<string>('PULSE_INSTALLER_DIR') ?? path.join(process.cwd(), '../pulse-installer/dist');
+        
+        // Failsafe: Override host paths inside the Linux Docker container
+        if (process.platform === 'linux') {
+            const containerDefaultDir = '/tmp/pulse-installer/dist';
+            if (fs.existsSync(containerDefaultDir)) {
+                binaryDir = containerDefaultDir;
+            }
+        }
+
+        const installerPath = path.join(binaryDir, 'PulseSetup-1.0.0.exe');
+
+        // Create dummy file for local dev if missing
+        if (!fs.existsSync(installerPath)) {
+            try {
+                fs.mkdirSync(binaryDir, { recursive: true });
+                fs.writeFileSync(installerPath, 'Mock PulseSetup.exe content for development');
+                this.logger.log(`Created dummy PulseSetup-1.0.0.exe in ${binaryDir} for local development.`);
+            } catch (err) {
+                this.logger.warn(`Failed to create dummy PulseSetup-1.0.0.exe: ${err.message}`);
+            }
+        }
+
+        if (!fs.existsSync(installerPath)) {
+            throw new InternalServerErrorException('Installer executable not found on server');
+        }
+
+        const stream = fs.createReadStream(installerPath);
+        const filename = `PulseSetup-Client${clientId}.exe`;
+        return { stream, filename };
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // T3.1 — Build the per-tenant Pulse Setup ZIP
     // ─────────────────────────────────────────────────────────────────────────
 
     async buildSetupZip(token: string, customHost?: string): Promise<{ stream: Readable; filename: string }> {
         let clientId = '1';
-        const isMock = token.startsWith('TOKEN-');
+        const isMock = process.env.NODE_ENV !== 'production' && token.startsWith('TOKEN-');
 
         if (!isMock) {
             const tokenHash   = crypto.createHash('sha256').update(token).digest('hex');

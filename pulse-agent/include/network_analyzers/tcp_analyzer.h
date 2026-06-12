@@ -5,8 +5,19 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include <map>
+#include <string>
 
 namespace pulse {
+
+struct FlowStats {
+    uint64_t start_time_ms;
+    uint64_t last_seen_ms;
+    uint64_t src_bytes_start = 0;
+    uint64_t dst_bytes_start = 0;
+    uint32_t src_pkts_start = 0;
+    uint32_t dst_pkts_start = 0;
+};
 
 /**
  * TcpAnalyzer — polls GetExtendedTcpTable (iphlpapi) on a configurable
@@ -33,6 +44,7 @@ private:
 
     mutable std::mutex              events_mutex_;
     std::vector<TcpConnectionEvent> pending_events_;
+    std::map<std::string, FlowStats> active_flows_;
 
     void PollLoop();
     void SnapshotTcpConnections();

@@ -3,8 +3,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProvisionToken } from './entities/provision-token.entity';
 import { AgentVersionConfig } from './entities/agent-version-config.entity';
 import { Sensor } from '../sensors/entities/sensor.entity';
+import { Client } from '../clients/entities/client.entity';
 import { AgentsService } from './agents.service';
 import { AgentsController } from './agents.controller';
+import { AgentFleetService } from './agent-fleet.service';
 
 import { SensorsModule } from '../sensors/sensors.module';
 
@@ -24,6 +26,7 @@ import { SensorsModule } from '../sensors/sensors.module';
             ProvisionToken,
             AgentVersionConfig,
             Sensor,
+            Client,
         ]),
         forwardRef(() => SensorsModule),
     ],
@@ -32,9 +35,11 @@ import { SensorsModule } from '../sensors/sensors.module';
     ],
     providers: [
         AgentsService,
+        AgentFleetService,
     ],
     exports: [
         AgentsService,
+        AgentFleetService,
     ],
 })
 export class AgentsModule {}

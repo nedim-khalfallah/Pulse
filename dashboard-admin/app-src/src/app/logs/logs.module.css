@@ -1,6 +1,7 @@
 .page {
     padding: var(--page-padding);
-    max-width: 1600px;
+    max-width: calc(1440px - 4rem);
+    width: calc(100% - 4rem);
     margin: 0 auto;
 }
 
@@ -123,7 +124,7 @@
 /* Tabs */
 .tabs {
     display: flex;
-    gap: 0.5rem;
+    gap: 1.5rem;
     border-bottom: 1px solid var(--border-secondary);
     margin-bottom: 1.5rem;
 }
@@ -132,9 +133,10 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.875rem 1.5rem;
+    padding: 0.75rem 0.25rem;
+    font-family: var(--font-sans);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--text-secondary);
     border-bottom: 2px solid transparent;
     transition: all var(--transition-fast);
@@ -151,13 +153,13 @@
 }
 
 .tabActive {
-    color: var(--color-teal);
-    border-bottom-color: var(--color-teal);
+    color: var(--color-teal) !important;
+    border-bottom-color: var(--color-teal) !important;
 }
 
 [data-theme='dark'] .tabActive {
-    color: var(--color-sage);
-    border-bottom-color: var(--color-sage);
+    color: var(--color-sage) !important;
+    border-bottom-color: var(--color-sage) !important;
 }
 
 /* Expand button in list view */
@@ -327,39 +329,30 @@
     border-radius: 50%;
 }
 
-.pulseDot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    position: relative;
-    margin-top: 6px;
+.consolePrompt {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1;
+    margin-top: 2px;
     flex-shrink: 0;
+    user-select: none;
 }
 
-.pulseDot::after {
-    content: '';
-    position: absolute;
-    inset: -4px;
-    border-radius: 50%;
-    background: inherit;
-    opacity: 0.4;
-    animation: pulse 2s infinite;
+.consolePrompt.error {
+    color: var(--status-critical);
 }
 
-.pulseDot.error {
-    background: var(--status-critical);
+.consolePrompt.warn {
+    color: var(--status-high);
 }
 
-.pulseDot.warn {
-    background: var(--status-warning);
+.consolePrompt.info {
+    color: var(--color-sage);
 }
 
-.pulseDot.info {
-    background: var(--status-info);
-}
-
-.pulseDot.default {
-    background: var(--text-tertiary);
+.consolePrompt.default {
+    color: var(--text-tertiary);
 }
 
 .logContent {

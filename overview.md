@@ -28,18 +28,21 @@ Understanding the root directory is crucial for navigating the codebase:
 
 ```text
 VetraGuard/
-├── admin-dashboard/       # (React) Security Analyst UI for SME clients.
-├── backend/               # (Python/Node.js) REST API handling dashboard requests.
+├── dashboard-admin/       # (Next.js) Security Analyst UI for SME clients.
+├── dashboard-superadmin/  # (Next.js) Multi-tenant SaaS management UI.
+├── backend/               # (NestJS) REST API handling dashboard, billing, and agents.
 ├── database/              # PostgreSQL schema definitions and migration scripts.
 ├── detection-engine/      # (Python) Core logic for threat analysis, ML models, and event correlation.
-├── host-sensor/           # (C++) Windows host monitoring agent.
-├── network-sensor/        # (C++) Network traffic analyzer using Npcap.
+├── pulse-agent/           # (C++) Windows host monitoring agent.
+├── pulse-setup-wizard/    # (C# WPF) Easy installation wizard for sensors.
+├── pulse-tray/            # (C# WinForms) Windows System Tray application for local alerts.
+├── pulse-uninstaller/     # (C#) Clean uninstaller for local agent service & decoys.
+├── pulse-installer/       # Inno Setup installer packaging files.
+├── pulse-updater/         # (C#) Automatic update manager for Pulse Agent.
 ├── mosquitto/             # MQTT Broker configuration.
 ├── nginx/                 # Reverse proxy and TLS routing configuration.
 ├── scripts/               # Utility scripts for starting services and building.
-├── sensor-setup-wizard/   # (C# WPF) Easy installation wizard for sensors.
-├── super-admin/           # (React) Multi-tenant management UI.
-├── Report/                # Capstone report PDFs and academic documentation.
+├── report/                # Capstone report PDFs and academic documentation.
 ├── docs/                  # Additional technical documentation.
 ├── .agent/                # AI agent specific configuration and workflows.
 └── docker-compose.yml     # Container topology for deployment (Pulse-net).

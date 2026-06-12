@@ -19,7 +19,8 @@ namespace pulse {
 class PulseMqttClient {
 public:
     explicit PulseMqttClient(const MqttConfig& config,
-                             const std::string& agent_id);
+                             const std::string& agent_id,
+                             const std::string& tenant_id);
     ~PulseMqttClient();
 
     bool Connect();
@@ -39,6 +40,8 @@ public:
     void SetConnectionLostCallback(std::function<void(const std::string&)> cb);
     void SetConnectionSuccessCallback(std::function<void()> cb);
     void SetAutoReconnect(bool enabled);
+    int GetReconnectCount() const;
+    void UpdateCredentials(const std::string& username, const std::string& password);
 
 private:
     class Impl;
@@ -46,6 +49,7 @@ private:
 
     MqttConfig  config_;
     std::string agent_id_;
+    std::string tenant_id_;
     std::atomic<bool> connected_{ false };
     bool auto_reconnect_{ true };
 };

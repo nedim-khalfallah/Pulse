@@ -30,27 +30,46 @@ export class DownloadController {
 
     @Get('pulse-setup')
     @ApiOperation({
-        summary: 'Download the Pulse Setup package (signed URL, 1-hour expiry)',
-        description:
-            'Returns a ZIP file containing PulseWizard.exe and PulseAgent.exe pre-configured ' +
-            'for the tenant. The URL is signed and single-use-safe — share it only with the ' +
-            'intended recipient via the onboarding email.',
+        summary: 'Download the Pulse Setup package/installer',
+        description: 'Supports downloading either the ZIP bundle (using token, exp, sig) or the Inno Setup installer executable (using token and client slug).',
     })
     @ApiQuery({ name: 'token',     required: true, description: 'Provision token (plaintext)' })
-    @ApiQuery({ name: 'exp',       required: true, description: 'UNIX expiry timestamp' })
-    @ApiQuery({ name: 'sig',       required: true, description: 'HMAC-SHA256 signature' })
-    @ApiResponse({ status: 200, description: 'ZIP file stream' })
-    @ApiResponse({ status: 401, description: 'Invalid or expired signature' })
+    @ApiQuery({ name: 'client',    required: false, description: 'Client slug for exe download' })
+    @ApiQuery({ name: 'exp',       required: false, description: 'UNIX expiry timestamp' })
+    @ApiQuery({ name: 'sig',       required: false, description: 'HMAC-SHA256 signature' })
+    @ApiResponse({ status: 200, description: 'File stream (ZIP or EXE)' })
+    @ApiResponse({ status: 401, description: 'Invalid or expired signature/token' })
     @ApiResponse({ status: 404, description: 'Provision token not found' })
     async downloadSetup(
-        @Query('token') token: string,
-        @Query('exp')   exp: string,
-        @Query('sig')   sig: string,
-        @Res()          res: Response,
-        @Req()          req: Request,
+        @Res()           res: Response,
+        @Req()           req: Request,
+        @Query('token')  token: string,
+        @Query('client') client?: string,
+        @Query('exp')    exp?: string,
+        @Query('sig')    sig?: string,
     ) {
-        if (!token || !exp || !sig) {
-            throw new BadRequestException('Missing required query parameters: token, exp, sig');
+        if (!token) {
+            throw new BadRequestException('Missing required parameter: token');
+        }
+
+        if (client) {
+            this.logger.log(`Installer EXE download requested for client: ${client}, token prefix: ${token.slice(0, 8)}…`);
+            const { stream, filename } = await this.downloadService.buildInstallerStream(token, client);
+            
+            res.set({
+                'Content-Type':        'application/octet-stream',
+                'Content-Disposition': `attachment; filename="${filename}"`,
+                'Cache-Control':       'no-store',
+                'X-Content-Type-Options': 'nosniff',
+            });
+
+            stream.pipe(res);
+            this.logger.log(`Installer EXE successfully streamed for client: ${client}`);
+            return;
+        }
+
+        if (!exp || !sig) {
+            throw new BadRequestException('Missing required query parameters: exp, sig (or client slug)');
         }
 
         const expiresAt = parseInt(exp, 10);
@@ -62,7 +81,7 @@ export class DownloadController {
         // Build the tenant-specific ZIP stream with dynamic host resolution
         const { stream, filename } = await this.downloadService.buildSetupZip(token, req.headers.host);
 
-        this.logger.log(`Pulse setup download initiated for token prefix: ${token.slice(0, 8)}…`);
+        this.logger.log(`Pulse setup ZIP download initiated for token prefix: ${token.slice(0, 8)}…`);
 
         res.set({
             'Content-Type':        'application/zip',

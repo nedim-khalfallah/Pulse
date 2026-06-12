@@ -412,3 +412,14 @@ textarea:focus {
 .animate-fade-in  { animation: fadeIn  0.35s var(--transition-smooth) both; }
 .animate-slide-in { animation: slideIn 0.3s  var(--transition-fast)   both; }
 .animate-pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+/* ─── Floating Centered Page Layout Override ─────────────────────────── */
+.overview,
+.page,
+[class*="_page__"],
+[class*="_overview__"] {
+  max-width: calc(1440px - 4rem) !important;
+  width: calc(100% - 4rem) !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+}

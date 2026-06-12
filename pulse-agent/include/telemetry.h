@@ -38,6 +38,9 @@ struct ProcessEvent {
     std::string   command_line;
     std::string   username;
     uint32_t      session_id;
+    std::string   process_hash;
+    bool          process_signature_valid;
+    std::string   process_publisher;
 };
 
 struct FileEvent {
@@ -98,6 +101,17 @@ struct TcpConnectionEvent {
     uint32_t    process_id;
     std::string process_name;
     std::string protocol = "TCP";
+
+    // ML flow features
+    double      duration = 0.0;
+    uint64_t    src_bytes = 0;
+    uint64_t    dst_bytes = 0;
+    uint64_t    src_pkts = 0;
+    uint64_t    dst_pkts = 0;
+    double      pkt_len_mean = 0.0;
+    double      pkt_len_std = 0.0;
+    double      iat_mean = 0.0;
+    double      iat_std = 0.0;
 
     nlohmann::json ToJson() const;
 };

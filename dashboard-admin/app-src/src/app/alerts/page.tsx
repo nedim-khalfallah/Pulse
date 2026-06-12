@@ -22,6 +22,7 @@ import { alertsService } from '@/lib/api-services';
 import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
 import AlertModal from '@/components/ui/AlertModal';
+import ExclusionDetailModal from '@/components/ui/ExclusionDetailModal';
 import { Alert } from '@/lib/types';
 import { useTranslation } from '@/i18n/provider';
 import styles from './alerts.module.css';
@@ -73,6 +74,8 @@ export default function AlertsPage() {
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [isBulkLoading, setIsBulkLoading] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+    const [detailExclusionName, setDetailExclusionName] = useState<string | null>(null);
+    const [showDetailModal, setShowDetailModal] = useState(false);
     const { t } = useTranslation();
 
     const fetchAlerts = useCallback(async () => {
@@ -146,7 +149,9 @@ export default function AlertsPage() {
 
     // Acknowledge a single alert
     const handleAcknowledge = async (alert: Alert, e?: React.MouseEvent) => {
-        e?.stopPropagation();
+        if (e && typeof e.stopPropagation === 'function') {
+            e.stopPropagation();
+        }
         if (actionLoading || alert.status === 'acknowledged') return;
         setActionLoading(alert.id);
         try {
@@ -166,7 +171,9 @@ export default function AlertsPage() {
 
     // Dismiss a single alert
     const handleDismiss = async (alert: Alert, e?: React.MouseEvent) => {
-        e?.stopPropagation();
+        if (e && typeof e.stopPropagation === 'function') {
+            e.stopPropagation();
+        }
         if (actionLoading || alert.status === 'dismissed') return;
         setActionLoading(alert.id);
         try {
@@ -347,6 +354,36 @@ export default function AlertsPage() {
             key: 'ruleName',
             label: t('alerts.table.rule'),
             sortable: true,
+            render: (alert: Alert) => (
+                <div>
+                    <div>{alert.ruleName}</div>
+                    {alert.context?._shadow_filter_candidate && (
+                        <div
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setDetailExclusionName(alert.context._shadow_filter_candidate);
+                                setShowDetailModal(true);
+                            }}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '0.75rem',
+                                color: '#9ca3af',
+                                backgroundColor: '#1b2a47',
+                                border: '1px dashed #3b82f6',
+                                borderRadius: '4px',
+                                padding: '2px 6px',
+                                marginTop: '4px',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            <span style={{ color: '#f59e0b' }}>🟤</span>
+                            Would be filtered by: <strong style={{ color: '#ffffff' }}>{alert.context._shadow_filter_candidate}</strong>
+                        </div>
+                    )}
+                </div>
+            )
         },
         {
             key: 'sensorId',
@@ -434,36 +471,29 @@ export default function AlertsPage() {
                 </div>
             </div>
 
-            {/* Interactive Severity Stats Banner */}
-            <div className={styles.statsGrid}>
+            {/* Minimalist Status Ticker */}
+            <div className={styles.statusTicker}>
+                <span className={styles.tickerLabel}>Filter Severity:</span>
                 {[
-                    { key: 'critical', label: t('alerts.severity.critical'), colorClass: styles.critical, count: getSeverityCounts('critical') },
-                    { key: 'high', label: t('alerts.severity.high'), colorClass: styles.high, count: getSeverityCounts('high') },
-                    { key: 'medium', label: t('alerts.severity.medium'), colorClass: styles.medium, count: getSeverityCounts('medium') },
-                    { key: 'low', label: t('alerts.severity.low'), colorClass: styles.low, count: getSeverityCounts('low') },
+                    { key: 'critical', label: t('alerts.severity.critical'), dotColor: 'var(--status-critical)', count: getSeverityCounts('critical') },
+                    { key: 'high', label: t('alerts.severity.high'), dotColor: 'var(--status-high)', count: getSeverityCounts('high') },
+                    { key: 'medium', label: t('alerts.severity.medium'), dotColor: 'var(--status-medium)', count: getSeverityCounts('medium') },
+                    { key: 'low', label: t('alerts.severity.low'), dotColor: 'var(--status-low)', count: getSeverityCounts('low') },
                 ].map((stat) => {
                     const isActive = severityFilter === stat.key;
                     return (
-                        <div
+                        <button
                             key={stat.key}
-                            className={`${styles.statCard} ${stat.colorClass} ${isActive ? styles.statCardActive : ''}`}
+                            className={`${styles.tickerItem} ${isActive ? styles.tickerActive : ''}`}
                             onClick={() => setSeverityFilter(severityFilter === stat.key ? 'all' : stat.key)}
                         >
-                            <div className={styles.statInfo}>
-                                <span className={styles.statLabel}>{stat.label}</span>
-                                <div className={styles.statCountRow}>
-                                    <span className={styles.statNumber}>{stat.count.total}</span>
-                                    {stat.count.newCount > 0 && (
-                                        <span className={styles.statNewBadge}>
-                                            {stat.count.newCount} new
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                            <div className={styles.statIconWrapper}>
-                                <ShieldAlert size={22} />
-                            </div>
-                        </div>
+                            <span className={styles.tickerDot} style={{ backgroundColor: stat.dotColor }} />
+                            <span className={styles.tickerName}>{stat.label}</span>
+                            <span className={styles.tickerCount}>({stat.count.total})</span>
+                            {stat.count.newCount > 0 && (
+                                <span className={styles.tickerNewBadge}>{stat.count.newCount} new</span>
+                            )}
+                        </button>
                     );
                 })}
             </div>
@@ -595,6 +625,31 @@ export default function AlertsPage() {
                             <div className={styles.alertBody}>
                                 <h3 className={styles.alertTitle}>{alert.ruleName}</h3>
                                 <p className={styles.alertDescription}>{getCleanPreviewText(alert.ruleDescription)}</p>
+                                {alert.context?._shadow_filter_candidate && (
+                                    <div
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setDetailExclusionName(alert.context._shadow_filter_candidate);
+                                            setShowDetailModal(true);
+                                        }}
+                                        style={{
+                                            marginTop: '8px',
+                                            fontSize: '0.75rem',
+                                            color: '#9ca3af',
+                                            backgroundColor: '#1b2a47',
+                                            border: '1px dashed #3b82f6',
+                                            borderRadius: '6px',
+                                            padding: '4px 8px',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '6px',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        <span style={{ color: '#f59e0b' }}>🟤</span>
+                                        Would be filtered by: <strong style={{ color: '#ffffff' }}>{alert.context._shadow_filter_candidate}</strong>
+                                    </div>
+                                )}
                             </div>
                             <div className={styles.alertFooter}>
                                 <div className={styles.alertSensorRow}>
@@ -679,6 +734,17 @@ export default function AlertsPage() {
                     </div>
                 </div>
             )}
+
+            {/* Exclusion Detail Modal */}
+            <ExclusionDetailModal
+                exclusionName={detailExclusionName || ''}
+                isOpen={showDetailModal}
+                onClose={() => {
+                    setShowDetailModal(false);
+                    setDetailExclusionName(null);
+                }}
+                onChanged={fetchAlerts}
+            />
         </div>
     );
 }

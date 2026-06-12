@@ -2,6 +2,7 @@ import {
     Controller,
     Post,
     Get,
+    Delete,
     Body,
     Query,
     Param,
@@ -13,7 +14,9 @@ import {
     Ip,
     Headers,
     UnauthorizedException,
+    Request,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 
 import {
@@ -23,7 +26,10 @@ import {
     ApiBearerAuth,
     ApiQuery,
     ApiParam,
+    ApiHeader,
 } from '@nestjs/swagger';
+import { ApiKeyGuard } from '../auth/guards/api-key.guard';
+import { Client } from '../clients/entities/client.entity';
 import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { AgentsService } from './agents.service';
 import { ProvisionAgentDto } from './dto/provision-agent.dto';
@@ -42,7 +48,8 @@ export class AgentsController {
 
     constructor(
         private readonly agentsService: AgentsService,
-        private readonly sensorsService: SensorsService
+        private readonly sensorsService: SensorsService,
+        private readonly configService: ConfigService,
     ) {}
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -51,7 +58,11 @@ export class AgentsController {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Post('provision')
-    @SkipThrottle()
+    @Throttle({
+        short: { limit: 3, ttl: 1000 },     // 3 per second
+        medium: { limit: 5, ttl: 60000 },   // 5 per minute
+        long: { limit: 20, ttl: 3600000 },  // 20 per hour
+    })
     @HttpCode(HttpStatus.OK)
     @ApiOperation({ summary: 'Exchange a provision token for per-agent MQTT credentials' })
     @ApiResponse({
@@ -74,7 +85,7 @@ export class AgentsController {
         this.logger.log(`Provision request from host: ${host}, IP: ${ip} for hostname: ${dto.hostname} (Existing ID: ${dto.existing_agent_id})`);
         
         // Mock implementation for local dev
-        if (dto.token?.startsWith('TOKEN-')) {
+        if (process.env.NODE_ENV !== 'production' && dto.token?.startsWith('TOKEN-')) {
             const parts = dto.token.split('-');
             let clientId = parts[1] || '1';
             if (isNaN(Number(clientId))) {
@@ -144,10 +155,18 @@ export class AgentsController {
                 });
             }
 
-            const isLocal = ip === '127.0.0.1' || ip === '::1' || ip.includes('localhost') || ip.includes('::ffff:127.0.0.1') || host?.includes('localhost') || host?.includes('127.0.0.1') || host?.includes('3001');
-            const mqttHost = isLocal ? '127.0.0.1' : 'pulse.mediterasec.com';
-            const mqttPort = isLocal ? 1883 : 8883;
-            const mqttTls = !isLocal;
+            const clientRepo = this.sensorsService.sensorRepo.manager.getRepository(Client);
+            const client = await clientRepo.findOne({
+                where: { id: clientId }
+            });
+            const apiKey = client?.apiKey || 'mock-api-key-here';
+            const apiUrl = this.configService.get<string>('API_BASE_URL') || 'https://api.mediterasec.com';
+            const dashboardUrl = this.configService.get<string>('FRONTEND_URL') || 'https://pulse.mediterasec.com';
+            const mqttHost = this.configService.get<string>('MQTT_PUBLIC_HOST') ?? 
+                             this.configService.get<string>('SERVER_DOMAIN') ?? 
+                             'api.mediterasec.com';
+            const mqttPort = this.configService.get<number>('MQTT_PUBLIC_PORT') ?? 8883;
+            const mqttTls = true;
 
             return {
                 agent_id: agentId,
@@ -156,7 +175,10 @@ export class AgentsController {
                 mqtt_port: mqttPort,
                 mqtt_username: mqttUsername,
                 mqtt_password: mqttPassword,
-                mqtt_tls: mqttTls
+                mqtt_tls: mqttTls,
+                api_key: apiKey,
+                api_url: apiUrl,
+                dashboard_url: dashboardUrl
             };
         }
 
@@ -290,4 +312,69 @@ export class AgentsController {
             throw new UnauthorizedException('ACL denied');
         }
     }
+
+    @Delete(':agentId/deregister')
+    @SkipThrottle()
+    @UseGuards(ApiKeyGuard)
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for sensor authentication' })
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Deregister/decommission an agent' })
+    async deregister(@Param('agentId') agentId: string, @Request() req: any) {
+        const client = req.client;
+        return this.agentsService.deregister(agentId, client.id);
+    }
+
+    @Post(':agentId/notification-filter')
+    @UseGuards(JwtAuthGuard)
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Update notification filter preferences for an agent' })
+    async setNotificationFilter(
+        @Param('agentId') agentId: string,
+        @Body() filterDto: { show_critical: boolean; show_high: boolean; show_medium: boolean; show_low: boolean }
+    ) {
+        return this.agentsService.setNotificationFilter(agentId, filterDto);
+    }
+
+    @Post(':agentId/dashboard-link')
+    @Throttle({
+        short: { limit: 3, ttl: 1000 },
+        medium: { limit: 5, ttl: 60000 },
+        long: { limit: 20, ttl: 3600000 },
+    })
+    @UseGuards(ApiKeyGuard)
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for sensor authentication' })
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Generate signed SSO login dashboard redirect URL' })
+    async getDashboardLink(
+        @Param('agentId') agentId: string,
+        @Request() req: any,
+        @Body() body?: { alertId?: number },
+    ) {
+        const client = req.client;
+        return this.agentsService.generateDashboardLink(
+            String(client.id),
+            client.slug,
+            agentId,
+            body?.alertId,
+        );
+    }
+
+    @Post(':agentId/rotate-credentials')
+    @Throttle({
+        short: { limit: 3, ttl: 1000 },
+        medium: { limit: 5, ttl: 60000 },
+        long: { limit: 20, ttl: 3600000 },
+    })
+    @UseGuards(ApiKeyGuard)
+    @ApiHeader({ name: 'X-API-Key', required: true, description: 'Client API key for sensor authentication' })
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Rotate MQTT credentials for an agent' })
+    async rotateCredentials(
+        @Param('agentId') agentId: string,
+        @Request() req: any
+    ) {
+        const client = req.client;
+        return this.agentsService.rotateCredentials(agentId, client.id);
+    }
 }
+
