@@ -23,6 +23,9 @@ Source: "..\pulse-agent\dist\PulseUpdater.exe"; DestDir: "{app}"; Flags: ignorev
 Source: "..\pulse-agent\dist\PulseSetup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\pulse-agent\dist\PulseUninstaller.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+[Registry]
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PulseTray"; ValueData: """{app}\PulseTray.exe"""; Flags: uninsdeletevalue
+
 [Run]
 ; Silent mode run: if installer is running silently and token is supplied, run silent provisioning
 Filename: "{app}\PulseSetup.exe"; Parameters: "--silent --token {param:TOKEN}"; Flags: runhidden; Check: IsSilentAndTokenProvided

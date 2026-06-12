@@ -171,6 +171,17 @@ public partial class MainWindow : Window
                 ContentHost.Content = new DoneView { DataContext = new DoneViewModel() };
                 NextBtn.Visibility  = Visibility.Collapsed;
                 BackBtn.Visibility  = Visibility.Collapsed;
+
+                // Launch the tray app upon successful setup
+                try
+                {
+                    string trayPath = System.IO.Path.Combine(System.AppContext.BaseDirectory, "PulseTray.exe");
+                    if (System.IO.File.Exists(trayPath))
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(trayPath) { UseShellExecute = true });
+                    }
+                }
+                catch { }
                 break;
         }
     }
