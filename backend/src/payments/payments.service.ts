@@ -10,7 +10,7 @@ import Stripe from 'stripe';
 @Injectable()
 export class PaymentsService {
     private readonly logger = new Logger(PaymentsService.name);
-    private readonly stripe: Stripe;
+    private readonly stripe: any;
 
     constructor(
         private readonly configService: ConfigService,
@@ -78,7 +78,7 @@ export class PaymentsService {
     }
 
     async handleWebhookEvent(payload: string, signature: string, webhookSecret: string) {
-        let event: Stripe.Event;
+        let event: any;
 
         try {
             event = this.stripe.webhooks.constructEvent(payload, signature, webhookSecret);
@@ -91,7 +91,7 @@ export class PaymentsService {
 
         switch (event.type) {
             case 'invoice.paid': {
-                const invoice = event.data.object as Stripe.Invoice;
+                const invoice = event.data.object as any;
                 const customerId = invoice.customer as string;
                 const subscriptionId = invoice.subscription as string;
                 
@@ -110,7 +110,7 @@ export class PaymentsService {
                 break;
             }
             case 'invoice.payment_failed': {
-                const invoice = event.data.object as Stripe.Invoice;
+                const invoice = event.data.object as any;
                 const customerId = invoice.customer as string;
                 
                 const client = await this.clientRepo.findOne({ where: { stripeCustomerId: customerId } });
@@ -121,7 +121,7 @@ export class PaymentsService {
                 break;
             }
             case 'customer.subscription.deleted': {
-                const sub = event.data.object as Stripe.Subscription;
+                const sub = event.data.object as any;
                 const client = await this.clientRepo.findOne({ where: { stripeSubscriptionId: sub.id } });
                 if (client) {
                     await this.clientsService.deactivate(Number(client.id), 'cancelled');
@@ -130,7 +130,7 @@ export class PaymentsService {
                 break;
             }
             case 'customer.subscription.trial_will_end': {
-                const sub = event.data.object as Stripe.Subscription;
+                const sub = event.data.object as any;
                 const client = await this.clientRepo.findOne({ where: { stripeSubscriptionId: sub.id } });
                 if (client && client.contactEmail) {
                     await this.emailService.sendExpiryReminder(client.contactEmail, client.name, 3); // 3 days remaining

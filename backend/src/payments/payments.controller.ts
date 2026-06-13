@@ -16,7 +16,7 @@ export class PaymentsController {
     @Post('stripe')
     @HttpCode(HttpStatus.OK)
     async handleStripeWebhook(
-        @Req() req: Request,
+        @Req() req: any,
         @Headers('stripe-signature') signature: string,
     ) {
         if (!signature) {
@@ -47,7 +47,7 @@ export class PaymentsController {
     @Post('konnect')
     @HttpCode(HttpStatus.OK)
     async handleKonnectWebhook(
-        @Req() req: Request,
+        @Req() req: any,
         @Headers('x-konnect-signature') signature: string,
         @Body() body: any,
     ) {
