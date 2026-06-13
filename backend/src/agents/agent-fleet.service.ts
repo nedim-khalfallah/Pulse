@@ -60,7 +60,7 @@ export class AgentFleetService {
 
                 for (const sensor of sensors) {
                     const agentId = sensor.serialNumber.replace('pulse-agent-', '');
-                    const topic = `pulse/tenant/${clientId}/agents/${agentId}/commands`;
+                    const topic = `pulse/tenant/tenant-${clientId}/agents/${agentId}/commands`;
                     const payloadStr = JSON.stringify(command);
 
                     this.logger.log(`Publishing to ${topic}: ${payloadStr}`);

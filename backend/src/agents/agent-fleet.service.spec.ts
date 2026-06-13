@@ -76,13 +76,13 @@ describe('AgentFleetService', () => {
         expect(mqtt.connect).toHaveBeenCalled();
         expect(mockMqttClient.publish).toHaveBeenCalledTimes(2);
         expect(mockMqttClient.publish).toHaveBeenCalledWith(
-            'pulse/tenant/42/agents/xyz/commands',
+            'pulse/tenant/tenant-42/agents/xyz/commands',
             JSON.stringify({ command: 'test_cmd' }),
             { qos: 1 },
             expect.any(Function)
         );
         expect(mockMqttClient.publish).toHaveBeenCalledWith(
-            'pulse/tenant/42/agents/abc/commands',
+            'pulse/tenant/tenant-42/agents/abc/commands',
             JSON.stringify({ command: 'test_cmd' }),
             { qos: 1 },
             expect.any(Function)

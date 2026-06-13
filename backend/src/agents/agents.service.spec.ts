@@ -99,8 +99,8 @@ describe('AgentsService - checkMqttAcl', () => {
         });
 
         it('should allow agent to publish to its own tenant heartbeat and status topics', async () => {
-            const heartbeatTopic = 'pulse/tenant/42/agents/agent-abc/heartbeat';
-            const statusTopic = 'pulse/tenant/42/agents/agent-abc/status';
+            const heartbeatTopic = 'pulse/tenant/tenant-42/agents/agent-abc/heartbeat';
+            const statusTopic = 'pulse/tenant/tenant-42/agents/agent-abc/status';
 
             // acc = 2 is write/publish
             expect(await service.checkMqttAcl('agent_user', heartbeatTopic, 'client_id', 2)).toBe(true);
@@ -111,8 +111,8 @@ describe('AgentsService - checkMqttAcl', () => {
         });
 
         it('should allow agent to subscribe to its own tenant commands and alerts topics', async () => {
-            const commandsTopic = 'pulse/tenant/42/agents/agent-abc/commands';
-            const alertsTopic = 'pulse/tenant/42/agents/agent-abc/alerts';
+            const commandsTopic = 'pulse/tenant/tenant-42/agents/agent-abc/commands';
+            const alertsTopic = 'pulse/tenant/tenant-42/agents/agent-abc/alerts';
 
             // acc = 1 is read/subscribe
             expect(await service.checkMqttAcl('agent_user', commandsTopic, 'client_id', 1)).toBe(true);
@@ -123,8 +123,8 @@ describe('AgentsService - checkMqttAcl', () => {
         });
 
         it('should allow agent to publish to its own tenant telemetry topics', async () => {
-            const hostTelemetry = 'pulse/tenant/42/telemetry/host';
-            const netTelemetry = 'pulse/tenant/42/telemetry/network';
+            const hostTelemetry = 'pulse/tenant/tenant-42/telemetry/host';
+            const netTelemetry = 'pulse/tenant/tenant-42/telemetry/network';
 
             // acc = 2 is write/publish
             expect(await service.checkMqttAcl('agent_user', hostTelemetry, 'client_id', 2)).toBe(true);
@@ -132,9 +132,9 @@ describe('AgentsService - checkMqttAcl', () => {
         });
 
         it('should REJECT cross-tenant publishes or subscribes (critical isolation check)', async () => {
-            const otherTenantHeartbeat = 'pulse/tenant/99/agents/agent-abc/heartbeat';
-            const otherTenantTelemetry = 'pulse/tenant/99/telemetry/host';
-            const otherTenantCommands = 'pulse/tenant/99/agents/agent-abc/commands';
+            const otherTenantHeartbeat = 'pulse/tenant/tenant-99/agents/agent-abc/heartbeat';
+            const otherTenantTelemetry = 'pulse/tenant/tenant-99/telemetry/host';
+            const otherTenantCommands = 'pulse/tenant/tenant-99/agents/agent-abc/commands';
 
             expect(await service.checkMqttAcl('agent_user', otherTenantHeartbeat, 'client_id', 2)).toBe(false);
             expect(await service.checkMqttAcl('agent_user', otherTenantTelemetry, 'client_id', 2)).toBe(false);

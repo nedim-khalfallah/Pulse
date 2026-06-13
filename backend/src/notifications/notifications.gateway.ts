@@ -243,7 +243,7 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection,
                     return;
                 }
 
-                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/alerts`;
+                const topic = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/alerts`;
                 const alertPayload = {
                     alert_id: payload.id,
                     severity: payload.severity,

@@ -400,7 +400,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             });
 
             client.on('connect', () => {
-                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
+                const topic = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/commands`;
                 this.logger.log(`MQTT connected. Publishing command to ${topic}...`);
                 client.publish(topic, JSON.stringify(payload), { qos: 1 }, (err) => {
                     if (err) {
@@ -452,7 +452,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             });
 
             client.on('connect', () => {
-                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
+                const topic = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/commands`;
                 this.logger.log(`MQTT connected. Publishing simulate command to ${topic}...`);
                 client.publish(topic, JSON.stringify(payload), { qos: 1 }, (err) => {
                     if (err) {
@@ -504,7 +504,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             });
 
             client.on('connect', () => {
-                const topic = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
+                const topic = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/commands`;
                 this.logger.log(`MQTT connected. Publishing ${command} command to ${topic}...`);
                 client.publish(topic, JSON.stringify(mqttPayload), { qos: 1 }, (err) => {
                     if (err) {
@@ -783,22 +783,22 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             const tenantId = sensor.clientId;
 
             // Multi-tenant topics (under new scheme)
-            const expectedHeartbeatPulse = `pulse/tenant/${tenantId}/agents/${agentId}/heartbeat`;
-            const expectedStatusPulse = `pulse/tenant/${tenantId}/agents/${agentId}/status`;
-            const expectedCommandsPulse = `pulse/tenant/${tenantId}/agents/${agentId}/commands`;
-            const expectedAlertsPulse = `pulse/tenant/${tenantId}/agents/${agentId}/alerts`;
+            const expectedHeartbeatPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/heartbeat`;
+            const expectedStatusPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/status`;
+            const expectedCommandsPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/commands`;
+            const expectedAlertsPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/alerts`;
 
-            const expectedTelemetryHost = `pulse/tenant/${tenantId}/telemetry/host`;
-            const expectedTelemetryNet = `pulse/tenant/${tenantId}/telemetry/network`;
+            const expectedTelemetryHost = `pulse/tenant/tenant-${tenantId}/telemetry/host`;
+            const expectedTelemetryNet = `pulse/tenant/tenant-${tenantId}/telemetry/network`;
 
             // Support VetraGuard prefix as fallback
-            const expectedHeartbeatVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/heartbeat`;
-            const expectedStatusVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/status`;
-            const expectedCommandsVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/commands`;
-            const expectedAlertsVetra = `vetraguard/tenant/${tenantId}/agents/${agentId}/alerts`;
+            const expectedHeartbeatVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/heartbeat`;
+            const expectedStatusVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/status`;
+            const expectedCommandsVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/commands`;
+            const expectedAlertsVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/alerts`;
 
-            const expectedTelemetryHostVetra = `vetraguard/tenant/${tenantId}/telemetry/host`;
-            const expectedTelemetryNetVetra = `vetraguard/tenant/${tenantId}/telemetry/network`;
+            const expectedTelemetryHostVetra = `vetraguard/tenant/tenant-${tenantId}/telemetry/host`;
+            const expectedTelemetryNetVetra = `vetraguard/tenant/tenant-${tenantId}/telemetry/network`;
 
             if (topic === expectedHeartbeatPulse || topic === expectedStatusPulse ||
                 topic === expectedHeartbeatVetra || topic === expectedStatusVetra) {
