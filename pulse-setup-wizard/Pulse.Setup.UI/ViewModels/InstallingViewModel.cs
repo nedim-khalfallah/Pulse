@@ -46,15 +46,33 @@ public sealed class InstallingViewModel : BaseViewModel
             StatusText = Strings.Installing_StatusInstall;
             await _install.InstallAgentAsync(_cts.Token);
 
-            StatusText = Strings.Installing_StatusHeartbeat;
-            await _install.WaitForHeartbeatAsync(_agentId, _cts.Token);
+            // Heartbeat check is best-effort — the agent service is already
+            // installed and running at this point. A network hiccup or slow
+            // cloud check-in must NOT block the user from completing setup.
+            try
+            {
+                StatusText = Strings.Installing_StatusHeartbeat;
+                await _install.WaitForHeartbeatAsync(_agentId, _cts.Token);
+            }
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+            {
+                // User cancelled — propagate
+                throw;
+            }
+            catch
+            {
+                // Heartbeat timed out or network error — proceed anyway.
+                // The service is running; it will check in once it has connectivity.
+                StatusText = "Agent installed. Waiting for first check-in...";
+            }
 
+            // Always proceed to Done after a successful install.
             InstallSucceeded?.Invoke();
         }
         catch (OperationCanceledException)
         {
             HasError     = true;
-            ErrorMessage = "The installation timed out or was cancelled. Please check your internet connection and try again.";
+            ErrorMessage = "Installation was cancelled.";
         }
         catch (Exception ex)
         {
