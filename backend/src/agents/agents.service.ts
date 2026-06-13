@@ -1120,7 +1120,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             dns_proxy = true;
             file_monitoring = true;
             threat_intel_sync = true;
-        } else if (plan === 'business' || plan === 'premium' || plan === 'pro') {
+        } else if (plan === 'business' || plan === 'premium' || plan === 'pro' || plan === 'professional') {
             deception_manager = true;
             dns_proxy = true;
             file_monitoring = true;
