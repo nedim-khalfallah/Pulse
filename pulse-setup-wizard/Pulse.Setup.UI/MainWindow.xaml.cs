@@ -175,7 +175,7 @@ public partial class MainWindow : Window
                 // Launch the tray app upon successful setup
                 try
                 {
-                    string trayPath = System.IO.Path.Combine(System.AppContext.BaseDirectory, "PulseTray.exe");
+                    string trayPath = System.IO.Path.Combine(Pulse.Setup.Core.Services.ProvisionService.ConfigDir, "PulseTray.exe");
                     if (System.IO.File.Exists(trayPath))
                     {
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(trayPath) { UseShellExecute = true });

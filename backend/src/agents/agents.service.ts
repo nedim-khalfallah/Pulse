@@ -1049,7 +1049,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         const secret = this.configService.get<string>('JWT_SECRET') || 'secretKey';
         const token = jwt.sign(payload, secret, { expiresIn: '5m' });
 
-        const dashboardBase = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+        const dashboardBase = this.configService.get<string>('FRONTEND_URL') || 'https://pulse.mediterasec.com';
         let url = `${dashboardBase}/login?token=${encodeURIComponent(token)}`;
         if (alertId) {
             url += `&redirect=${encodeURIComponent(`/alerts/${alertId}`)}`;

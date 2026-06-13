@@ -33,14 +33,32 @@ public sealed class InstallService
     public async Task InstallAgentAsync(CancellationToken ct = default)
     {
         string agentExeSource = FindAgentBinary();
+        string sourceDir      = Path.GetDirectoryName(agentExeSource) ?? AppContext.BaseDirectory;
         string agentExeDest   = Path.Combine(InstallDir, AgentExeName);
 
         // 1. Stop existing service if already running to release the file lock
         await StopExistingServiceAsync(ct);
 
-        // 2. Copy binary
+        // 2. Copy all files co-located with PulseAgent.exe (except the wizard itself, debug symbols, and text sidecars)
         Directory.CreateDirectory(InstallDir);
-        File.Copy(agentExeSource, agentExeDest, overwrite: true);
+        foreach (string file in Directory.GetFiles(sourceDir))
+        {
+            string fileName = Path.GetFileName(file);
+            if (fileName.Equals("PulseWizard.exe", StringComparison.OrdinalIgnoreCase) ||
+                fileName.Equals("PulseSetup.exe", StringComparison.OrdinalIgnoreCase) ||
+                fileName.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) ||
+                fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            try
+            {
+                string destFile = Path.Combine(InstallDir, fileName);
+                File.Copy(file, destFile, overwrite: true);
+            }
+            catch { /* ignore lock errors on non-critical files */ }
+        }
 
         // 3. Register via PulseAgent.exe --install
         await RunAgentCommandAsync(agentExeDest, "--install", ct);

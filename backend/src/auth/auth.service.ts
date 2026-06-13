@@ -128,7 +128,7 @@ export class AuthService {
                 await this.usersService.updateCredentials(credentials);
 
                 // Build the reset URL
-                const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:3000');
+                const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'https://pulse.mediterasec.com');
                 resetUrl = `${frontendUrl}/reset-password?token=${rawToken}&email=${encodeURIComponent(email)}`;
 
                 // Send reset email (non-blocking)

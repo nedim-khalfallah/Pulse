@@ -119,7 +119,7 @@ export class WeeklyDigestScheduler {
                 }
 
                 // Send digest HTML to recipients
-                const dashboardUrl = this.configService.get('FRONTEND_URL', 'http://localhost:3000');
+                const dashboardUrl = this.configService.get('FRONTEND_URL', 'https://pulse.mediterasec.com');
                 const html = this.generateDigestHtml(client.name, {
                     totalAlerts,
                     criticalAlerts,
