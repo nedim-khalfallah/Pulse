@@ -228,7 +228,14 @@ namespace PulseUninstaller
                 using (HttpClient client = new HttpClient())
                 {
                     client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-                    string url = $"{apiUrl.TrimEnd('/')}/api/agents/{agentId}/deregister";
+                    
+                    string baseUrl = apiUrl.TrimEnd('/');
+                    if (!baseUrl.Contains("/api/v1"))
+                    {
+                        baseUrl = $"{baseUrl}/api/v1";
+                    }
+                    string url = $"{baseUrl}/agents/{agentId}/deregister";
+                    
                     HttpResponseMessage response = await client.DeleteAsync(url);
                     if (response.IsSuccessStatusCode)
                     {
