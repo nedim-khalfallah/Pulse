@@ -34,7 +34,7 @@ namespace PulseTray
 
         private static async Task<string> GetSSOLinkAsync(int? alertId)
         {
-            string fallbackDashboardUrl = "http://localhost:3000";
+            string fallbackDashboardUrl = "https://pulse.mediterasec.com";
             string agentId = "";
             string apiKey = "";
             string apiUrl = "";

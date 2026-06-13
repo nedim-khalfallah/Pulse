@@ -1029,7 +1029,7 @@ static bool SendPostRequestWithResponse(const std::string& url, const std::strin
 
 static void StartWatchdog(const std::string& agent_path, DWORD agent_pid) {
     std::string dir = agent_path.substr(0, agent_path.find_last_of("\\/"));
-    std::string watchdog_path = dir + "\\pulse-watchdog.exe";
+    std::string watchdog_path = dir + "\\PulseWatchdog.exe";
 
     std::string cmd = "\"" + watchdog_path + "\" --monitor " + std::to_string(agent_pid) + " \"" + agent_path + "\"";
 

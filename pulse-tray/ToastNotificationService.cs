@@ -8,11 +8,11 @@ namespace PulseTray
 {
     public static class ToastNotificationService
     {
-        private static string _dashboardUrl = "http://localhost:3000";
+        private static string _dashboardUrl = "https://pulse.mediterasec.com";
 
         static ToastNotificationService()
         {
-            // Try to resolve the dashboard URL from the agent config if possible
+            // Try to resolve the dashboard URL from the agent config
             try
             {
                 string configPath = @"C:\ProgramData\MediteraSec\Pulse\agent_config.json";
@@ -22,14 +22,13 @@ namespace PulseTray
                     using (var doc = JsonDocument.Parse(json))
                     {
                         var root = doc.RootElement;
-                        // If there is an api_url, we can map it to port 3000 for dashboard
-                        if (root.TryGetProperty("api_url", out var apiProp))
+                        // Read dashboard_url directly — it is set correctly during provisioning
+                        if (root.TryGetProperty("dashboard_url", out var dashProp))
                         {
-                            string url = apiProp.GetString() ?? "";
+                            string url = dashProp.GetString() ?? "";
                             if (!string.IsNullOrEmpty(url))
                             {
-                                var uri = new Uri(url);
-                                _dashboardUrl = $"{uri.Scheme}://{uri.Host}:3000";
+                                _dashboardUrl = url.TrimEnd('/');
                             }
                         }
                     }
@@ -37,7 +36,7 @@ namespace PulseTray
             }
             catch
             {
-                // Fallback to default
+                // Fallback to production URL
             }
 
             // Register Toast Activation Callback
