@@ -172,13 +172,24 @@ public partial class MainWindow : Window
                 NextBtn.Visibility  = Visibility.Collapsed;
                 BackBtn.Visibility  = Visibility.Collapsed;
 
-                // Launch the tray app upon successful setup
+                // Launch the tray app upon successful setup.
+                // The wizard runs elevated (requireAdministrator), so we MUST de-elevate
+                // before launching PulseTray, otherwise it runs as Administrator which:
+                //   - Prevents the tray icon from appearing in the user's notification area
+                //   - Creates an elevated mutex that blocks the startup-key auto-launch
+                // Solution: launch through explorer.exe which runs at the user's normal level.
                 try
                 {
                     string trayPath = System.IO.Path.Combine(Pulse.Setup.Core.Services.ProvisionService.ConfigDir, "PulseTray.exe");
                     if (System.IO.File.Exists(trayPath))
                     {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(trayPath) { UseShellExecute = true });
+                        // explorer.exe ShellExecute de-elevates the launched process to normal user token
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName        = "explorer.exe",
+                            Arguments       = $"\"{trayPath}\"",
+                            UseShellExecute = true,
+                        });
                     }
                 }
                 catch { }

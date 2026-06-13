@@ -11,13 +11,18 @@ namespace PulseTray
         [STAThread]
         static void Main()
         {
-            // Enforce single instance across the user session
-            const string mutexName = @"Global\PulseTrayInstance";
-            _mutex = new Mutex(true, mutexName, out bool isNewInstance);
+            // Enforce single instance within the current user session.
+            // Use Local\ (not Global\) so that an admin-launched instance (from the
+            // wizard's Done step) does not permanently block the per-user startup-key
+            // launch that runs at a lower integrity level after reboot.
+            const string mutexName = @"Local\PulseTrayInstance";
+            bool mutexCreated = false;
+            try { _mutex = new Mutex(true, mutexName, out mutexCreated); }
+            catch { /* ignore access-denied on mutex creation */ }
 
-            if (!isNewInstance)
+            if (!mutexCreated)
             {
-                // Another instance is already running
+                // Another instance is already running in this session — exit silently.
                 return;
             }
 
