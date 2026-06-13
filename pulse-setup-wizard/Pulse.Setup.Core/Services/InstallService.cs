@@ -60,15 +60,57 @@ public sealed class InstallService
             catch { /* ignore lock errors on non-critical files */ }
         }
 
-        // 3. Register via PulseAgent.exe --install
+        // 3. Add Windows Defender exclusions so the agent, watchdog, and tray
+        //    are not blocked by AV when launched from the service context.
+        await AddDefenderExclusionsAsync(ct);
+
+        // 4. Register via PulseAgent.exe --install
         await RunAgentCommandAsync(agentExeDest, "--install", ct);
 
-        // 3.5 Configure automatic service recovery options on failure
+        // 4.5 Configure automatic service recovery options on failure
         await ConfigureServiceRecoveryAsync(ct);
 
-        // 4. Start service
+        // 5. Start service
         await StartServiceAsync(ct);
     }
+
+    /// <summary>
+    /// Adds Windows Defender exclusions for the Pulse install directory and process names.
+    /// Without these exclusions, Defender (and AV products integrated with Defender)
+    /// will block unsigned binaries spawned from the Windows Service in Session 0.
+    /// </summary>
+    private static async Task AddDefenderExclusionsAsync(CancellationToken ct)
+    {
+        string[] commands =
+        [
+            $"Add-MpPreference -ExclusionPath \"{InstallDir}\" -ErrorAction SilentlyContinue",
+            "Add-MpPreference -ExclusionProcess \"PulseAgent.exe\" -ErrorAction SilentlyContinue",
+            "Add-MpPreference -ExclusionProcess \"PulseTray.exe\" -ErrorAction SilentlyContinue",
+            "Add-MpPreference -ExclusionProcess \"PulseWatchdog.exe\" -ErrorAction SilentlyContinue",
+            "Add-MpPreference -ExclusionProcess \"PulseUpdater.exe\" -ErrorAction SilentlyContinue",
+        ];
+
+        foreach (string cmd in commands)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName               = "powershell.exe",
+                    Arguments              = $"-NonInteractive -NoProfile -Command \"{cmd}\"",
+                    UseShellExecute        = false,
+                    CreateNoWindow         = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError  = true,
+                    Verb                   = "runas",
+                };
+                using var proc = System.Diagnostics.Process.Start(psi);
+                if (proc != null) await proc.WaitForExitAsync(ct);
+            }
+            catch { /* ignore — AV exclusions are best-effort */ }
+        }
+    }
+
 
     /// <summary>
     /// Configures the PulseAgent Windows Service to automatically restart after 60 seconds

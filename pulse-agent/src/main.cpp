@@ -1028,24 +1028,51 @@ static bool SendPostRequest(const std::string& url, const std::string& api_key, 
 static bool SendPostRequestWithResponse(const std::string& url, const std::string& api_key, const std::string& json_payload, std::string& out_response);
 
 static void StartWatchdog(const std::string& agent_path, DWORD agent_pid) {
-    std::string dir = agent_path.substr(0, agent_path.find_last_of("\\/"));
-    std::string watchdog_path = dir + "\\PulseWatchdog.exe";
+    // Derive directory from agent path; fall back to hardcoded install dir if empty
+    std::string dir;
+    if (!agent_path.empty()) {
+        size_t sep = agent_path.find_last_of("\\/");
+        if (sep != std::string::npos) {
+            dir = agent_path.substr(0, sep);
+        }
+    }
+    if (dir.empty()) {
+        dir = "C:\\ProgramData\\MediteraSec\\Pulse";
+        WindowsService::LogWarning("[main] agent_path was empty, using hardcoded install dir: " + dir);
+    }
 
-    std::string cmd = "\"" + watchdog_path + "\" --monitor " + std::to_string(agent_pid) + " \"" + agent_path + "\"";
+    std::string watchdog_path = dir + "\\PulseWatchdog.exe";
+    std::string actual_agent  = agent_path.empty()
+        ? (dir + "\\PulseAgent.exe")
+        : agent_path;
+
+    WindowsService::LogInfo("[main] StartWatchdog: watchdog=" + watchdog_path + " agent=" + actual_agent);
+
+    // Verify the watchdog executable exists before trying to launch it
+    DWORD attrs = GetFileAttributesA(watchdog_path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        WindowsService::LogError("[main] PulseWatchdog.exe not found at: " + watchdog_path +
+                                 " (GetLastError=" + std::to_string(GetLastError()) + ")");
+        return;
+    }
+
+    std::string cmd = "\"" + watchdog_path + "\" --monitor " + std::to_string(agent_pid) + " \"" + actual_agent + "\"";
 
     STARTUPINFOA si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
 
+    // Pass the executable path explicitly as lpApplicationName AND in lpCommandLine.
+    // This is more reliable than nullptr + quoted cmdline when running from a Windows Service.
     BOOL success = CreateProcessA(
-        nullptr,
-        const_cast<char*>(cmd.c_str()),
+        watchdog_path.c_str(),          // lpApplicationName  (explicit path)
+        const_cast<char*>(cmd.c_str()), // lpCommandLine       (full quoted cmd)
         nullptr,
         nullptr,
         FALSE,
         CREATE_NO_WINDOW,
         nullptr,
-        nullptr,
+        dir.c_str(),                    // lpCurrentDirectory  (set to install dir)
         &si,
         &pi
     );
@@ -1055,9 +1082,12 @@ static void StartWatchdog(const std::string& agent_path, DWORD agent_pid) {
         CloseHandle(pi.hThread);
         WindowsService::LogInfo("[main] Watchdog process started successfully. PID: " + std::to_string(pi.dwProcessId));
     } else {
-        WindowsService::LogError("[main] Failed to start watchdog process: " + std::to_string(GetLastError()));
+        DWORD err = GetLastError();
+        WindowsService::LogError("[main] Failed to start watchdog process: " + std::to_string(err) +
+                                 " path=" + watchdog_path);
     }
 }
+
 
 static void WatchdogMonitorLoop() {
     char agent_path[MAX_PATH]{};
