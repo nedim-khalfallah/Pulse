@@ -36,6 +36,7 @@ import { ProvisionAgentDto } from './dto/provision-agent.dto';
 import { UpdateCheckQueryDto } from './dto/update-check-query.dto';
 import { GenerateTokenDto } from './dto/generate-token.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { JwtOrApiKeyGuard } from '../auth/guards/jwt-or-api-key.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { SensorsService } from '../sensors/sensors.service';
 import { SensorType } from '../sensors/dto/register-sensor.dto';
@@ -325,14 +326,16 @@ export class AgentsController {
     }
 
     @Post(':agentId/notification-filter')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtOrApiKeyGuard)
     @HttpCode(HttpStatus.OK)
     @ApiOperation({ summary: 'Update notification filter preferences for an agent' })
     async setNotificationFilter(
         @Param('agentId') agentId: string,
-        @Body() filterDto: { show_critical: boolean; show_high: boolean; show_medium: boolean; show_low: boolean }
+        @Body() filterDto: { show_critical: boolean; show_high: boolean; show_medium: boolean; show_low: boolean },
+        @Request() req: any
     ) {
-        return this.agentsService.setNotificationFilter(agentId, filterDto);
+        const clientId = req.user?.clientId || req.client?.id;
+        return this.agentsService.setNotificationFilter(agentId, filterDto, clientId ? String(clientId) : undefined);
     }
 
     @Post(':agentId/dashboard-link')

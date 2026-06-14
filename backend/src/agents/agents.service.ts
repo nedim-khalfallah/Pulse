@@ -4,6 +4,7 @@ import {
     BadRequestException,
     Logger,
     NotFoundException,
+    ForbiddenException,
     OnModuleInit,
     OnModuleDestroy,
 } from '@nestjs/common';
@@ -960,7 +961,8 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
 
     async setNotificationFilter(
         agentId: string,
-        filter: { show_critical: boolean; show_high: boolean; show_medium: boolean; show_low: boolean }
+        filter: { show_critical: boolean; show_high: boolean; show_medium: boolean; show_low: boolean },
+        clientId?: string
     ) {
         const sensor = await this.sensorRepo.findOne({
             where: [
@@ -970,6 +972,10 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         });
         if (!sensor) {
             throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+
+        if (clientId && String(sensor.clientId) !== String(clientId)) {
+            throw new ForbiddenException('You do not have permission to modify this sensor');
         }
 
         const metadataRepo = this.sensorRepo.manager.getRepository(SensorMetadata);

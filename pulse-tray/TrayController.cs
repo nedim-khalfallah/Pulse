@@ -63,7 +63,7 @@ namespace PulseTray
             _notifyIcon = new NotifyIcon
             {
                 Icon = InactiveIcon,
-                Text = "VetraGuard Pulse — Connecting to agent...",
+                Text = "Pulse — Connecting to agent...",
                 Visible = true
             };
 
@@ -175,6 +175,21 @@ namespace PulseTray
             catch { }
         }
 
+        private void SyncNotificationPrefs()
+        {
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                try
+                {
+                    await DashboardLinkService.SyncNotificationFilterAsync(_showCritical, _showHigh, _showMedium, _showLow);
+                }
+                catch (Exception ex)
+                {
+                    Program.WriteLog($"SyncNotificationPrefs failed: {ex.Message}");
+                }
+            });
+        }
+
         private void LoadAgentConfig()
         {
             try
@@ -201,7 +216,7 @@ namespace PulseTray
             var menu = new ContextMenuStrip();
 
             // Header info
-            var header = new ToolStripMenuItem($"🛡 VetraGuard Pulse v{_agentVersion}") { Enabled = false };
+            var header = new ToolStripMenuItem($"🛡 Pulse v{_agentVersion}") { Enabled = false };
             header.Font = new Font(header.Font, FontStyle.Bold);
             menu.Items.Add(header);
 
@@ -227,10 +242,10 @@ namespace PulseTray
             // Alert level checkboxes submenu
             var alertSubmenu = new ToolStripMenuItem("Alert Notifications");
             
-            var critItem = new ToolStripMenuItem("Critical Alerts", null, (s, e) => { _showCritical = !_showCritical; SavePrefs(); RebuildContextMenu(); }) { Checked = _showCritical, CheckOnClick = true };
-            var highItem = new ToolStripMenuItem("High Severity", null, (s, e) => { _showHigh = !_showHigh; SavePrefs(); RebuildContextMenu(); }) { Checked = _showHigh, CheckOnClick = true };
-            var medItem = new ToolStripMenuItem("Medium Severity", null, (s, e) => { _showMedium = !_showMedium; SavePrefs(); RebuildContextMenu(); }) { Checked = _showMedium, CheckOnClick = true };
-            var lowItem = new ToolStripMenuItem("Low Severity", null, (s, e) => { _showLow = !_showLow; SavePrefs(); RebuildContextMenu(); }) { Checked = _showLow, CheckOnClick = true };
+            var critItem = new ToolStripMenuItem("Critical Alerts", null, (s, e) => { _showCritical = !_showCritical; SavePrefs(); SyncNotificationPrefs(); RebuildContextMenu(); }) { Checked = _showCritical, CheckOnClick = true };
+            var highItem = new ToolStripMenuItem("High Severity", null, (s, e) => { _showHigh = !_showHigh; SavePrefs(); SyncNotificationPrefs(); RebuildContextMenu(); }) { Checked = _showHigh, CheckOnClick = true };
+            var medItem = new ToolStripMenuItem("Medium Severity", null, (s, e) => { _showMedium = !_showMedium; SavePrefs(); SyncNotificationPrefs(); RebuildContextMenu(); }) { Checked = _showMedium, CheckOnClick = true };
+            var lowItem = new ToolStripMenuItem("Low Severity", null, (s, e) => { _showLow = !_showLow; SavePrefs(); SyncNotificationPrefs(); RebuildContextMenu(); }) { Checked = _showLow, CheckOnClick = true };
 
             alertSubmenu.DropDownItems.Add(critItem);
             alertSubmenu.DropDownItems.Add(highItem);
@@ -255,7 +270,7 @@ namespace PulseTray
         private void UpdateTrayState()
         {
             Icon newIcon = InactiveIcon;
-            string tooltip = "VetraGuard Pulse — Connecting to agent...";
+            string tooltip = "Pulse — Connecting to agent...";
 
             if (_agentConnected)
             {
@@ -263,38 +278,38 @@ namespace PulseTray
                 {
                     case "protected":
                         newIcon = ProtectedIcon;
-                        tooltip = "VetraGuard Pulse — Protected";
+                        tooltip = "Pulse — Protected";
                         break;
                     case "alert":
                         newIcon = WarningIcon;
-                        tooltip = "VetraGuard Pulse — Warning: Threats Detected";
+                        tooltip = "Pulse — Warning: Threats Detected";
                         break;
                     case "critical":
                         newIcon = AlertIcon;
-                        tooltip = "VetraGuard Pulse — Critical Security Alert!";
+                        tooltip = "Pulse — Critical Security Alert!";
                         break;
                     case "suspended":
                         newIcon = SuspendedIcon;
-                        tooltip = "VetraGuard Pulse — Protection Suspended";
+                        tooltip = "Pulse — Protection Suspended";
                         break;
                     case "inactive":
                         newIcon = InactiveIcon;
-                        tooltip = "VetraGuard Pulse — Protection Paused";
+                        tooltip = "Pulse — Protection Paused";
                         break;
                     case "grace_period":
                         newIcon = WarningIcon;
-                        tooltip = $"VetraGuard Pulse — Warning: Subscription Expiring Soon ({_daysRemaining} days left)";
+                        tooltip = $"Pulse — Warning: Subscription Expiring Soon ({_daysRemaining} days left)";
                         break;
                     default:
                         newIcon = InactiveIcon;
-                        tooltip = "VetraGuard Pulse — Status Unknown";
+                        tooltip = "Pulse — Status Unknown";
                         break;
                 }
             }
             else
             {
                 newIcon = InactiveIcon;
-                tooltip = "VetraGuard Pulse — Agent Service Offline";
+                tooltip = "Pulse — Agent Service Offline";
             }
 
             _notifyIcon.Icon = newIcon;
@@ -317,18 +332,21 @@ namespace PulseTray
 
         private void HandleConnected() => RunOnUi(() =>
         {
+            Program.WriteLog("IPC client connected to agent pipe.");
             _agentConnected = true;
             UpdateTrayState();
         });
 
         private void HandleDisconnected() => RunOnUi(() =>
         {
+            Program.WriteLog("IPC client disconnected from agent pipe.");
             _agentConnected = false;
             UpdateTrayState();
         });
 
         private void HandleStatusUpdate(string status) => RunOnUi(() =>
         {
+            Program.WriteLog($"Status update received: {status}");
             _status = status.ToLower();
             UpdateTrayState();
         });
@@ -342,6 +360,8 @@ namespace PulseTray
                 string title = root.TryGetProperty("title", out var titleProp) ? titleProp.GetString() ?? "Security Notice" : "Security Notice";
                 string desc = root.TryGetProperty("description", out var descProp) ? descProp.GetString() ?? "" : "";
 
+                Program.WriteLog($"New alert received: Id={alertId}, Severity={severity}, Title='{title}'");
+
                 // Apply severity filtering
                 bool shouldShow = severity.ToLower() switch
                 {
@@ -351,6 +371,8 @@ namespace PulseTray
                     "low" => _showLow,
                     _ => false
                 };
+
+                Program.WriteLog($"Alert filtering: shouldShow={shouldShow} (filters: crit={_showCritical}, high={_showHigh}, med={_showMedium}, low={_showLow})");
 
                 if (shouldShow)
                 {
@@ -369,7 +391,10 @@ namespace PulseTray
                     UpdateTrayState();
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"HandleNewAlert failed: {ex.Message}");
+            }
         });
 
         private void HandleSuspended(string reason, string message) => RunOnUi(() =>
@@ -405,12 +430,12 @@ namespace PulseTray
 
         private void ShowAboutDialog()
         {
-            string info = $"VetraGuard Pulse Agent\n" +
+            string info = $"Pulse Agent\n" +
                           $"Version: {_agentVersion}\n" +
                           $"Tenant Workspace: {_tenantId}\n" +
                           $"Protection Status: {_status.ToUpper()}\n\n" +
                           $"© 2026 MediteraSec. All rights reserved.";
-            MessageBox.Show(info, "About VetraGuard Pulse", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(info, "About Pulse", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void ExitApp()

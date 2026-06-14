@@ -3,122 +3,151 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Toolkit.Uwp.Notifications;
+using Microsoft.Win32;
 
 namespace PulseTray
 {
     public static class ToastNotificationService
     {
+        private const string Aumid = "MediteraSec.PulseTray";
         private static string _dashboardUrl = "https://pulse.mediterasec.com";
 
         static ToastNotificationService()
         {
-            // Try to resolve the dashboard URL from the agent config
+            // 1. Register AUMID in the registry so Windows can route toasts to this process.
+            //    This is required for unpackaged Win32 apps — without it Windows silently
+            //    discards every toast even though the builder's .Show() call succeeds.
+            EnsureAumidRegistered();
+
+            // 2. Read dashboard URL from agent config
             try
             {
                 string configPath = @"C:\ProgramData\MediteraSec\Pulse\agent_config.json";
                 if (File.Exists(configPath))
                 {
-                    string json = File.ReadAllText(configPath);
-                    using (var doc = JsonDocument.Parse(json))
+                    using var doc = JsonDocument.Parse(File.ReadAllText(configPath));
+                    if (doc.RootElement.TryGetProperty("dashboard_url", out var p))
                     {
-                        var root = doc.RootElement;
-                        // Read dashboard_url directly — it is set correctly during provisioning
-                        if (root.TryGetProperty("dashboard_url", out var dashProp))
-                        {
-                            string url = dashProp.GetString() ?? "";
-                            if (!string.IsNullOrEmpty(url))
-                            {
-                                _dashboardUrl = url.TrimEnd('/');
-                            }
-                        }
+                        string url = p.GetString() ?? "";
+                        if (!string.IsNullOrEmpty(url))
+                            _dashboardUrl = url.TrimEnd('/');
                     }
                 }
             }
-            catch
-            {
-                // Fallback to production URL
-            }
+            catch { }
 
-            // Register Toast Activation Callback
+            // 3. Wire up toast action callbacks
             ToastNotificationManagerCompat.OnActivated += toastArgs =>
             {
-                // Executed in background thread when toast is clicked
-                string args = toastArgs.Argument;
-                if (args.StartsWith("action=view_alert"))
+                string args = toastArgs.Argument ?? "";
+                try
                 {
-                    try
+                    if (args.StartsWith("action=view_alert"))
                     {
-                        var queryParams = System.Web.HttpUtility.ParseQueryString(args);
-                        string? alertIdStr = queryParams["alert_id"];
-                        if (int.TryParse(alertIdStr, out int alertId))
-                        {
-                            _ = DashboardLinkService.OpenAlertAsync(alertId);
-                        }
+                        var qs = System.Web.HttpUtility.ParseQueryString(args);
+                        if (int.TryParse(qs["alert_id"], out int id))
+                            _ = DashboardLinkService.OpenAlertAsync(id);
                         else
-                        {
                             _ = DashboardLinkService.OpenDashboardAsync();
-                        }
                     }
-                    catch
+                    else if (args.Contains("contact_support"))
                     {
-                        // Ignore
+                        Process.Start(new ProcessStartInfo($"{_dashboardUrl}/support")
+                            { UseShellExecute = true });
                     }
                 }
-                else if (args == "action=contact_support")
-                {
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo($"{_dashboardUrl}/support") { UseShellExecute = true });
-                    }
-                    catch
-                    {
-                        // Ignore
-                    }
-                }
+                catch { }
             };
         }
 
+        // ── AUMID bootstrap ────────────────────────────────────────────────────
+
+        internal static void EnsureAumidRegistered()
+        {
+            try
+            {
+                const string regPath = @"SOFTWARE\Classes\AppUserModelId\" + Aumid;
+                using var key = Registry.CurrentUser.CreateSubKey(regPath, true);
+                key?.SetValue("DisplayName", "Pulse");
+                key?.SetValue("IconUri",
+                    @"C:\ProgramData\MediteraSec\Pulse\PulseTray.exe");
+            }
+            catch { }
+        }
+
+        // ── Public API ─────────────────────────────────────────────────────────
+
         public static void ShowAlert(int alertId, string severity, string title, string description)
         {
-            new ToastContentBuilder()
-                .AddHeader("VgAlerts", "VetraGuard Pulse Alert", "action=view_alerts")
-                .AddText($"⚠️ {severity.ToUpper()} SECURITY ALERT")
-                .AddText(title)
-                .AddText(description)
-                .AddButton(new ToastButton("View Details", $"action=view_alert&alert_id={alertId}")
+            try
+            {
+                string icon = severity.ToLower() switch
                 {
-                    ActivationType = ToastActivationType.Foreground
-                })
-                .AddButton(new ToastButtonDismiss("Dismiss"))
-                .Show();
+                    "critical" => "🔴",
+                    "high"     => "🟠",
+                    "medium"   => "🟡",
+                    _          => "🔵"
+                };
+
+                new ToastContentBuilder()
+                    .AddText($"{icon} {severity.ToUpper()} SECURITY ALERT")
+                    .AddText(title)
+                    .AddText(description)
+                    .AddButton(new ToastButton("View Details",
+                        $"action=view_alert&alert_id={alertId}")
+                    {
+                        ActivationType = ToastActivationType.Foreground
+                    })
+                    .AddButton(new ToastButtonDismiss("Dismiss"))
+                    .Show(toast =>
+                    {
+                        toast.Tag   = $"alert-{alertId}";
+                        toast.Group = "pulse-alerts";
+                    });
+
+                Program.WriteLog($"Toast shown for alert {alertId} ({severity})");
+            }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"ShowAlert failed: {ex.Message}");
+            }
         }
 
         public static void ShowSuspension(string reason, string message)
         {
-            new ToastContentBuilder()
-                .AddHeader("VgStatus", "VetraGuard Protection Status", "action=status")
-                .AddText("🔒 PROTECTION SUSPENDED")
-                .AddText(string.IsNullOrEmpty(message) ? "Your organization's subscription is inactive. Protection has been paused." : message)
-                .AddButton(new ToastButton("Contact Support", "action=contact_support")
-                {
-                    ActivationType = ToastActivationType.Foreground
-                })
-                .AddButton(new ToastButtonDismiss("Dismiss"))
-                .Show();
+            try
+            {
+                new ToastContentBuilder()
+                    .AddText("🔒 PROTECTION SUSPENDED")
+                    .AddText(string.IsNullOrEmpty(message)
+                        ? "Your organization's subscription is inactive. Protection has been paused."
+                        : message)
+                    .AddButton(new ToastButton("Contact Support", "action=contact_support")
+                    {
+                        ActivationType = ToastActivationType.Foreground
+                    })
+                    .AddButton(new ToastButtonDismiss("Dismiss"))
+                    .Show();
+            }
+            catch { }
         }
 
         public static void ShowGracePeriod(int daysRemaining)
         {
-            new ToastContentBuilder()
-                .AddHeader("VgStatus", "VetraGuard Protection Status", "action=status")
-                .AddText("⚠️ SUBSCRIPTION WARNING")
-                .AddText($"Your organization's subscription expires in {daysRemaining} days. Contact your IT administrator to renew.")
-                .AddButton(new ToastButton("Renew Now", "action=contact_support")
-                {
-                    ActivationType = ToastActivationType.Foreground
-                })
-                .AddButton(new ToastButtonDismiss("Dismiss"))
-                .Show();
+            try
+            {
+                new ToastContentBuilder()
+                    .AddText("⚠️ SUBSCRIPTION WARNING")
+                    .AddText($"Your organization's subscription expires in {daysRemaining} days. " +
+                             "Contact your IT administrator to renew.")
+                    .AddButton(new ToastButton("Renew Now", "action=contact_support")
+                    {
+                        ActivationType = ToastActivationType.Foreground
+                    })
+                    .AddButton(new ToastButtonDismiss("Dismiss"))
+                    .Show();
+            }
+            catch { }
         }
     }
 }

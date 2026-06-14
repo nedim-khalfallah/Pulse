@@ -86,11 +86,17 @@ namespace PulseTray
         {
             try
             {
+                Program.WriteLog($"Raw IPC message received: {jsonStr}");
                 using (var doc = JsonDocument.Parse(jsonStr))
                 {
                     var root = doc.RootElement;
-                    if (!root.TryGetProperty("event", out var eventProp)) return;
+                    if (!root.TryGetProperty("event", out var eventProp)) 
+                    {
+                        Program.WriteLog("IPC message missing 'event' property.");
+                        return;
+                    }
                     string eventName = eventProp.GetString() ?? "";
+                    Program.WriteLog($"IPC event parsed: {eventName}");
 
                     switch (eventName)
                     {
@@ -128,9 +134,9 @@ namespace PulseTray
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Muted parsing exceptions for corrupted messages
+                Program.WriteLog($"ProcessMessage failed: {ex.Message}. Raw string: {jsonStr}");
             }
         }
     }

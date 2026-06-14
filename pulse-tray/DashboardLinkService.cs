@@ -26,6 +26,94 @@ namespace PulseTray
             OpenUrl(ssoUrl);
         }
 
+        public static async Task SyncNotificationFilterAsync(bool showCritical, bool showHigh, bool showMedium, bool showLow)
+        {
+            string agentId = "";
+            string apiKey = "";
+            string apiUrl = "";
+
+            try
+            {
+                if (File.Exists(ConfigPath))
+                {
+                    string json = await File.ReadAllTextAsync(ConfigPath);
+                    using (var doc = JsonDocument.Parse(json))
+                    {
+                        var root = doc.RootElement;
+                        if (root.TryGetProperty("agent_id", out var idProp))
+                        {
+                            agentId = idProp.GetString() ?? "";
+                        }
+                        if (root.TryGetProperty("api_key", out var keyProp))
+                        {
+                            apiKey = keyProp.GetString() ?? "";
+                        }
+                        if (root.TryGetProperty("api_url", out var apiProp))
+                        {
+                            apiUrl = apiProp.GetString() ?? "";
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"Failed to parse agent config in SyncNotificationFilterAsync: {ex.Message}");
+            }
+
+            if (string.IsNullOrEmpty(apiUrl))
+            {
+                apiUrl = "http://localhost:3001";
+            }
+            apiUrl = apiUrl.TrimEnd('/');
+
+            if (string.IsNullOrEmpty(agentId) || string.IsNullOrEmpty(apiKey))
+            {
+                Program.WriteLog("SyncNotificationFilterAsync: Missing agentId or apiKey, skipping sync.");
+                return;
+            }
+
+            try
+            {
+                string requestUrl = $"{apiUrl}/api/v1/agents/{agentId}/notification-filter";
+                
+                if (apiUrl.Contains("localhost") || apiUrl.Contains("127.0.0.1"))
+                {
+                    System.Net.ServicePointManager.ServerCertificateValidationCallback = (s, cert, chain, ssl) => true;
+                }
+
+                using (var request = new HttpRequestMessage(HttpMethod.Post, requestUrl))
+                {
+                    request.Headers.Add("X-API-Key", apiKey);
+                    
+                    var payloadObj = new
+                    {
+                        show_critical = showCritical,
+                        show_high = showHigh,
+                        show_medium = showMedium,
+                        show_low = showLow
+                    };
+                    string payload = JsonSerializer.Serialize(payloadObj);
+                    request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+                    using (var response = await _httpClient.SendAsync(request))
+                    {
+                        if (response.IsSuccessStatusCode)
+                        {
+                            Program.WriteLog("SyncNotificationFilterAsync: Successfully synchronized filters with backend.");
+                        }
+                        else
+                        {
+                            Program.WriteLog($"SyncNotificationFilterAsync: Backend returned error status code: {response.StatusCode}");
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"SyncNotificationFilterAsync: Failed to sync with backend: {ex.Message}");
+            }
+        }
+
         public static async Task OpenAlertAsync(int alertId)
         {
             string ssoUrl = await GetSSOLinkAsync(alertId);

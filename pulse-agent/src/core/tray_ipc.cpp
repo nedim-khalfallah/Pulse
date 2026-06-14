@@ -36,6 +36,7 @@ void TrayIpcServer::Stop() {
 void TrayIpcServer::SendMessage(const std::string& message) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_clientConnected || m_pipeHandle == INVALID_HANDLE_VALUE) {
+        WindowsService::LogWarning("[TrayIpc] Skip SendMessage: client not connected");
         return;
     }
 
@@ -50,16 +51,18 @@ void TrayIpcServer::SendMessage(const std::string& message) {
     );
 
     if (!success) {
-        // Write failed, assume client disconnected
+        WindowsService::LogError("[TrayIpc] WriteFile failed, disconnecting client. Error: " + std::to_string(GetLastError()));
         m_clientConnected = false;
         DisconnectNamedPipe(m_pipeHandle);
+    } else {
+        WindowsService::LogInfo("[TrayIpc] Successfully wrote " + std::to_string(bytesWritten) + " bytes to client");
     }
 }
 
 void TrayIpcServer::RunServer() {
+    WindowsService::LogInfo("[TrayIpc] Server thread started");
     while (m_running) {
         // Construct Security Attributes using SDDL to grant Authenticated Users connection rights
-        // "D:(A;;GRGW;;;AU)" -> Allow Generic Read / Generic Write to Authenticated Users
         SECURITY_ATTRIBUTES sa{};
         sa.nLength = sizeof(sa);
         sa.bInheritHandle = FALSE;
@@ -72,6 +75,8 @@ void TrayIpcServer::RunServer() {
             nullptr
         )) {
             sa.lpSecurityDescriptor = pSD;
+        } else {
+            WindowsService::LogError("[TrayIpc] ConvertStringSecurityDescriptorToSecurityDescriptorA failed. Error: " + std::to_string(GetLastError()));
         }
 
         m_pipeHandle = CreateNamedPipeA(
@@ -90,26 +95,36 @@ void TrayIpcServer::RunServer() {
         }
 
         if (m_pipeHandle == INVALID_HANDLE_VALUE) {
+            WindowsService::LogError("[TrayIpc] CreateNamedPipeA failed. Error: " + std::to_string(GetLastError()));
             std::this_thread::sleep_for(std::chrono::seconds(2));
             continue;
         }
+
+        WindowsService::LogInfo("[TrayIpc] Named pipe created. Waiting for client to connect...");
 
         // Wait for client connection (blocks until client connects or stop closes the handle)
         BOOL connected = ConnectNamedPipe(m_pipeHandle, nullptr) ?
             TRUE : (GetLastError() == ERROR_PIPE_CONNECTED);
 
         if (connected && m_running) {
+            WindowsService::LogInfo("[TrayIpc] Client connected successfully!");
             m_clientConnected = true;
             
             // Loop while client remains connected and server is running
             while (m_clientConnected && m_running) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
             }
+            WindowsService::LogInfo("[TrayIpc] Client loop exited. m_clientConnected=" + std::to_string(m_clientConnected));
         } else {
+            WindowsService::LogWarning("[TrayIpc] ConnectNamedPipe returned false/aborted. Error: " + std::to_string(GetLastError()));
+        }
+
+        if (m_pipeHandle != INVALID_HANDLE_VALUE) {
             CloseHandle(m_pipeHandle);
             m_pipeHandle = INVALID_HANDLE_VALUE;
         }
     }
+    WindowsService::LogInfo("[TrayIpc] Server thread exiting");
 }
 
 } // namespace pulse
