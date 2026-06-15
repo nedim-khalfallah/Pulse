@@ -1,9 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID, IsString, Matches } from 'class-validator';
+import { IsString, Matches } from 'class-validator';
 
 export class UpdateCheckQueryDto {
-    @ApiProperty({ description: 'Agent UUID returned from provisioning', example: 'f47ac10b-58cc-4372-a567-0e02b2c3d479' })
-    @IsUUID()
+    @ApiProperty({ description: 'Agent serial number or UUID', example: 'agent-nxgac4kn' })
+    @IsString()
     agent_id: string;
 
     @ApiProperty({ description: 'Current installed version', example: '1.0.0' })

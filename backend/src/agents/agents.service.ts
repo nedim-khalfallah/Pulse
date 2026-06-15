@@ -115,10 +115,18 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
                         delete eventData.ts;
                         delete eventData.event;
 
+                        const sensor = await this.sensorRepo.findOne({
+                            where: [
+                                { serialNumber: `pulse-agent-${agentId}` },
+                                { serialNumber: agentId }
+                            ]
+                        });
+                        const dbSensorId = sensor ? sensor.serialNumber : `pulse-agent-${agentId}`;
+
                         await this.dataSource.query(
                             `INSERT INTO sensor_audit_logs (sensor_id, event_type, event_data, occurred_at) VALUES ($1, $2, $3, $4)`,
                             [
-                                `pulse-agent-${agentId}`,
+                                dbSensorId,
                                 eventType,
                                 JSON.stringify(eventData),
                                 payload.ts ? new Date(payload.ts) : new Date(),
@@ -314,7 +322,12 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
 
         // Retrieve sensor and client features if possible to resolve version locks
         let maxAllowedVersion = 'latest';
-        const sensor = await this.sensorRepo.findOne({ where: { serialNumber: `pulse-agent-${agentId}` } });
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
         if (sensor) {
             const client = await this.sensorRepo.manager.getRepository('clients').findOne({
                 where: { id: sensor.clientId },
@@ -1093,10 +1106,11 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
     }
 
     async rotateCredentials(agentId: string, clientId: number): Promise<{ mqtt_username: string; mqtt_password: string }> {
-        // 1. Find the sensor
-        const serialNumber = `pulse-agent-${agentId}`;
         const sensor = await this.sensorRepo.findOne({
-            where: { serialNumber, clientId: String(clientId) }
+            where: [
+                { serialNumber: `pulse-agent-${agentId}`, clientId: String(clientId) },
+                { serialNumber: agentId, clientId: String(clientId) }
+            ]
         });
         if (!sensor) {
             throw new NotFoundException(`Sensor ${agentId} not found under this client`);
