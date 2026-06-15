@@ -100,6 +100,41 @@ export default function AlertsPage() {
         fetchAlerts();
     }, [fetchAlerts]);
 
+    // Handle routing to a specific alert detail on load
+    useEffect(() => {
+        if (isLoading || alerts.length === 0) return;
+        const urlParams = new URLSearchParams(window.location.search);
+        const alertIdParam = urlParams.get('alertId') || urlParams.get('id');
+        if (alertIdParam) {
+            const cleanUpUrl = () => {
+                urlParams.delete('alertId');
+                urlParams.delete('id');
+                const cleanParams = urlParams.toString();
+                const cleanUrl = window.location.pathname + (cleanParams ? `?${cleanParams}` : '') + window.location.hash;
+                window.history.replaceState({}, document.title, cleanUrl);
+            };
+
+            const matched = alerts.find(a => String(a.id) === alertIdParam);
+            if (matched) {
+                setSelectedAlert(matched);
+                cleanUpUrl();
+            } else {
+                // If it's not in the loaded list, fetch it by ID
+                alertsService.getAlertById(alertIdParam).then(fetchedAlert => {
+                    if (fetchedAlert) {
+                        setAlerts(prev => [fetchedAlert, ...prev]);
+                        setSelectedAlert(fetchedAlert);
+                    }
+                    cleanUpUrl();
+                }).catch(err => {
+                    console.error('Failed to fetch specific alert:', err);
+                    cleanUpUrl();
+                });
+            }
+        }
+    }, [isLoading, alerts]);
+
+
     // WebSocket real-time alerts pipeline
     useEffect(() => {
         const token = getToken();

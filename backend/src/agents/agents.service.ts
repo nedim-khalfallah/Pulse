@@ -1058,7 +1058,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         const dashboardBase = this.configService.get<string>('FRONTEND_URL') || 'https://pulse.mediterasec.com';
         let url = `${dashboardBase}/login?token=${encodeURIComponent(token)}`;
         if (alertId) {
-            url += `&redirect=${encodeURIComponent(`/alerts/${alertId}`)}`;
+            url += `&redirect=${encodeURIComponent(`/alerts?alertId=${alertId}`)}`;
         }
 
         this.logger.log(`Generated SSO dashboard link for agent ${agentId} under client ${client.name}`);

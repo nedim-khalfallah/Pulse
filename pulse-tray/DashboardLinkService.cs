@@ -170,8 +170,8 @@ namespace PulseTray
             if (string.IsNullOrEmpty(agentId) || string.IsNullOrEmpty(apiKey))
             {
                 return alertId.HasValue 
-                    ? $"{fallbackDashboardUrl}/alerts/{alertId.Value}" 
-                    : fallbackDashboardUrl;
+                    ? $"{fallbackDashboardUrl}/alerts?alertId={alertId.Value}" 
+                    : $"{fallbackDashboardUrl}/alerts";
             }
 
             try
@@ -229,8 +229,8 @@ namespace PulseTray
 
             // Fallback if HTTP call fails
             return alertId.HasValue 
-                ? $"{fallbackDashboardUrl}/alerts/{alertId.Value}" 
-                : fallbackDashboardUrl;
+                ? $"{fallbackDashboardUrl}/alerts?alertId={alertId.Value}" 
+                : $"{fallbackDashboardUrl}/alerts";
         }
 
         private static void OpenUrl(string url)

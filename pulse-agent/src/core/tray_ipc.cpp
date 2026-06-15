@@ -110,9 +110,17 @@ void TrayIpcServer::RunServer() {
             WindowsService::LogInfo("[TrayIpc] Client connected successfully!");
             m_clientConnected = true;
             
+            int heartbeatCounter = 0;
             // Loop while client remains connected and server is running
             while (m_clientConnected && m_running) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                
+                heartbeatCounter++;
+                if (heartbeatCounter >= 25) { // Every 5 seconds (25 * 200ms)
+                    heartbeatCounter = 0;
+                    // Send a lightweight ping message to verify connection
+                    SendMessage("{\"event\":\"ping\"}");
+                }
             }
             WindowsService::LogInfo("[TrayIpc] Client loop exited. m_clientConnected=" + std::to_string(m_clientConnected));
         } else {

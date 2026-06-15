@@ -77,6 +77,51 @@ namespace PulseTray
 
         // ── Public API ─────────────────────────────────────────────────────────
 
+        private static string CleanMarkdown(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+
+            var lines = text.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+            var resultLines = new System.Collections.Generic.List<string>();
+
+            foreach (var line in lines)
+            {
+                string cleaned = line.Trim();
+
+                // Skip horizontal rules
+                if (cleaned.StartsWith("---") || cleaned.StartsWith("***"))
+                    continue;
+
+                // Skip code block boundaries (e.g. ```bash)
+                if (cleaned.StartsWith("```"))
+                    continue;
+
+                // Remove header indicators (e.g. ###)
+                if (cleaned.StartsWith("#"))
+                {
+                    cleaned = cleaned.TrimStart('#').Trim();
+                }
+
+                // Remove bullet list indicators and format with bullet point
+                if (cleaned.StartsWith("* ") || cleaned.StartsWith("- ") || cleaned.StartsWith("+ "))
+                {
+                    cleaned = "• " + cleaned.Substring(2).Trim();
+                }
+
+                // Strip bold, italic, and inline code markers
+                cleaned = cleaned.Replace("**", "").Replace("__", "");
+                cleaned = cleaned.Replace("*", "").Replace("_", "");
+                cleaned = cleaned.Replace("`", "");
+
+                if (!string.IsNullOrEmpty(cleaned))
+                {
+                    resultLines.Add(cleaned);
+                }
+            }
+
+            return string.Join("\n", resultLines);
+        }
+
         public static void ShowAlert(int alertId, string severity, string title, string description)
         {
             try
@@ -89,11 +134,13 @@ namespace PulseTray
                     _          => "🔵"
                 };
 
+                string cleanedDesc = CleanMarkdown(description);
+
                 new ToastContentBuilder()
                     .AddText($"{icon} {severity.ToUpper()} SECURITY ALERT")
                     .AddText(title)
-                    .AddText(description)
-                    .AddButton(new ToastButton("View Details",
+                    .AddText(cleanedDesc)
+                    .AddButton(new ToastButton("See More",
                         $"action=view_alert&alert_id={alertId}")
                     {
                         ActivationType = ToastActivationType.Foreground

@@ -238,7 +238,7 @@ describe('AgentsService - checkMqttAcl', () => {
             const result = await service.generateDashboardLink('42', 'test-client', 'agent-abc', 999);
 
             expect(result.url).toContain('http://localhost:3000/login?token=');
-            expect(result.url).toContain('redirect=%2Falerts%2F999');
+            expect(result.url).toContain('redirect=%2Falerts%3FalertId%3D999');
         });
     });
 });

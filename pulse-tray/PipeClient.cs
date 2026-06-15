@@ -86,6 +86,10 @@ namespace PulseTray
         {
             try
             {
+                if (jsonStr.Contains("\"event\":\"ping\"") || jsonStr.Contains("\"event\":\"ping\""))
+                {
+                    return; // Silent discard
+                }
                 Program.WriteLog($"Raw IPC message received: {jsonStr}");
                 using (var doc = JsonDocument.Parse(jsonStr))
                 {
