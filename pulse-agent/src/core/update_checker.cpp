@@ -6,6 +6,8 @@
 #include <sstream>
 #include <windows.h>
 #include <winhttp.h>
+#include <thread>
+#include <chrono>
 
 #pragma comment(lib, "winhttp.lib")
 
@@ -29,7 +31,17 @@ UpdateChecker::UpdateChecker(const std::string& agent_id,
                              const std::string& backend_url)
     : agent_id_(agent_id),
       current_version_(current_version),
-      backend_url_(backend_url) {}
+      backend_url_(backend_url)
+{
+    // Warn early if PulseUpdater.exe is missing — OTA will silently fail without it
+    if (GetFileAttributesA(UPDATER_PATH) == INVALID_FILE_ATTRIBUTES) {
+        WindowsService::LogWarning(
+            std::string("[UpdateChecker] WARNING: PulseUpdater.exe not found at ") +
+            UPDATER_PATH +
+            ". OTA self-update will be disabled until the file is present. "
+            "Re-download the setup package or copy PulseUpdater.exe manually.");
+    }
+}
 
 // ── Public: polling flow ──────────────────────────────────────────────────────
 
@@ -136,7 +148,9 @@ bool UpdateChecker::ApplyCommandUpdate(const std::string& version,
 
 bool UpdateChecker::DownloadFile(const std::string& url,
                                   const std::string& dest_path) {
-    // Re-use same WinHTTP pattern as CheckAndApply but write to file
+    static const int MAX_ATTEMPTS       = 3;
+    static const int BACKOFF_SECONDS[3] = {5, 15, 45};
+
     std::wstring wurl(url.begin(), url.end());
     URL_COMPONENTS comp{};
     comp.dwStructSize = sizeof(comp);
@@ -145,39 +159,83 @@ bool UpdateChecker::DownloadFile(const std::string& url,
     comp.lpszUrlPath  = path; comp.dwUrlPathLength  = 512;
     WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &comp);
 
-    HINTERNET session = WinHttpOpen(L"PulseAgent/1.0",
-                                    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!session) return false;
-
-    std::wstring whost(host);
-    std::wstring wpath(path);
-    HINTERNET conn = WinHttpConnect(session, whost.c_str(), comp.nPort, 0);
-    DWORD flags = (comp.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
-    HINTERNET req = conn
-        ? WinHttpOpenRequest(conn, L"GET", wpath.c_str(), nullptr,
-                             WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags)
-        : nullptr;
-
-    bool ok = false;
-    if (req && WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                                  WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
-            && WinHttpReceiveResponse(req, nullptr)) {
-        std::ofstream out(dest_path, std::ios::binary);
-        DWORD avail = 0;
-        while (WinHttpQueryDataAvailable(req, &avail) && avail > 0) {
-            std::vector<char> buf(avail);
-            DWORD rd = 0;
-            WinHttpReadData(req, buf.data(), avail, &rd);
-            out.write(buf.data(), rd);
+    for (int attempt = 1; attempt <= MAX_ATTEMPTS; ++attempt) {
+        HINTERNET session = WinHttpOpen(L"PulseAgent/1.0",
+                                        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+        if (!session) {
+            WindowsService::LogError("UpdateChecker: WinHttpOpen failed (attempt " + std::to_string(attempt) + ")");
+            break; // no point retrying if the stack itself is broken
         }
-        ok = true;
+
+        std::wstring whost(host);
+        std::wstring wpath(path);
+        HINTERNET conn = WinHttpConnect(session, whost.c_str(), comp.nPort, 0);
+        DWORD flags = (comp.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+        HINTERNET req = conn
+            ? WinHttpOpenRequest(conn, L"GET", wpath.c_str(), nullptr,
+                                 WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags)
+            : nullptr;
+
+        bool sent = req &&
+                    WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                       WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                    WinHttpReceiveResponse(req, nullptr);
+
+        if (sent) {
+            // Check HTTP status code — 401/403 means URL expired; stop retrying
+            DWORD statusCode = 0;
+            DWORD statusSize = sizeof(DWORD);
+            WinHttpQueryHeaders(req,
+                                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                WINHTTP_HEADER_NAME_BY_INDEX,
+                                &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX);
+
+            if (statusCode == 401 || statusCode == 403) {
+                WindowsService::LogError("UpdateChecker: Download URL expired or unauthorized (HTTP " +
+                                         std::to_string(statusCode) + "). Aborting — will retry at next check cycle.");
+                if (req)     WinHttpCloseHandle(req);
+                if (conn)    WinHttpCloseHandle(conn);
+                if (session) WinHttpCloseHandle(session);
+                return false;
+            }
+
+            if (statusCode == 200 || statusCode == 0 /* old WinHTTP path */) {
+                std::ofstream out(dest_path, std::ios::binary);
+                DWORD avail = 0;
+                while (WinHttpQueryDataAvailable(req, &avail) && avail > 0) {
+                    std::vector<char> buf(avail);
+                    DWORD rd = 0;
+                    WinHttpReadData(req, buf.data(), avail, &rd);
+                    out.write(buf.data(), rd);
+                }
+                if (req)     WinHttpCloseHandle(req);
+                if (conn)    WinHttpCloseHandle(conn);
+                if (session) WinHttpCloseHandle(session);
+                WindowsService::LogInfo("UpdateChecker: Download succeeded on attempt " + std::to_string(attempt));
+                return true;
+            }
+
+            WindowsService::LogError("UpdateChecker: Unexpected HTTP status " + std::to_string(statusCode) +
+                                      " on attempt " + std::to_string(attempt));
+        } else {
+            WindowsService::LogError("UpdateChecker: Network error on attempt " + std::to_string(attempt));
+        }
+
+        if (req)     WinHttpCloseHandle(req);
+        if (conn)    WinHttpCloseHandle(conn);
+        if (session) WinHttpCloseHandle(session);
+
+        if (attempt < MAX_ATTEMPTS) {
+            WindowsService::LogInfo("UpdateChecker: Retrying in " +
+                                     std::to_string(BACKOFF_SECONDS[attempt - 1]) + " s...");
+            std::this_thread::sleep_for(std::chrono::seconds(BACKOFF_SECONDS[attempt - 1]));
+        }
     }
 
-    if (req)     WinHttpCloseHandle(req);
-    if (conn)    WinHttpCloseHandle(conn);
-    if (session) WinHttpCloseHandle(session);
-    return ok;
+    WindowsService::LogError("UpdateChecker: Download failed after " +
+                              std::to_string(MAX_ATTEMPTS) + " attempt(s). Giving up.");
+    return false;
 }
 
 bool UpdateChecker::VerifyChecksum(const std::string& file_path,

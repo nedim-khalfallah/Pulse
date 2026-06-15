@@ -24,6 +24,7 @@ import { ProvisionAgentDto } from './dto/provision-agent.dto';
 import { GenerateTokenDto } from './dto/generate-token.dto';
 import { Client } from '../clients/entities/client.entity';
 import * as jwt from 'jsonwebtoken';
+import { NotificationsGateway } from '../notifications/notifications.gateway';
 
 /**
  * Core service for the Pulse unified agent lifecycle:
@@ -55,6 +56,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         private readonly sensorRepo: Repository<Sensor>,
         private readonly configService: ConfigService,
         private readonly dataSource: DataSource,
+        private readonly notificationsGateway: NotificationsGateway,
     ) {}
 
     async onModuleInit() {
@@ -302,6 +304,8 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         latest_version: string;
         download_url: string;
         checksum: string;
+        release_notes: string | null;
+        is_mandatory: boolean;
     }> {
         const config = await this.versionRepo.findOne({ where: { id: 'current' } });
         if (!config) {
@@ -346,6 +350,8 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             latest_version: targetVersion,
             download_url: signedUrl,
             checksum: config.checksum,
+            release_notes: config.releaseNotes ?? null,
+            is_mandatory: config.isMandatory ?? false,
         };
     }
 
@@ -375,6 +381,9 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         if (!sensor['settings']) sensor['settings'] = {};
         sensor['settings']['pendingUpdate'] = true;
         sensor['settings']['updateRequestedAt'] = new Date().toISOString();
+        sensor['settings']['updatePushedAt']    = new Date().toISOString();
+        sensor['settings']['updateRetryCount']  = 0;
+        sensor['settings']['updateFailed']      = false;
         await this.sensorRepo.save(sensor);
 
         // Generate target signed URL
@@ -476,6 +485,10 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`Simulation of type ${type} triggered for sensorId=${sensorId}`);
         return { status: 'ok', message: `Simulation of type ${type} triggered successfully.` };
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // T4.4 — VPS binary status & publish (Implemented at bottom)
+    // ─────────────────────────────────────────────────────────────────────────
 
     async controlAgent(sensorId: number, command: string, payload?: any): Promise<{ status: string; message: string }> {
         const sensor = await this.sensorRepo.findOne({ where: { id: sensorId } });
@@ -617,6 +630,9 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
                     sensor['settings']['pendingUpdate'] = false;
                     sensor['settings']['updateCompletedAt'] = new Date().toISOString();
                 }
+                if (oldVersion && oldVersion !== version) {
+                    this.notificationsGateway.pushAgentUpdated(String(sensor.clientId), Number(sensor.id), version);
+                }
             }
             if (ipAddress) {
                 sensor.ipAddress = ipAddress;
@@ -662,6 +678,9 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
                 sensor['settings']['pendingUpdate'] = false;
                 sensor['settings']['updateCompletedAt'] = new Date().toISOString();
                 this.logger.log(`Sensor ${serialNumber} successfully updated from ${oldVersion} to ${version}. Clearing pendingUpdate badge.`);
+            }
+            if (oldVersion && oldVersion !== version) {
+                this.notificationsGateway.pushAgentUpdated(String(sensor.clientId), Number(sensor.id), version);
             }
         }
         if (ipAddress) {
@@ -879,12 +898,14 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
                 storagePath: config.storagePath,
                 checksum: config.checksum,
                 updatedAt: config.updatedAt,
+                releaseNotes: config.releaseNotes ?? null,
+                isMandatory: config.isMandatory ?? false,
             } : null,
             differs,
         };
     }
 
-    async publishVpsUpdate(version: string): Promise<any> {
+    async publishVpsUpdate(version: string, releaseNotes?: string, isMandatory?: boolean): Promise<any> {
         let baseDir = this.configService.get<string>('PULSE_BINARY_DIR') ?? path.join(process.cwd(), 'dist-binaries');
         if (process.platform === 'linux') {
             const containerDefaultDir = '/tmp/dist-binaries';
@@ -911,9 +932,15 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             config = this.versionRepo.create({ id: 'current' });
         }
 
+        if (!semver.valid(version)) {
+            throw new BadRequestException(`Invalid semver version: ${version}`);
+        }
+
         config.latestVersion = version;
         config.storagePath = storagePath;
         config.checksum = checksum;
+        if (releaseNotes !== undefined) config.releaseNotes = releaseNotes;
+        if (isMandatory !== undefined) config.isMandatory = isMandatory;
         config.updatedAt = new Date();
 
         await this.versionRepo.save(config);
@@ -1020,7 +1047,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
      */
     private generateSignedDownloadUrl(storagePath: string): string {
         const secret = this.configService.get<string>('DOWNLOAD_SIGNING_SECRET') ?? 'change-me';
-        const expiresAt = Math.floor(Date.now() / 1000) + 3600; // 1 hour
+        const expiresAt = Math.floor(Date.now() / 1000) + 86400; // 24 hours — OTA binary URLs need a long window for slow networks and retry
         const payload = `${storagePath}:${expiresAt}`;
         const signature = crypto.createHmac('sha256', secret).update(payload).digest('hex');
         const baseUrl = this.configService.get<string>('API_BASE_URL') ?? 'https://api.mediterasec.com';

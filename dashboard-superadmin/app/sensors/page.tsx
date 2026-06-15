@@ -496,6 +496,8 @@ export default function SensorsPage() {
     const [vpsLoading, setVpsLoading] = useState(false);
     const [publishLoading, setPublishLoading] = useState(false);
     const [newVersionInput, setNewVersionInput] = useState('');
+    const [releaseNotesInput, setReleaseNotesInput] = useState('');
+    const [isMandatoryInput, setIsMandatoryInput] = useState(false);
     const [bulkUpdateLoading, setBulkUpdateLoading] = useState(false);
     const [bulkUpdateSuccess, setBulkUpdateSuccess] = useState(false);
     const [publishSuccess, setPublishSuccess] = useState(false);
@@ -548,8 +550,10 @@ export default function SensorsPage() {
         setPublishLoading(true);
         setPublishSuccess(false);
         try {
-            await sensorsService.publishVpsUpdate(newVersionInput.trim());
+            await sensorsService.publishVpsUpdate(newVersionInput.trim(), releaseNotesInput.trim(), isMandatoryInput);
             setPublishSuccess(true);
+            setReleaseNotesInput('');
+            setIsMandatoryInput(false);
             setTimeout(() => setPublishSuccess(false), 4000);
             await fetchVpsStatus();
             await fetchData();
@@ -1039,30 +1043,58 @@ export default function SensorsPage() {
                                                     </div>
                                                 )}
 
-                                                <form onSubmit={handlePublishVpsUpdate} className="flex gap-3 items-end">
-                                                    <div className="flex-1 space-y-1">
-                                                        <label className="block text-[10px] font-bold text-text-tertiary uppercase tracking-wider">Release SemVer String *</label>
-                                                        <input
-                                                            type="text"
-                                                            value={newVersionInput}
-                                                            onChange={e => setNewVersionInput(e.target.value)}
-                                                            placeholder="e.g., 1.1.0"
-                                                            className="w-full font-mono text-xs"
-                                                            required
+                                                <form onSubmit={handlePublishVpsUpdate} className="space-y-3">
+                                                    <div className="flex gap-3">
+                                                        <div className="flex-1 space-y-1">
+                                                            <label className="block text-[10px] font-bold text-text-tertiary uppercase tracking-wider">Release SemVer String *</label>
+                                                            <input
+                                                                type="text"
+                                                                value={newVersionInput}
+                                                                onChange={e => setNewVersionInput(e.target.value)}
+                                                                placeholder="e.g., 1.1.0"
+                                                                className="w-full font-mono text-xs bg-black/20 border border-border-primary/30 rounded px-2.5 py-1 text-text-primary"
+                                                                required
+                                                            />
+                                                        </div>
+                                                        <div className="flex items-end pb-0.5">
+                                                            <button
+                                                                type="submit"
+                                                                disabled={publishLoading}
+                                                                className="btn btn-primary h-8 px-4 font-bold text-xs uppercase tracking-wider cursor-pointer shrink-0 disabled:opacity-60 flex items-center gap-1.5"
+                                                            >
+                                                                {publishLoading ? (
+                                                                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <Shield className="w-3.5 h-3.5" />
+                                                                )}
+                                                                Publish Release
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    <div className="space-y-1">
+                                                        <label className="block text-[10px] font-bold text-text-tertiary uppercase tracking-wider">Release Notes / Changelog</label>
+                                                        <textarea
+                                                            value={releaseNotesInput}
+                                                            onChange={e => setReleaseNotesInput(e.target.value)}
+                                                            placeholder="Describe key changes, fixes, and improvements in this build..."
+                                                            className="w-full text-xs bg-black/20 border border-border-primary/30 rounded px-2.5 py-1 text-text-primary resize-none"
+                                                            rows={2}
                                                         />
                                                     </div>
-                                                    <button
-                                                        type="submit"
-                                                        disabled={publishLoading}
-                                                        className="btn btn-primary h-8 px-4 font-bold text-xs uppercase tracking-wider cursor-pointer shrink-0 disabled:opacity-60 flex items-center gap-1.5"
-                                                    >
-                                                        {publishLoading ? (
-                                                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                                        ) : (
-                                                            <Shield className="w-3.5 h-3.5" />
-                                                        )}
-                                                        Publish Release
-                                                    </button>
+
+                                                    <div className="flex items-center gap-2 py-0.5">
+                                                        <input
+                                                            type="checkbox"
+                                                            id="isMandatory"
+                                                            checked={isMandatoryInput}
+                                                            onChange={e => setIsMandatoryInput(e.target.checked)}
+                                                            className="w-3.5 h-3.5 rounded bg-black/20 border-border-primary/30 accent-brand-teal"
+                                                        />
+                                                        <label htmlFor="isMandatory" className="text-[10px] font-bold text-text-secondary uppercase tracking-wider cursor-pointer select-none">
+                                                            Mark as Mandatory Security Upgrade (Forces update on all agents)
+                                                        </label>
+                                                    </div>
                                                 </form>
                                             </div>
                                         )}

@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
-project(PulseAgent VERSION 1.0.0 LANGUAGES CXX)
+
+# ─── Version ──────────────────────────────────────────────────────────────────
+# Read version from VERSION file — edit that file or run scripts/bump-version.ps1
+file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" PROJECT_VERSION_STRING
+     LIMIT_COUNT 1 REGEX "[0-9]+\\.[0-9]+\\.[0-9]+")
+string(STRIP "${PROJECT_VERSION_STRING}" PROJECT_VERSION_STRING)
+
+project(PulseAgent VERSION ${PROJECT_VERSION_STRING} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

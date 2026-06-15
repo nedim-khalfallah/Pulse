@@ -196,5 +196,77 @@ namespace PulseTray
             }
             catch { }
         }
+
+        // ── Update lifecycle toasts ────────────────────────────────────────────
+
+        public static void ShowUpdateStarting(string version)
+        {
+            try
+            {
+                string versionLabel = string.IsNullOrEmpty(version) ? "a new version" : $"v{version}";
+                new ToastContentBuilder()
+                    .AddText("🔄 VetraGuard Pulse Updating")
+                    .AddText($"Updating to {versionLabel}. Your device remains protected during the update.")
+                    .Show(toast =>
+                    {
+                        toast.Tag   = "update-progress";
+                        toast.Group = "pulse-updates";
+                    });
+
+                Program.WriteLog($"Toast shown: update starting → {versionLabel}");
+            }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"ShowUpdateStarting failed: {ex.Message}");
+            }
+        }
+
+        public static void ShowUpdateComplete(string version)
+        {
+            try
+            {
+                string versionLabel = string.IsNullOrEmpty(version) ? "the latest version" : $"v{version}";
+                new ToastContentBuilder()
+                    .AddText($"✅ VetraGuard Pulse Updated to {versionLabel}")
+                    .AddText("Your device is protected and running the latest agent.")
+                    .Show(toast =>
+                    {
+                        toast.Tag   = "update-progress";
+                        toast.Group = "pulse-updates";
+                    });
+
+                Program.WriteLog($"Toast shown: update complete → {versionLabel}");
+            }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"ShowUpdateComplete failed: {ex.Message}");
+            }
+        }
+
+        public static void ShowUpdateFailed(string detail)
+        {
+            try
+            {
+                new ToastContentBuilder()
+                    .AddText("⚠️ VetraGuard Pulse Update Failed")
+                    .AddText("The update could not be applied. Your previous version is still active.")
+                    .AddButton(new ToastButton("Contact Support", "action=contact_support")
+                    {
+                        ActivationType = ToastActivationType.Foreground
+                    })
+                    .AddButton(new ToastButtonDismiss("Dismiss"))
+                    .Show(toast =>
+                    {
+                        toast.Tag   = "update-progress";
+                        toast.Group = "pulse-updates";
+                    });
+
+                Program.WriteLog($"Toast shown: update failed. Detail: {detail}");
+            }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"ShowUpdateFailed failed: {ex.Message}");
+            }
+        }
     }
 }

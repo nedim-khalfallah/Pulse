@@ -30,6 +30,7 @@ interface Stats {
 export default function HomePage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Diagnostic Console State
   const [terminalLogs, setTerminalLogs] = useState<string[]>([
@@ -47,6 +48,8 @@ export default function HomePage() {
   }, []);
 
   const fetchStats = async () => {
+    setLoading(true);
+    setError(null);
     try {
       const [sensorsData, usersData, alertsStats, financeData] = await Promise.all([
         sensorsService.getOverviewStats(),
@@ -55,29 +58,40 @@ export default function HomePage() {
         financeService.getStats(),
       ]);
 
-      const clientStats = sensorsData.byClient?.map((client: ClientStats) => {
-        const clientAlerts = alertsStats.byClient.find((a: any) => a.clientId === client.clientId);
+      const clientStats = (sensorsData?.byClient || []).map((client: ClientStats) => {
+        const clientAlerts = (alertsStats?.byClient || []).find((a: any) => a.clientId === client.clientId);
         return {
           ...client,
           activeAlerts: clientAlerts ? +clientAlerts.count : 0,
         };
-      }) || [];
+      });
+
+      const usersTotal = Array.isArray(usersData) ? usersData.length : 0;
+      const usersActive = Array.isArray(usersData) ? usersData.filter((u: any) => u?.isActive).length : 0;
+
+      const alertsTotal = Array.isArray(alertsStats?.bySeverity)
+        ? alertsStats.bySeverity.reduce((acc: number, curr: any) => acc + +(curr?.count || 0), 0)
+        : 0;
+      const alertsCritical = Array.isArray(alertsStats?.bySeverity)
+        ? alertsStats.bySeverity.find((s: any) => s?.severity === 'critical')?.count || 0
+        : 0;
 
       setStats({
         users: {
-          total: usersData.length,
-          active: usersData.filter((u: any) => u.isActive).length,
+          total: usersTotal,
+          active: usersActive,
         },
-        sensors: sensorsData,
+        sensors: sensorsData || { total: 0, online: 0, offline: 0, degraded: 0 },
         alerts: {
-          total: alertsStats.bySeverity.reduce((acc: number, curr: any) => acc + +curr.count, 0),
-          critical: alertsStats.bySeverity.find((s: any) => s.severity === 'critical')?.count || 0,
+          total: alertsTotal,
+          critical: alertsCritical,
         },
         clients: clientStats,
-        finance: financeData,
+        finance: financeData || { totalRevenue: 0, currency: 'TND', averageRevenuePerUser: 0 },
       });
-    } catch (error) {
-      console.error('Failed to fetch operational stats:', error);
+    } catch (err: any) {
+      console.error('Failed to fetch operational stats:', err);
+      setError(err?.message || 'Failed to fetch operational stats');
     } finally {
       setLoading(false);
     }
@@ -122,6 +136,26 @@ export default function HomePage() {
           <div className="absolute inset-0 rounded-full border-2 border-[var(--color-sage)] border-t-transparent animate-spin"></div>
         </div>
         <div className="text-sm font-semibold tracking-wider text-text-secondary animate-pulse uppercase">Booting Command HUD Telemetry...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] gap-4 text-center px-4">
+        <AlertTriangle className="w-12 h-12 text-status-critical" />
+        <h2 className="text-base font-bold text-text-primary uppercase tracking-wider font-data">
+          Failed to load telemetry data
+        </h2>
+        <p className="text-xs text-text-tertiary max-w-md">
+          {error}
+        </p>
+        <button 
+          onClick={fetchStats}
+          className="btn btn-secondary px-5 py-2 mt-2 text-xs font-bold uppercase tracking-wider cursor-pointer"
+        >
+          Retry Scan
+        </button>
       </div>
     );
   }
@@ -236,7 +270,7 @@ export default function HomePage() {
         <motion.div 
           whileHover={{ y: -2 }} 
           className={`card p-5 relative overflow-hidden flex flex-col justify-between h-36 transition-all duration-300 ${
-            stats?.alerts.total && stats.alerts.total > 0
+            stats?.alerts?.total && stats?.alerts?.total > 0
               ? 'border-status-critical/30 bg-gradient-to-br from-bg-secondary to-[rgba(220,38,38,0.02)]'
               : 'hover:border-[rgba(103,192,144,0.4)]'
           }`}
@@ -244,14 +278,14 @@ export default function HomePage() {
           <div className="flex items-start justify-between">
             <div className="space-y-1">
               <span className="text-[10px] font-bold text-text-tertiary uppercase tracking-wider font-mono block">Threat Incidents</span>
-              <span className={`text-3xl font-normal block font-display ${stats?.alerts.total && stats.alerts.total > 0 ? 'text-status-critical' : 'text-text-primary'}`}>{stats?.alerts.total || 0}</span>
+              <span className={`text-3xl font-normal block font-display ${stats?.alerts?.total && stats?.alerts?.total > 0 ? 'text-status-critical' : 'text-text-primary'}`}>{stats?.alerts?.total || 0}</span>
             </div>
             <div className={`p-2.5 rounded-xl border ${
-              stats?.alerts.total && stats.alerts.total > 0
+              stats?.alerts?.total && stats?.alerts?.total > 0
                 ? 'bg-status-critical-bg border-status-critical/30'
                 : 'bg-[rgba(103,192,144,0.06)] border-border-primary/50'
             }`}>
-              <AlertTriangle className={`w-4 h-4 ${stats?.alerts.total && stats.alerts.total > 0 ? 'text-status-critical' : 'text-[var(--color-sage)]'}`} />
+              <AlertTriangle className={`w-4 h-4 ${stats?.alerts?.total && stats?.alerts?.total > 0 ? 'text-status-critical' : 'text-[var(--color-sage)]'}`} />
             </div>
           </div>
           {/* Sparkline Graph */}
@@ -259,12 +293,12 @@ export default function HomePage() {
             <svg className="w-full h-full" viewBox="0 0 100 20" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="sparkline-grad-3" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={stats?.alerts.total && stats.alerts.total > 0 ? 'var(--status-critical)' : 'var(--color-sage)'} stopOpacity="0.2"/>
-                  <stop offset="100%" stopColor={stats?.alerts.total && stats.alerts.total > 0 ? 'var(--status-critical)' : 'var(--color-sage)'} stopOpacity="0.0"/>
+                  <stop offset="0%" stopColor={stats?.alerts?.total && stats?.alerts?.total > 0 ? 'var(--status-critical)' : 'var(--color-sage)'} stopOpacity="0.2"/>
+                  <stop offset="100%" stopColor={stats?.alerts?.total && stats?.alerts?.total > 0 ? 'var(--status-critical)' : 'var(--color-sage)'} stopOpacity="0.0"/>
                 </linearGradient>
               </defs>
               <path d="M 0 15 Q 30 5 50 18 T 100 12 L 100 20 L 0 20 Z" fill="url(#sparkline-grad-3)" />
-              <path d="M 0 15 Q 30 5 50 18 T 100 12" fill="none" stroke={stats?.alerts.total && stats.alerts.total > 0 ? 'var(--status-critical)' : 'var(--color-sage)'} strokeWidth="1.5" />
+              <path d="M 0 15 Q 30 5 50 18 T 100 12" fill="none" stroke={stats?.alerts?.total && stats?.alerts?.total > 0 ? 'var(--status-critical)' : 'var(--color-sage)'} strokeWidth="1.5" />
             </svg>
           </div>
         </motion.div>
@@ -274,7 +308,7 @@ export default function HomePage() {
           <div className="flex items-start justify-between">
             <div className="space-y-1">
               <span className="text-[10px] font-bold text-text-tertiary uppercase tracking-wider font-mono block">Financial ARR</span>
-              <span className="text-3xl font-normal text-[var(--color-sage)] block font-display">{stats?.finance?.totalRevenue.toLocaleString()} TND</span>
+              <span className="text-3xl font-normal text-[var(--color-sage)] block font-display">{stats?.finance?.totalRevenue?.toLocaleString() || 0} TND</span>
             </div>
             <div className="p-2.5 bg-[rgba(103,192,144,0.06)] border border-border-primary/50 rounded-xl">
               <DollarSign className="w-4 h-4 text-[var(--color-sage)]" />
@@ -312,7 +346,7 @@ export default function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {stats?.clients.map((client) => {
+            {stats?.clients?.map((client) => {
               const status = getClientHealthStatus(client);
               const totalClientSensors = client.total;
               const onlineClientSensors = client.online;

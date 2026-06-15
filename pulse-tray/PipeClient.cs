@@ -22,6 +22,11 @@ namespace PulseTray
         public event Action? OnConnected;
         public event Action? OnDisconnected;
 
+        // Update lifecycle events
+        public event Action<string>? OnUpdateStarting;  // version
+        public event Action<string>? OnUpdateComplete;  // version
+        public event Action<string>? OnUpdateFailed;    // detail
+
         public void Start()
         {
             _clientTask = Task.Run(ConnectionLoop);
@@ -134,6 +139,21 @@ namespace PulseTray
                             bool showMedium = root.TryGetProperty("show_medium", out var sm) ? sm.GetBoolean() : false;
                             bool showLow = root.TryGetProperty("show_low", out var sl) ? sl.GetBoolean() : false;
                             OnNotificationFilter?.Invoke(showCritical, showHigh, showMedium, showLow);
+                            break;
+
+                        case "update_starting":
+                            string startVersion = root.TryGetProperty("version", out var svProp) ? svProp.GetString() ?? "" : "";
+                            OnUpdateStarting?.Invoke(startVersion);
+                            break;
+
+                        case "update_complete":
+                            string doneVersion = root.TryGetProperty("version", out var dvProp) ? dvProp.GetString() ?? "" : "";
+                            OnUpdateComplete?.Invoke(doneVersion);
+                            break;
+
+                        case "update_failed":
+                            string failDetail = root.TryGetProperty("detail", out var fdProp) ? fdProp.GetString() ?? "" : "";
+                            OnUpdateFailed?.Invoke(failDetail);
                             break;
                     }
                 }

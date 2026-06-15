@@ -11,6 +11,8 @@ import Badge from '@/components/ui/Badge';
 import Table from '@/components/ui/Table';
 import { Sensor } from '@/lib/types';
 import styles from './sensors.module.css';
+import { io } from 'socket.io-client';
+import { getToken, getRawApiUrl } from '@/lib/api-client';
 
 export default function SensorsPage() {
     const router = useRouter();
@@ -86,6 +88,71 @@ export default function SensorsPage() {
     // Fetch sensors from backend
     useEffect(() => {
         fetchSensors();
+    }, []);
+
+    // WebSocket real-time agent updates pipeline
+    useEffect(() => {
+        const token = getToken();
+        if (!token) return;
+
+        const rawApiUrl = getRawApiUrl();
+        const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
+
+        const socket = io(`${baseUrl}/notifications`, {
+            transports: ['websocket'],
+            auth: { token },
+            query: { token }
+        });
+
+        socket.on('connect', () => {
+            console.log('Sensors page WebSockets connected');
+        });
+
+        socket.on('agent_updated', (event: any) => {
+            console.log('Real-time agent update received:', event);
+            if (event?.data) {
+                const { sensorId, version } = event.data;
+                setSensors(prev => prev.map(s => {
+                    if (Number(s.id) === Number(sensorId)) {
+                        return {
+                            ...s,
+                            agentVersion: version,
+                            updateAvailable: false,
+                            settings: {
+                                ...(s.settings || {}),
+                                pendingUpdate: false,
+                                updateCompletedAt: new Date().toISOString(),
+                            }
+                        };
+                    }
+                    return s;
+                }));
+            }
+        });
+
+        socket.on('sensor_status', (event: any) => {
+            console.log('Real-time sensor status received:', event);
+            if (event?.data) {
+                const { id, status } = event.data;
+                setSensors(prev => prev.map(s => {
+                    if (Number(s.id) === Number(id)) {
+                        return {
+                            ...s,
+                            status: status,
+                        };
+                    }
+                    return s;
+                }));
+            }
+        });
+
+        socket.on('disconnect', () => {
+            console.log('Sensors page WebSockets disconnected');
+        });
+
+        return () => {
+            socket.disconnect();
+        };
     }, []);
 
     async function fetchSensors() {
@@ -185,6 +252,22 @@ export default function SensorsPage() {
         setUpdateLoading(sensor.id);
         try {
             await sensorsService.triggerUpdate(sensor.id);
+            // Optimistically mark as pending update on client side
+            setSensors(prev => prev.map(s => {
+                if (s.id === sensor.id) {
+                    return {
+                        ...s,
+                        settings: {
+                            ...(s.settings || {}),
+                            pendingUpdate: true,
+                            updateFailed: false,
+                            updatePushedAt: new Date().toISOString(),
+                            updateRetryCount: 0,
+                        }
+                    };
+                }
+                return s;
+            }));
             setUpdateDone(sensor.id);
             setTimeout(() => setUpdateDone(null), 3000);
         } catch (err) {
@@ -192,6 +275,104 @@ export default function SensorsPage() {
         } finally {
             setUpdateLoading(null);
         }
+    };
+
+    const timeAgo = (dateStr: string) => {
+        try {
+            const date = new Date(dateStr);
+            const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+            if (seconds < 60) return 'Just now';
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return `${minutes}m ago`;
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return `${hours}h ago`;
+            return `${Math.floor(hours / 24)}d ago`;
+        } catch {
+            return '';
+        }
+    };
+
+    const renderAgentVersionInfo = (sensor: Sensor) => {
+        const settings = sensor.settings || {};
+        const pendingUpdate = settings.pendingUpdate === true;
+        const updateFailed = settings.updateFailed === true;
+        const pushedAt = settings.updatePushedAt;
+        const retryCount = settings.updateRetryCount || 0;
+        
+        return (
+            <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontFamily: 'monospace', fontSize: '12px', color: 'var(--text-primary)' }}>
+                    {sensor.agentVersion ?? '—'}
+                </span>
+
+                {/* Update Available / Mandatory Badges with Tooltip */}
+                {sensor.updateAvailable && (
+                    <div className={styles.tooltipContainer}>
+                        <span style={{
+                            background: '#F59E0B', color: '#1C1917',
+                            borderRadius: '4px', fontSize: '10px', fontWeight: 700,
+                            padding: '1px 6px', letterSpacing: '0.3px',
+                        }}>UPDATE</span>
+                        
+                        {sensor.isMandatory && (
+                            <span style={{
+                                background: '#EF4444', color: '#FFFFFF',
+                                borderRadius: '4px', fontSize: '10px', fontWeight: 700,
+                                padding: '1px 6px', letterSpacing: '0.3px', marginLeft: '4px'
+                            }}>MANDATORY</span>
+                        )}
+
+                        <div className={styles.tooltipText}>
+                            <strong>Target version:</strong> v{sensor.latestVersion || 'unknown'}
+                            {sensor.isMandatory && <div style={{ color: '#F87171', fontWeight: 'bold', marginTop: '2px' }}>⚠️ Critical Security Patch</div>}
+                            {sensor.releaseNotes && (
+                                <div style={{ marginTop: '6px', borderTop: '1px solid var(--border-primary, #45475a)', paddingTop: '4px' }}>
+                                    <strong>Changelog:</strong>
+                                    <p style={{ margin: '2px 0 0 0', fontStyle: 'italic', color: 'var(--text-secondary)' }}>{sensor.releaseNotes}</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* Pending Update Badge/Loader */}
+                {pendingUpdate && (
+                    <div className={styles.tooltipContainer} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <RefreshCw size={10} style={{ animation: 'spin 1.5s linear infinite', color: '#3B82F6' }} />
+                        <span style={{
+                            background: 'rgba(59, 130, 246, 0.1)', color: '#60A5FA',
+                            border: '1px solid rgba(59, 130, 246, 0.3)',
+                            borderRadius: '4px', fontSize: '10px', fontWeight: 600,
+                            padding: '1px 6px',
+                        }}>PENDING</span>
+                        
+                        <div className={styles.tooltipText}>
+                            <strong>Update Status:</strong> Command sent to agent.
+                            {pushedAt && <div style={{ marginTop: '2px' }}>Sent: {timeAgo(pushedAt)}</div>}
+                            {retryCount > 0 && <div style={{ marginTop: '2px', color: '#FBBF24' }}>Retries: {retryCount}/3</div>}
+                        </div>
+                    </div>
+                )}
+
+                {/* Failed Update Badge */}
+                {updateFailed && (
+                    <div className={styles.tooltipContainer}>
+                        <span style={{
+                            background: 'rgba(239, 68, 68, 0.1)', color: '#F87171',
+                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                            borderRadius: '4px', fontSize: '10px', fontWeight: 600,
+                            padding: '1px 6px',
+                        }}>FAILED</span>
+                        
+                        <div className={styles.tooltipText}>
+                            <strong style={{ color: '#F87171' }}>Update Failed</strong>
+                            <div style={{ marginTop: '2px' }}>OTA push failed after 3 attempts.</div>
+                            <div style={{ marginTop: '4px', fontSize: '10px', color: '#9CA3AF' }}>Click trigger button to try again.</div>
+                        </div>
+                    </div>
+                )}
+            </span>
+        );
     };
 
     const tableColumns = [
@@ -215,21 +396,7 @@ export default function SensorsPage() {
             key: 'agentVersion',
             label: 'Agent Version',
             sortable: false,
-            render: (sensor: Sensor) => (
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontFamily: 'monospace', fontSize: '12px' }}>
-                        {sensor.agentVersion ?? '—'}
-                    </span>
-                    {/* T4.2 — Update Available badge */}
-                    {sensor.updateAvailable && (
-                        <span style={{
-                            background: '#F59E0B', color: '#1C1917',
-                            borderRadius: '4px', fontSize: '10px', fontWeight: 700,
-                            padding: '1px 6px', letterSpacing: '0.3px',
-                        }}>UPDATE</span>
-                    )}
-                </span>
-            ),
+            render: (sensor: Sensor) => renderAgentVersionInfo(sensor),
         },
         {
             key: 'eventsToday',
@@ -636,17 +803,8 @@ export default function SensorsPage() {
                                     <div className={styles.sensorOS}>{sensor.os}</div>
                                     {/* T4.1 + T4.2 — version + update badge */}
                                     {sensor.agentVersion && (
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-                                            <span style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--text-muted, #94A3B8)' }}>
-                                                v{sensor.agentVersion}
-                                            </span>
-                                            {sensor.updateAvailable && (
-                                                <span style={{
-                                                    background: '#F59E0B', color: '#1C1917',
-                                                    borderRadius: '4px', fontSize: '10px', fontWeight: 700,
-                                                    padding: '1px 5px',
-                                                }}>UPDATE</span>
-                                            )}
+                                        <div style={{ marginTop: '4px' }}>
+                                            {renderAgentVersionInfo(sensor)}
                                         </div>
                                     )}
                                 </div>

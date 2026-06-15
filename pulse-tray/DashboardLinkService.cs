@@ -244,5 +244,37 @@ namespace PulseTray
                 Debug.WriteLine($"Failed to open URL in browser: {ex.Message}");
             }
         }
+
+        /// <summary>
+        /// Opens the dashboard Sensors page where the admin can trigger an OTA update.
+        /// The update check itself runs on the agent polling cycle; this gives the user
+        /// a quick path to initiate one manually from the admin dashboard.
+        /// </summary>
+        public static void CheckForUpdates()
+        {
+            try
+            {
+                string dashboardUrl = "https://pulse.mediterasec.com";
+                try
+                {
+                    if (File.Exists(ConfigPath))
+                    {
+                        using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
+                        if (doc.RootElement.TryGetProperty("dashboard_url", out var p))
+                        {
+                            string u = p.GetString() ?? "";
+                            if (!string.IsNullOrEmpty(u)) dashboardUrl = u.TrimEnd('/');
+                        }
+                    }
+                }
+                catch { }
+
+                OpenUrl($"{dashboardUrl}/sensors");
+            }
+            catch (Exception ex)
+            {
+                Program.WriteLog($"CheckForUpdates failed: {ex.Message}");
+            }
+        }
     }
 }

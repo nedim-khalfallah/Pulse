@@ -30,6 +30,8 @@ namespace PulseTray
         private string _agentVersion = "1.0.0";
         private string _tenantId = "Default";
         private int _daysRemaining = 0;
+        private bool _isUpdating = false;        // true while OTA swap is in progress
+        private string _pendingUpdateVersion = ""; // version being installed
 
         // Dynamic Icons cached
         private static readonly Icon ProtectedIcon = GenerateShieldIcon(Color.FromArgb(16, 185, 129)); // Vibrant Green
@@ -37,6 +39,7 @@ namespace PulseTray
         private static readonly Icon AlertIcon = GenerateShieldIcon(Color.FromArgb(239, 68, 68), false, true); // Red
         private static readonly Icon SuspendedIcon = GenerateShieldIcon(Color.FromArgb(107, 114, 128), true); // Grey with Lock
         private static readonly Icon InactiveIcon = GenerateShieldIcon(Color.FromArgb(156, 163, 175)); // Slate grey
+        private static readonly Icon UpdatingIcon = GenerateShieldIcon(Color.FromArgb(59, 130, 246), false, true); // Blue with !
 
         public TrayController()
         {
@@ -58,6 +61,9 @@ namespace PulseTray
             _pipeClient.OnSuspended += HandleSuspended;
             _pipeClient.OnGracePeriod += HandleGracePeriod;
             _pipeClient.OnNotificationFilter += HandleNotificationFilter;
+            _pipeClient.OnUpdateStarting += HandleUpdateStarting;
+            _pipeClient.OnUpdateComplete += HandleUpdateComplete;
+            _pipeClient.OnUpdateFailed += HandleUpdateFailed;
 
             // 4. Create the tray icon
             _notifyIcon = new NotifyIcon
@@ -221,16 +227,18 @@ namespace PulseTray
             menu.Items.Add(header);
 
             // Status message
-            string statusStr = _status switch
-            {
-                "protected" => "✅ Protection: Active",
-                "alert" => "⚠️ Notice: Active Threats Detained",
-                "critical" => "🚨 Alert: Critical Host Breach",
-                "suspended" => "🔒 Subscription Suspended",
-                "inactive" => "⚪ Protection: Paused (Maintenance)",
-                "grace_period" => $"⚠️ Subscription Expiring ({_daysRemaining} days left)",
-                _ => "⚪ Protection: Suspended/Inactive"
-            };
+            string statusStr = _isUpdating
+                ? $"🔄 Updating to v{_pendingUpdateVersion}..."
+                : _status switch
+                {
+                    "protected" => "✅ Protection: Active",
+                    "alert" => "⚠️ Notice: Active Threats Detained",
+                    "critical" => "🚨 Alert: Critical Host Breach",
+                    "suspended" => "🔒 Subscription Suspended",
+                    "inactive" => "⚪ Protection: Paused (Maintenance)",
+                    "grace_period" => $"⚠️ Subscription Expiring ({_daysRemaining} days left)",
+                    _ => "⚪ Protection: Suspended/Inactive"
+                };
             menu.Items.Add(new ToolStripMenuItem(statusStr) { Enabled = false });
 
             // Connection sync indicator
@@ -257,6 +265,7 @@ namespace PulseTray
 
             // Actions
             menu.Items.Add(new ToolStripMenuItem("Open Security Dashboard ↗", null, (s, e) => OpenDashboard()));
+            menu.Items.Add(new ToolStripMenuItem("Check for updates...", null, (s, e) => DashboardLinkService.CheckForUpdates()));
             menu.Items.Add(new ToolStripMenuItem("About Pulse...", null, (s, e) => ShowAboutDialog()));
 
             menu.Items.Add(new ToolStripSeparator());
@@ -272,13 +281,18 @@ namespace PulseTray
             Icon newIcon = InactiveIcon;
             string tooltip = "Pulse — Connecting to agent...";
 
-            if (_agentConnected)
+            if (_isUpdating)
+            {
+                newIcon = UpdatingIcon;
+                tooltip = $"Pulse — Updating to v{_pendingUpdateVersion}...";
+            }
+            else if (_agentConnected)
             {
                 switch (_status)
                 {
                     case "protected":
                         newIcon = ProtectedIcon;
-                        tooltip = "Pulse — Protected";
+                        tooltip = $"Pulse v{_agentVersion} — Protected";
                         break;
                     case "alert":
                         newIcon = WarningIcon;
@@ -421,6 +435,34 @@ namespace PulseTray
             _showLow = showLow;
             SavePrefs();
             RebuildContextMenu();
+        });
+
+        private void HandleUpdateStarting(string version) => RunOnUi(() =>
+        {
+            Program.WriteLog($"Update starting: v{version}");
+            _isUpdating = true;
+            _pendingUpdateVersion = version;
+            UpdateTrayState();
+            ToastNotificationService.ShowUpdateStarting(version);
+        });
+
+        private void HandleUpdateComplete(string version) => RunOnUi(() =>
+        {
+            Program.WriteLog($"Update complete: v{version}");
+            _isUpdating = false;
+            _pendingUpdateVersion = "";
+            _agentVersion = string.IsNullOrEmpty(version) ? _agentVersion : version;
+            UpdateTrayState();
+            ToastNotificationService.ShowUpdateComplete(version);
+        });
+
+        private void HandleUpdateFailed(string detail) => RunOnUi(() =>
+        {
+            Program.WriteLog($"Update failed. Detail: {detail}");
+            _isUpdating = false;
+            _pendingUpdateVersion = "";
+            UpdateTrayState();
+            ToastNotificationService.ShowUpdateFailed(detail);
         });
 
         private void OpenDashboard()

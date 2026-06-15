@@ -1056,4 +1056,53 @@
 
 .qnaAnswer li {
     font-size: 0.8125rem;
-}
+}
+
+/* Tooltip implementation for agent version columns/cards */
+.tooltipContainer {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+.tooltipText {
+    visibility: hidden;
+    width: 250px;
+    background-color: var(--card-bg, #1e1e2e);
+    color: var(--text-primary, #cdd6f4);
+    text-align: left;
+    border: 1px solid var(--border-primary, #45475a);
+    border-radius: 6px;
+    padding: 10px;
+    position: absolute;
+    z-index: 999;
+    bottom: 125%; /* Position above the badge */
+    left: 50%;
+    transform: translateX(-50%);
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, 0.5));
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: normal;
+    pointer-events: none; /* Avoid blocking mouse events */
+}
+
+.tooltipContainer:hover .tooltipText {
+    visibility: visible;
+    opacity: 1;
+    transform: translateX(-50%) translateY(-2px);
+}
+
+.tooltipText::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 5px;
+    border-style: solid;
+    border-color: var(--card-bg, #1e1e2e) transparent transparent transparent;
+}
+

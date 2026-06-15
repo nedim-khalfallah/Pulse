@@ -151,8 +151,9 @@ export class DownloadService {
             }
         }
 
-        const agentExe  = path.join(binaryDir, 'PulseAgent.exe');
-        const wizardExe = path.join(binaryDir, 'PulseWizard.exe');
+        const agentExe   = path.join(binaryDir, 'PulseAgent.exe');
+        const wizardExe  = path.join(binaryDir, 'PulseWizard.exe');
+        const updaterExe = path.join(binaryDir, 'PulseUpdater.exe');
 
         // If we are missing them (e.g. local dev), create dummy files to avoid 500 crashes
         if (!fs.existsSync(agentExe)) {
@@ -173,9 +174,30 @@ export class DownloadService {
                 this.logger.warn(`Failed to create dummy PulseWizard.exe: ${err.message}`);
             }
         }
+        // PulseUpdater.exe is required for OTA self-updates to work on installed machines.
+        // In dev mode create a dummy; in production a missing updater is a hard error.
+        if (!fs.existsSync(updaterExe)) {
+            if (process.env.NODE_ENV !== 'production') {
+                try {
+                    fs.mkdirSync(binaryDir, { recursive: true });
+                    fs.writeFileSync(updaterExe, 'Mock PulseUpdater.exe content for development');
+                    this.logger.log(`Created dummy PulseUpdater.exe in ${binaryDir} for local development.`);
+                } catch (err) {
+                    this.logger.warn(`Failed to create dummy PulseUpdater.exe: ${err.message}`);
+                }
+            } else {
+                // Production: updater must be present — OTA will silently fail without it
+                throw new InternalServerErrorException(
+                    'PulseUpdater.exe not found in dist-binaries. ' +
+                    'Run: dotnet publish pulse-updater -c Release -r win-x64 --self-contained -o dist-binaries/ ' +
+                    'before packaging the installer.',
+                );
+            }
+        }
 
-        if (!fs.existsSync(agentExe))  throw new InternalServerErrorException('PulseAgent.exe not found on server');
-        if (!fs.existsSync(wizardExe)) throw new InternalServerErrorException('PulseWizard.exe not found on server');
+        if (!fs.existsSync(agentExe))   throw new InternalServerErrorException('PulseAgent.exe not found on server');
+        if (!fs.existsSync(wizardExe))  throw new InternalServerErrorException('PulseWizard.exe not found on server');
+        if (!fs.existsSync(updaterExe)) throw new InternalServerErrorException('PulseUpdater.exe not found on server');
 
         const archive = archiver('zip', { zlib: { level: 6 } });
         archive.on('warning', (err) => {

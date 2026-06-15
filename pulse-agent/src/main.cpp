@@ -509,12 +509,21 @@ static void HandleCommand(const std::string& payload) {
         json j = json::parse(payload);
         std::string cmd = j.value("command", "");
         if (cmd == "update") {
+            std::string new_version = j.value("version", "");
             nlohmann::json audit_payload;
-            audit_payload["version"] = j.value("version", "");
+            audit_payload["version"] = new_version;
             pulse::AuditLog::GetInstance().Write("update_applied", audit_payload);
 
+            // Notify tray: update is starting
+            if (g_tray_ipc) {
+                nlohmann::json trayEvent;
+                trayEvent["event"]   = "update_starting";
+                trayEvent["version"] = new_version;
+                g_tray_ipc->SendMessage(trayEvent.dump());
+            }
+
             g_updater->ApplyCommandUpdate(
-                j.value("version",      ""),
+                new_version,
                 j.value("download_url", ""),
                 j.value("checksum",     ""));
         } else if (cmd == "suspend") {
@@ -1465,7 +1474,45 @@ static void AgentStartActual() {
     g_watchdog_monitor_thread = std::make_unique<std::thread>(WatchdogMonitorLoop);
 
     WindowsService::LogInfo("PulseAgent running");
+
+    // ── Post-update flag check ────────────────────────────────────────────────
+    // PulseUpdater.exe writes these files after the binary swap so the new
+    // agent process can announce the result through the tray on its first run.
+    static const char* FLAG_APPLIED = "C:\\ProgramData\\MediteraSec\\Pulse\\update_applied.flag";
+    static const char* FLAG_FAILED  = "C:\\ProgramData\\MediteraSec\\Pulse\\update_failed.flag";
+
+    auto readAndDelete = [](const char* path) -> std::string {
+        std::ifstream f(path);
+        if (!f.is_open()) return {};
+        std::string content((std::istreambuf_iterator<char>(f)),
+                             std::istreambuf_iterator<char>());
+        f.close();
+        DeleteFileA(path);
+        return content;
+    };
+
+    if (g_tray_ipc) {
+        std::string applied = readAndDelete(FLAG_APPLIED);
+        if (!applied.empty()) {
+            applied.erase(applied.find_last_not_of(" \t\r\n") + 1); // trim
+            WindowsService::LogInfo("[main] Detected post-update success flag. Notifying tray. Version: " + applied);
+            json trayEvent;
+            trayEvent["event"]   = "update_complete";
+            trayEvent["version"] = applied;
+            g_tray_ipc->SendMessage(trayEvent.dump());
+        }
+
+        std::string failed = readAndDelete(FLAG_FAILED);
+        if (!failed.empty()) {
+            WindowsService::LogWarning("[main] Detected post-update failure flag: " + failed);
+            json trayEvent;
+            trayEvent["event"]  = "update_failed";
+            trayEvent["detail"] = failed;
+            g_tray_ipc->SendMessage(trayEvent.dump());
+        }
+    }
 }
+
 
 static void AgentStart() {
     WindowsService::LogInfo("PulseAgent starting main thread...");

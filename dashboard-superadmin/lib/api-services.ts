@@ -133,8 +133,8 @@ export const sensorsService = {
     /**
      * Publish new compiled agent version from VPS
      */
-    async publishVpsUpdate(version: string): Promise<any> {
-        const response = await apiClient.post('/agents/publish-vps-update', { version });
+    async publishVpsUpdate(version: string, releaseNotes?: string, isMandatory?: boolean): Promise<any> {
+        const response = await apiClient.post('/agents/publish-vps-update', { version, releaseNotes, isMandatory });
         return response.data;
     },
 

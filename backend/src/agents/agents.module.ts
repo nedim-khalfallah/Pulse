@@ -7,8 +7,10 @@ import { Client } from '../clients/entities/client.entity';
 import { AgentsService } from './agents.service';
 import { AgentsController } from './agents.controller';
 import { AgentFleetService } from './agent-fleet.service';
+import { AgentsUpdateRetryService } from './agents-update-retry.service';
 
 import { SensorsModule } from '../sensors/sensors.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
  * AgentsModule — Phase 0 backend foundation for the Pulse unified agent.
@@ -29,6 +31,7 @@ import { SensorsModule } from '../sensors/sensors.module';
             Client,
         ]),
         forwardRef(() => SensorsModule),
+        NotificationsModule,
     ],
     controllers: [
         AgentsController,
@@ -36,6 +39,7 @@ import { SensorsModule } from '../sensors/sensors.module';
     providers: [
         AgentsService,
         AgentFleetService,
+        AgentsUpdateRetryService,
     ],
     exports: [
         AgentsService,

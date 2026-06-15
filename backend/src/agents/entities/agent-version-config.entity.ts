@@ -23,6 +23,27 @@ export class AgentVersionConfig {
     @Column({ type: 'varchar', length: 80 })
     checksum: string;
 
+    /**
+     * Human-readable changelog shown in the dashboard UPDATE badge tooltip.
+     * Markdown is supported and rendered in the dashboard.
+     */
+    @Column({ name: 'release_notes', type: 'text', nullable: true })
+    releaseNotes: string | null;
+
+    /**
+     * If true, agents must update immediately regardless of plan version caps.
+     * Use for security patches.
+     */
+    @Column({ name: 'is_mandatory', type: 'boolean', default: false })
+    isMandatory: boolean;
+
+    /**
+     * Minimum allowed agent version. Agents below this semver are forced to
+     * update even if is_mandatory is false. Null means no minimum enforced.
+     */
+    @Column({ name: 'min_version', type: 'varchar', length: 20, nullable: true })
+    minVersion: string | null;
+
     @UpdateDateColumn({ name: 'updated_at' })
     updatedAt: Date;
 }

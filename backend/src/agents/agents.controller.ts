@@ -256,8 +256,8 @@ export class AgentsController {
     @UseGuards(JwtAuthGuard)
     @HttpCode(HttpStatus.OK)
     @ApiOperation({ summary: 'Publish new compiled agent version from VPS' })
-    async publishVpsUpdate(@Body() body: { version: string }) {
-        return this.agentsService.publishVpsUpdate(body.version);
+    async publishVpsUpdate(@Body() body: { version: string; releaseNotes?: string; isMandatory?: boolean }) {
+        return this.agentsService.publishVpsUpdate(body.version, body.releaseNotes, body.isMandatory);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

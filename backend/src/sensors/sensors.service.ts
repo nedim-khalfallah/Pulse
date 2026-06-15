@@ -156,6 +156,8 @@ export class SensorsService {
                     eventsToday,
                     updateAvailable,
                     latestVersion,
+                    releaseNotes: versionConfig?.releaseNotes ?? null,
+                    isMandatory: versionConfig?.isMandatory ?? false,
                 };
             })
         );
@@ -206,10 +208,18 @@ export class SensorsService {
             }
         });
 
-        return { 
-            ...sensor, 
+        const versionConfig = await this.versionConfigRepository.findOne({ where: { id: 'current' } });
+        const latestVersion = versionConfig?.latestVersion ?? null;
+        const updateAvailable = latestVersion ? this.isOutdated(sensor.agentVersion, latestVersion) : false;
+
+        return {
+            ...sensor,
             metadata: metadata?.metadata,
-            eventsToday
+            eventsToday,
+            updateAvailable,
+            latestVersion,
+            releaseNotes: versionConfig?.releaseNotes ?? null,
+            isMandatory: versionConfig?.isMandatory ?? false,
         };
     }
 

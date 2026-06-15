@@ -56,6 +56,9 @@ export class Sensor {
     @UpdateDateColumn({ name: 'updated_at' })
     updatedAt: Date;
 
+    @Column({ type: 'jsonb', nullable: true })
+    settings: any;
+
     // Relations
     @ManyToOne(() => Client, (client) => client.sensors)
     @JoinColumn({ name: 'client_id' })

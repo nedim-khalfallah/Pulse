@@ -363,6 +363,19 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection,
     }
 
     /**
+     * Push agent updated event to all clients of a specific organization
+     */
+    pushAgentUpdated(clientId: string, sensorId: number, version: string) {
+        const room = `client:${clientId}`;
+        this.server.to(room).emit('agent_updated', {
+            type: 'agent_updated',
+            data: { sensorId, version },
+            timestamp: new Date().toISOString(),
+        });
+        this.logger.debug(`Agent updated event pushed to client ${clientId}: sensor ${sensorId} to v${version}`);
+    }
+
+    /**
      * Push system-wide event (for super-admins)
      */
     pushSystemEvent(event: { type: string; message: string; severity: string }) {
