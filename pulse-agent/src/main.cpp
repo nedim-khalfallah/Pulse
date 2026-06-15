@@ -1383,7 +1383,9 @@ static void AgentStartActual() {
         WindowsService::LogInfo("MQTT connected");
         
         if (g_offline_queue) {
-            g_offline_queue->Drain(g_mqtt.get());
+            std::thread([]() {
+                g_offline_queue->Drain(g_mqtt.get());
+            }).detach();
         }
 
         // Publish ONLINE status immediately on every successful connection/reconnection
