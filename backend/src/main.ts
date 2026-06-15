@@ -2,8 +2,40 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { Pool } from 'pg';
+import { TenantContextStore } from './common/logger/tenant-context.store';
 import { AppModule } from './app.module';
 import { DbLogger } from './common/logger/db-logger';
+
+// Override Pool.prototype.connect to set PostgreSQL session variable for RLS
+const originalConnect = Pool.prototype.connect;
+Pool.prototype.connect = function (callback?: any) {
+  if (callback) {
+    return originalConnect.call(this, (err: any, client: any, release: any) => {
+      if (err || !client) {
+        return callback(err, client, release);
+      }
+      const clientId = TenantContextStore.getClientId();
+      const val = clientId !== null ? clientId.toString() : '';
+      client.query(`SELECT set_config('app.current_client_id', $1, true)`, [val], (queryErr: any) => {
+        callback(queryErr || err, client, release);
+      });
+    });
+  }
+
+  return originalConnect.call(this).then(async (client: any) => {
+    try {
+      const clientId = TenantContextStore.getClientId();
+      const val = clientId !== null ? clientId.toString() : '';
+      await client.query(`SELECT set_config('app.current_client_id', $1, true)`, [val]);
+      return client;
+    } catch (err) {
+      client.release();
+      throw err;
+    }
+  });
+};
+
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
