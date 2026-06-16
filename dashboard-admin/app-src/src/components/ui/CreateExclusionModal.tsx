@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Shield, Info, AlertTriangle, Play, HelpCircle } from 'lucide-react';
+import { Plus, Trash2, Shield, Info, AlertTriangle } from 'lucide-react';
 import Modal from './Modal';
 import { exclusionsService, sensorsService } from '@/lib/api-services';
-import styles from './ExclusionDraftModal.module.css'; // Let's reuse or adapt the styling to match
+import styles from './CreateExclusionModal.module.css';
 
 interface CreateExclusionModalProps {
     isOpen: boolean;
@@ -254,153 +254,153 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                 <div className={styles.mainGrid}>
                     {/* Form Left Side */}
                     <div className={styles.formSection}>
-                        <div className="space-y-4">
-                            <div>
-                                <label className={styles.label}>Rule Name <span className="text-red-500">*</span></label>
-                                <input
-                                    type="text"
-                                    placeholder="Ex: Allow Internal Developer Helper Tools"
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    className={styles.input}
-                                />
-                            </div>
+                        <div className={styles.formGroup}>
+                            <label className={styles.label}>Rule Name <span className="text-red-500">*</span></label>
+                            <input
+                                type="text"
+                                placeholder="Ex: Allow Internal Developer Helper Tools"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                className={styles.input}
+                            />
+                        </div>
 
-                            <div>
-                                <label className={styles.label}>Description</label>
-                                <textarea
-                                    placeholder="Provide context on why this rule is baseline-trusted"
-                                    value={description}
-                                    onChange={(e) => setDescription(e.target.value)}
-                                    className={styles.textarea}
-                                    rows={3}
-                                />
-                            </div>
+                        <div className={styles.formGroup}>
+                            <label className={styles.label}>Description</label>
+                            <textarea
+                                placeholder="Provide context on why this rule is baseline-trusted"
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                className={styles.textarea}
+                                rows={3}
+                            />
+                        </div>
 
-                            {/* Conditions Builder */}
-                            <div className="border-t border-border-primary/20 pt-4">
-                                <div className="flex justify-between items-center mb-2">
-                                    <label className={`${styles.label} flex items-center gap-1.5`}>
-                                        <Shield className="w-3.5 h-3.5 text-brand-teal" /> Condition Rules
-                                    </label>
-                                    {rows.length > 1 && (
-                                        <div className="flex items-center gap-1 bg-bg-tertiary/40 border border-border-primary/30 rounded-lg p-0.5 text-[10px] font-bold">
-                                            <button
-                                                type="button"
-                                                onClick={() => setLogicOperator('and')}
-                                                className={`px-2 py-0.5 rounded transition-all cursor-pointer ${logicOperator === 'and' ? 'bg-brand-teal text-white' : 'text-text-secondary'}`}
-                                            >
-                                                AND
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setLogicOperator('or')}
-                                                className={`px-2 py-0.5 rounded transition-all cursor-pointer ${logicOperator === 'or' ? 'bg-brand-teal text-white' : 'text-text-secondary'}`}
-                                            >
-                                                OR
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="space-y-2">
-                                    {rows.map((row, index) => (
-                                        <div key={index} className="flex gap-2 items-center">
-                                            <select
-                                                value={row.field}
-                                                onChange={(e) => handleRowChange(index, 'field', e.target.value)}
-                                                className={`${styles.select} flex-1`}
-                                            >
-                                                {availableFields.map(f => (
-                                                    <option key={f.value} value={f.value}>{f.label}</option>
-                                                ))}
-                                            </select>
-
-                                            <select
-                                                value={row.operator}
-                                                onChange={(e) => handleRowChange(index, 'operator', e.target.value)}
-                                                className={`${styles.select} w-32`}
-                                            >
-                                                {availableOperators.map(op => (
-                                                    <option key={op.value} value={op.value}>{op.label}</option>
-                                                ))}
-                                            </select>
-
-                                            <input
-                                                type="text"
-                                                placeholder="Value (e.g. chrome.exe)"
-                                                value={row.value}
-                                                onChange={(e) => handleRowChange(index, 'value', e.target.value)}
-                                                className={`${styles.input} flex-[2]`}
-                                            />
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemoveRow(index)}
-                                                disabled={rows.length === 1}
-                                                className="p-2 text-text-secondary hover:text-red-500 disabled:opacity-30 transition-colors"
-                                                title="Remove Condition"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <button
-                                    type="button"
-                                    onClick={handleAddRow}
-                                    className="mt-3 flex items-center gap-1 text-[11px] font-bold text-brand-teal hover:underline cursor-pointer"
-                                >
-                                    <Plus className="w-3.5 h-3.5" /> Add Condition Row
-                                </button>
-                            </div>
-
-                            {/* Sensor Scope */}
-                            <div className="border-t border-border-primary/20 pt-4">
-                                <label className={styles.label}>Sensor Scope Scope</label>
-                                <div className="flex gap-4 mt-1.5 mb-2">
-                                    <label className="flex items-center gap-1.5 text-xs text-text-primary cursor-pointer select-none">
-                                        <input
-                                            type="radio"
-                                            checked={sensorScope === 'all'}
-                                            onChange={() => setSensorScope('all')}
-                                        />
-                                        All Fleet Sensors
-                                    </label>
-                                    <label className="flex items-center gap-1.5 text-xs text-text-primary cursor-pointer select-none">
-                                        <input
-                                            type="radio"
-                                            checked={sensorScope === 'specific'}
-                                            onChange={() => setSensorScope('specific')}
-                                        />
-                                        Restrict to Specific Sensor
-                                    </label>
-                                </div>
-
-                                {sensorScope === 'specific' && (
-                                    <select
-                                        value={selectedSensorId || ''}
-                                        onChange={(e) => setSelectedSensorId(Number(e.target.value) || null)}
-                                        className={styles.select}
-                                    >
-                                        <option value="">-- Select Sensor --</option>
-                                        {sensors.map(s => (
-                                            <option key={s.id} value={s.id}>{s.hostname || s.name || `Sensor ID ${s.id}`}</option>
-                                        ))}
-                                    </select>
+                        {/* Conditions Builder */}
+                        <div className={styles.conditionsSection}>
+                            <div className={styles.conditionsHeader}>
+                                <label className={styles.label}>
+                                    <Shield className="w-3.5 h-3.5 inline mr-1 text-brand-teal" /> Condition Rules
+                                </label>
+                                {rows.length > 1 && (
+                                    <div className={styles.logicToggle}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setLogicOperator('and')}
+                                            className={`${styles.logicBtn} ${logicOperator === 'and' ? styles.logicBtnActive : ''}`}
+                                        >
+                                            AND
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setLogicOperator('or')}
+                                            className={`${styles.logicBtn} ${logicOperator === 'or' ? styles.logicBtnActive : ''}`}
+                                        >
+                                            OR
+                                        </button>
+                                    </div>
                                 )}
                             </div>
 
-                            {/* Shadow mode warning badge */}
-                            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-500 flex items-start gap-2.5">
-                                <Info className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                                <div>
-                                    <strong className="font-bold">Manual Rule Baseline Shadow mode:</strong>
-                                    <p className="opacity-90 mt-0.5">
-                                        Manual rules automatically start with a 1-day Shadow validation window to preview target telemetry impact without active filtering.
-                                    </p>
-                                </div>
+                            <div className="space-y-2">
+                                {rows.map((row, index) => (
+                                    <div key={index} className={styles.conditionRow}>
+                                        <select
+                                            value={row.field}
+                                            onChange={(e) => handleRowChange(index, 'field', e.target.value)}
+                                            className={`${styles.select} ${styles.conditionField}`}
+                                        >
+                                            {availableFields.map(f => (
+                                                <option key={f.value} value={f.value}>{f.label}</option>
+                                            ))}
+                                        </select>
+
+                                        <select
+                                            value={row.operator}
+                                            onChange={(e) => handleRowChange(index, 'operator', e.target.value)}
+                                            className={`${styles.select} ${styles.conditionOperator}`}
+                                        >
+                                            {availableOperators.map(op => (
+                                                <option key={op.value} value={op.value}>{op.label}</option>
+                                            ))}
+                                        </select>
+
+                                        <input
+                                            type="text"
+                                            placeholder="Value (e.g. chrome.exe)"
+                                            value={row.value}
+                                            onChange={(e) => handleRowChange(index, 'value', e.target.value)}
+                                            className={`${styles.input} ${styles.conditionValue}`}
+                                        />
+
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRemoveRow(index)}
+                                            disabled={rows.length === 1}
+                                            className={styles.deleteBtn}
+                                            title="Remove Condition"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={handleAddRow}
+                                className={styles.addRowBtn}
+                            >
+                                <Plus className="w-3.5 h-3.5" /> Add Condition Row
+                            </button>
+                        </div>
+
+                        {/* Sensor Scope */}
+                        <div className={styles.scopeSection}>
+                            <label className={styles.label}>Sensor Scope</label>
+                            <div className={styles.radioGroup}>
+                                <label className={styles.radioLabel}>
+                                    <input
+                                        type="radio"
+                                        checked={sensorScope === 'all'}
+                                        onChange={() => setSensorScope('all')}
+                                        className={styles.radioInput}
+                                    />
+                                    All Fleet Sensors
+                                </label>
+                                <label className={styles.radioLabel}>
+                                    <input
+                                        type="radio"
+                                        checked={sensorScope === 'specific'}
+                                        onChange={() => setSensorScope('specific')}
+                                        className={styles.radioInput}
+                                    />
+                                    Restrict to Specific Sensor
+                                </label>
+                            </div>
+
+                            {sensorScope === 'specific' && (
+                                <select
+                                    value={selectedSensorId || ''}
+                                    onChange={(e) => setSelectedSensorId(Number(e.target.value) || null)}
+                                    className={styles.select}
+                                >
+                                    <option value="">-- Select Sensor --</option>
+                                    {sensors.map(s => (
+                                        <option key={s.id} value={s.id}>{s.hostname || s.name || `Sensor ID ${s.id}`}</option>
+                                    ))}
+                                </select>
+                            )}
+                        </div>
+
+                        {/* Shadow mode warning badge */}
+                        <div className={styles.warningBox}>
+                            <Info className={styles.infoIcon} size={16} />
+                            <div>
+                                <strong className="font-bold">Manual Rule Baseline Shadow mode:</strong>
+                                <p className="opacity-90 mt-0.5">
+                                    Manual rules automatically start with a 1-day Shadow validation window to preview target telemetry impact without active filtering.
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -418,26 +418,26 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                             <div className="space-y-4">
                                 <div className={styles.impactCard}>
                                     <div className={styles.impactLabel}>Matched Telemetry Events (7d)</div>
-                                    <div className={`${styles.impactValue} ${impact.matched_events_7d > 50 ? 'text-red-500' : 'text-emerald-500'}`}>
+                                    <div className={styles.impactValue} style={{ color: impact.matched_events_7d > 50 ? '#ef4444' : '#10b981' }}>
                                         {impact.matched_events_7d}
                                     </div>
-                                    <p className="text-[10px] text-text-muted mt-1">
+                                    <p className={styles.impactDesc}>
                                         This rule would have suppressed {impact.matched_events_7d} raw logs in the last week.
                                     </p>
                                 </div>
 
                                 <div className={styles.impactCard}>
                                     <div className={styles.impactLabel}>Suppressed Alerts Preview (7d)</div>
-                                    <div className="text-lg font-bold text-text-primary mt-1">
+                                    <div className={styles.impactValue} style={{ fontSize: '1.25rem' }}>
                                         {impact.matched_alerts_7d} alerts
                                     </div>
                                 </div>
 
                                 {impact.top_processes && impact.top_processes.length > 0 && (
-                                    <div className="bg-bg-tertiary/20 p-3 rounded-lg border border-border-primary/20">
-                                        <div className="text-[10px] font-bold text-text-secondary uppercase mb-1">Top Impacted Processes</div>
-                                        <div className="space-y-1 text-xs">
-                                            {impact.top_processes.map(p => <div key={p} className="font-mono text-brand-teal">{p}</div>)}
+                                    <div className={styles.topProcessesCard}>
+                                        <div className={styles.topProcessesTitle}>Top Impacted Processes</div>
+                                        <div className={styles.processList}>
+                                            {impact.top_processes.map(p => <div key={p} className={styles.processItem}>{p}</div>)}
                                         </div>
                                     </div>
                                 )}
@@ -450,21 +450,21 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
 
                         {/* Local Validation Warnings & Errors */}
                         {validation && (
-                            <div className="space-y-3 mt-6 border-t border-border-primary/20 pt-4">
+                            <div className={styles.validationSection}>
                                 {validation.errors.map((err, i) => (
-                                    <div key={i} className="flex gap-2 text-xs text-status-critical bg-status-critical/10 border border-status-critical/20 p-2.5 rounded-lg font-semibold">
+                                    <div key={i} className={`${styles.valBox} ${styles.valError}`}>
                                         <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                                         <span>{err}</span>
                                     </div>
                                 ))}
                                 {validation.warnings.map((warn, i) => (
-                                    <div key={i} className="flex gap-2 text-xs text-amber-500 bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-lg font-semibold">
+                                    <div key={i} className={`${styles.valBox} ${styles.valWarning}`}>
                                         <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                                         <span>{warn}</span>
                                     </div>
                                 ))}
                                 {validation.valid && validation.errors.length === 0 && (
-                                    <div className="flex gap-2 text-xs text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 p-2.5 rounded-lg font-semibold">
+                                    <div className={`${styles.valBox} ${styles.valSuccess}`}>
                                         <Shield className="w-4 h-4 flex-shrink-0" />
                                         <span>Rule schema is valid and safe to save.</span>
                                     </div>
@@ -475,11 +475,11 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                 </div>
 
                 {/* Footer Buttons */}
-                <div className="flex justify-end gap-3 border-t border-border-primary/25 pt-4 mt-6">
+                <div className={styles.footer}>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="px-4 py-2 border border-border-primary text-text-primary rounded-lg text-xs hover:bg-bg-tertiary/20 cursor-pointer"
+                        className={`${styles.btn} ${styles.btnSecondary}`}
                     >
                         Cancel
                     </button>
@@ -487,7 +487,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                         type="button"
                         onClick={handleSave}
                         disabled={submitting || (validation && !validation.valid)}
-                        className="px-5 py-2 bg-brand-teal text-white font-bold rounded-lg text-xs hover:bg-teal-700 disabled:opacity-50 transition-all cursor-pointer shadow border border-teal-600/20"
+                        className={`${styles.btn} ${styles.btnPrimary}`}
                     >
                         {submitting ? 'Saving...' : 'Deploy Exclusion Rule'}
                     </button>

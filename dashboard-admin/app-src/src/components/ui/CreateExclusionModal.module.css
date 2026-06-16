@@ -1,0 +1,107 @@
+/* ═══ CreateExclusionModal CSS Design ════════════════════════════════════ */
+
+.container {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.mainGrid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: var(--space-6, 24px);
+    align-items: start;
+}
+
+@media (max-width: 768px) {
+    .mainGrid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.formSection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4, 16px);
+}
+
+.previewSection {
+    background: var(--bg-tertiary, #111a30);
+    border: 1px solid var(--border-primary, #1e2d4a);
+    border-radius: var(--radius-md, 12px);
+    padding: var(--space-6, 20px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5, 18px);
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.15);
+}
+
+.previewTitle {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--color-teal, #67c090);
+    margin: 0;
+    border-bottom: 1px solid var(--border-primary, #1e2d4a);
+    padding-bottom: var(--space-3, 10px);
+}
+
+.label {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary, #9ca3af);
+    margin-bottom: 6px;
+    display: block;
+}
+
+.input, .select, .textarea {
+    width: 100%;
+    background: var(--bg-primary, #111a30);
+    border: 1px solid var(--border-primary, #1e2d4a);
+    border-radius: var(--radius-sm, 8px);
+    padding: 10px 14px;
+    color: var(--text-primary, #ffffff);
+    font-family: inherit;
+    font-size: 14px;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.input:focus, .select:focus, .textarea:focus {
+    outline: none;
+    border-color: var(--color-mint, #67c090);
+    box-shadow: 0 0 8px rgba(103, 192, 144, 0.2);
+    background: var(--bg-secondary, #16223d);
+}
+
+.textarea {
+    resize: vertical;
+}
+
+.impactCard {
+    background: var(--bg-secondary, #0d1527);
+    border: 1px solid var(--border-primary, #1e2d4a);
+    border-radius: var(--radius-sm, 8px);
+    padding: var(--space-4, 14px);
+    text-align: center;
+    transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.impactCard:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-teal, #67c090);
+}
+
+.impactLabel {
+    font-size: 12px;
+    color: var(--text-secondary, #9ca3af);
+    font-weight: 500;
+}
+
+.impactValue {
+    font-size: 24px;
+    font-weight: 800;
+    margin-top: 6px;
+    font-family: monospace;
+}
