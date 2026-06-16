@@ -216,20 +216,6 @@ function ExclusionDetailsModal({ exclusion, onClose, onApproveVt, onRejectVtInit
                                 </span>
                             )}
                         </div>
-                                <span className="text-[10px] text-text-muted bg-bg-secondary px-2 py-0.5 rounded border border-border-primary/40 font-semibold uppercase">
-                                    {exclusion.source}
-                                </span>
-                                {exclusion.clientId ? (
-                                    <span className="text-[10px] text-text-secondary bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded border border-indigo-500/20 font-semibold flex items-center gap-1">
-                                        <Building className="w-3.5 h-3.5" /> Client {exclusion.clientId}
-                                    </span>
-                                ) : (
-                                    <span className="text-[10px] text-brand-teal bg-brand-teal/10 px-2 py-0.5 rounded border border-brand-teal/20 font-semibold flex items-center gap-1">
-                                        <Globe className="w-3.5 h-3.5" /> Global Policy
-                                    </span>
-                                )}
-                            </div>
-                        </div>
                     </div>
                     
                     <div className="text-right text-xs">
