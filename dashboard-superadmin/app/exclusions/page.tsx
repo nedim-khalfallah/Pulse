@@ -1581,6 +1581,7 @@ export default function ExclusionsPage() {
                     </div>
                 )}
             </motion.div>
+            )}
 
             {/* DETAILS POLICY MODAL */}
             <AnimatePresence>
