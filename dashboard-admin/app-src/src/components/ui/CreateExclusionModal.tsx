@@ -255,7 +255,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                     {/* Form Left Side */}
                     <div className={styles.formSection}>
                         <div className={styles.formGroup}>
-                            <label className={styles.label}>Rule Name <span className="text-red-500">*</span></label>
+                            <label className={styles.label}>Rule Name <span className={styles.requiredAsterisk}>*</span></label>
                             <input
                                 type="text"
                                 placeholder="Ex: Allow Internal Developer Helper Tools"
@@ -280,7 +280,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                         <div className={styles.conditionsSection}>
                             <div className={styles.conditionsHeader}>
                                 <label className={styles.label}>
-                                    <Shield className="w-3.5 h-3.5 inline mr-1 text-brand-teal" /> Condition Rules
+                                    <Shield className={styles.shieldIcon} size={14} /> Condition Rules
                                 </label>
                                 {rows.length > 1 && (
                                     <div className={styles.logicToggle}>
@@ -302,7 +302,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                                 )}
                             </div>
 
-                            <div className="space-y-2">
+                            <div className={styles.conditionsList}>
                                 {rows.map((row, index) => (
                                     <div key={index} className={styles.conditionRow}>
                                         <select
@@ -340,7 +340,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                                             className={styles.deleteBtn}
                                             title="Remove Condition"
                                         >
-                                            <Trash2 className="w-4 h-4" />
+                                            <Trash2 className={styles.deleteIcon} size={16} />
                                         </button>
                                     </div>
                                 ))}
@@ -351,7 +351,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                                 onClick={handleAddRow}
                                 className={styles.addRowBtn}
                             >
-                                <Plus className="w-3.5 h-3.5" /> Add Condition Row
+                                <Plus className={styles.addIcon} size={14} /> Add Condition Row
                             </button>
                         </div>
 
@@ -397,8 +397,8 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                         <div className={styles.warningBox}>
                             <Info className={styles.infoIcon} size={16} />
                             <div>
-                                <strong className="font-bold">Manual Rule Baseline Shadow mode:</strong>
-                                <p className="opacity-90 mt-0.5">
+                                <strong className={styles.warningBoxTitle}>Manual Rule Baseline Shadow mode:</strong>
+                                <p className={styles.warningBoxDesc}>
                                     Manual rules automatically start with a 1-day Shadow validation window to preview target telemetry impact without active filtering.
                                 </p>
                             </div>
@@ -411,11 +411,11 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
 
                         {/* Impact Stats */}
                         {impactLoading ? (
-                            <div className="py-12 text-center text-text-secondary text-xs animate-pulse">
+                            <div className={styles.loadingState}>
                                 Calculating fleet telemetry blast radius...
                             </div>
                         ) : impact ? (
-                            <div className="space-y-4">
+                            <div className={styles.previewStats}>
                                 <div className={styles.impactCard}>
                                     <div className={styles.impactLabel}>Matched Telemetry Events (7d)</div>
                                     <div className={styles.impactValue} style={{ color: impact.matched_events_7d > 50 ? '#ef4444' : '#10b981' }}>
@@ -443,7 +443,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                                 )}
                             </div>
                         ) : (
-                            <div className="py-12 text-center text-text-muted text-xs">
+                            <div className={styles.emptyPreview}>
                                 Configure matching condition fields to preview blast-radius reports.
                             </div>
                         )}
@@ -453,19 +453,19 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                             <div className={styles.validationSection}>
                                 {validation.errors.map((err, i) => (
                                     <div key={i} className={`${styles.valBox} ${styles.valError}`}>
-                                        <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                                        <AlertTriangle className={styles.valIcon} size={16} />
                                         <span>{err}</span>
                                     </div>
                                 ))}
                                 {validation.warnings.map((warn, i) => (
                                     <div key={i} className={`${styles.valBox} ${styles.valWarning}`}>
-                                        <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                                        <AlertTriangle className={styles.valIcon} size={16} />
                                         <span>{warn}</span>
                                     </div>
                                 ))}
                                 {validation.valid && validation.errors.length === 0 && (
                                     <div className={`${styles.valBox} ${styles.valSuccess}`}>
-                                        <Shield className="w-4 h-4 flex-shrink-0" />
+                                        <Shield className={styles.valIcon} size={16} />
                                         <span>Rule schema is valid and safe to save.</span>
                                     </div>
                                 )}

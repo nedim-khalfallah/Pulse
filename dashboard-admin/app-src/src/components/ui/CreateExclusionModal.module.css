@@ -55,6 +55,11 @@
     display: block;
 }
 
+.requiredAsterisk {
+    color: #ef4444;
+    margin-left: 2px;
+}
+
 .input, .select, .textarea {
     width: 100%;
     background: var(--bg-primary, #111a30);
@@ -104,4 +109,351 @@
     font-weight: 800;
     margin-top: 6px;
     font-family: monospace;
+}
+
+.impactDesc {
+    font-size: 11px;
+    color: var(--text-muted, #6b7280);
+    margin-top: 4px;
+    margin-bottom: 0;
+}
+
+.shieldIcon {
+    color: #67c090;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 6px;
+}
+
+.conditionsSection {
+    background: #0d1527;
+    border: 1px solid #1e2d4a;
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.conditionsHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.logicToggle {
+    display: flex;
+    gap: 4px;
+    background: #111a30;
+    border: 1px solid #1e2d4a;
+    padding: 3px;
+    border-radius: 6px;
+}
+
+.logicBtn {
+    background: transparent;
+    border: none;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #9ca3af;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.logicBtn:hover {
+    color: #ffffff;
+}
+
+.logicBtnActive {
+    background: #67c090;
+    color: #0a101a;
+}
+
+.conditionsList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}
+
+.conditionRow {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.conditionField {
+    flex: 1.2;
+}
+
+.conditionOperator {
+    flex: 1;
+}
+
+.conditionValue {
+    flex: 2;
+}
+
+.deleteBtn {
+    background: transparent;
+    border: 1px solid #ef4444;
+    color: #ef4444;
+    padding: 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.deleteBtn:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.deleteBtn:disabled {
+    border-color: #1e2d4a;
+    color: #4b5563;
+    cursor: not-allowed;
+}
+
+.deleteBtn:disabled:hover {
+    background: transparent;
+}
+
+.deleteIcon {
+    flex-shrink: 0;
+}
+
+.addRowBtn {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 1px dashed #67c090;
+    color: #67c090;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.addRowBtn:hover {
+    background: rgba(103, 192, 144, 0.08);
+}
+
+.addIcon {
+    flex-shrink: 0;
+}
+
+.scopeSection {
+    background: #0d1527;
+    border: 1px solid #1e2d4a;
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.radioGroup {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.radioLabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #f3f4f6;
+    cursor: pointer;
+}
+
+.radioInput {
+    accent-color: #67c090;
+    cursor: pointer;
+}
+
+.warningBox {
+    display: flex;
+    gap: 12px;
+    background-color: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.2);
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 13px;
+    color: #f59e0b;
+    line-height: 1.4;
+    align-items: flex-start;
+}
+
+.warningBoxTitle {
+    font-weight: 700;
+    display: block;
+    margin-bottom: 2px;
+}
+
+.warningBoxDesc {
+    opacity: 0.9;
+    margin: 0;
+}
+
+.infoIcon {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #f59e0b;
+}
+
+.loadingState {
+    padding: 48px 0;
+    text-align: center;
+    color: #9ca3af;
+    font-size: 12px;
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .5; }
+}
+
+.previewStats {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.topProcessesCard {
+    background: var(--bg-secondary, #0d1527);
+    border: 1px solid var(--border-primary, #1e2d4a);
+    border-radius: var(--radius-sm, 8px);
+    padding: var(--space-4, 14px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.topProcessesTitle {
+    font-size: 12px;
+    color: var(--text-secondary, #9ca3af);
+    font-weight: 600;
+}
+
+.processList {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.processItem {
+    background: #111a30;
+    border: 1px solid #1e2d4a;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 12px;
+    color: #ffffff;
+    word-break: break-all;
+}
+
+.emptyPreview {
+    padding: 48px 0;
+    text-align: center;
+    color: #4b5563;
+    font-size: 12px;
+}
+
+.validationSection {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.valBox {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.valError {
+    background: rgba(239, 68, 68, 0.08);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    color: #f87171;
+}
+
+.valWarning {
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.2);
+    color: #f59e0b;
+}
+
+.valSuccess {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    color: #34d399;
+}
+
+.valIcon {
+    flex-shrink: 0;
+}
+
+.footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    padding-top: 20px;
+    border-top: 1px solid #1e2d4a;
+    margin-top: 24px;
+}
+
+.btn {
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: none;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btnSecondary {
+    background-color: transparent;
+    color: #9ca3af;
+    border: 1px solid #1e2d4a;
+}
+
+.btnSecondary:hover {
+    color: #ffffff;
+    background-color: #1e2d4a;
+}
+
+.btnPrimary {
+    background-color: #67c090;
+    color: #0a101a;
+}
+
+.btnPrimary:hover:not(:disabled) {
+    background-color: #55b27f;
+}
+
+.btnPrimary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
