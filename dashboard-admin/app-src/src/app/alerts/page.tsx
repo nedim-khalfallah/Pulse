@@ -303,10 +303,12 @@ export default function AlertsPage() {
         return alerts.filter(alert => {
             if (searchQuery) {
                 const q = searchQuery.toLowerCase();
+                const tags = alert.context?.tags || [];
                 const matchesSearch = (
                     alert.ruleName?.toLowerCase().includes(q) ||
                     alert.ruleDescription?.toLowerCase().includes(q) ||
-                    String(alert.sensorId)?.toLowerCase().includes(q)
+                    String(alert.sensorId)?.toLowerCase().includes(q) ||
+                    tags.some((t: any) => String(t).toLowerCase().includes(q))
                 );
                 if (!matchesSearch) return false;
             }

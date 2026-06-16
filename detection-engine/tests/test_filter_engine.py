@@ -317,5 +317,37 @@ def test_should_filter_scoping(mock_db):
     engine._cache_timestamps[1] = 0
     drop, name, _ = engine.should_filter(event_sensor_11, client_id=1)
     assert drop is False
+
+def test_should_filter_expired(mock_db):
+    engine = FilterEngine(mock_db)
+    
+    # 1. Past expires_at
+    past_date = datetime.now() - timedelta(days=1)
+    exclusions = [{
+        "id": 8,
+        "name": "Expired Rule",
+        "source": "manual",
+        "conditions": {"operator": "equals", "field": "process_name", "value": "expired.exe"},
+        "shadow_until": None,
+        "auto_approved": True,
+        "rule_id": None,
+        "ml_class": None,
+        "expires_at": past_date.isoformat()
+    }]
+    mock_db.get_client_exclusions.return_value = exclusions
+    
+    event = {"process_name": "expired.exe"}
+    drop, name, _ = engine.should_filter(event, client_id=1)
+    assert drop is False
+    assert name is None
+
+    # 2. Future expires_at
+    future_date = datetime.now() + timedelta(days=1)
+    exclusions[0]["expires_at"] = future_date.isoformat()
+    engine._cache_timestamps[1] = 0 # Force cache refresh
+    drop, name, _ = engine.should_filter(event, client_id=1)
+    assert drop is True
+    assert name == "Expired Rule"
+
     
 

@@ -49,8 +49,8 @@ void PulseBatcher::AddProcessEvent(const ProcessEvent& ev) {
         escalate = alert_policy_.escalate_critical_immediately;
     }
 
-    if (suppress && ev.process_signature_valid) {
-        return; // Suppress/drop low-priority telemetry
+    if (suppress && ev.process_signature_valid && ev.process_hash.empty()) {
+        return; // Suppress/drop low-priority telemetry only if hash is not present
     }
 
     bool should_escalate = false;

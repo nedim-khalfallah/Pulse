@@ -14,6 +14,7 @@ describe('ExclusionsService', () => {
     save: jest.fn(),
     findOne: jest.fn(),
     find: jest.fn(),
+    findAndCount: jest.fn().mockResolvedValue([[], 0]),
     count: jest.fn(),
     remove: jest.fn(),
     createQueryBuilder: jest.fn(() => ({
@@ -27,7 +28,7 @@ describe('ExclusionsService', () => {
       getCount: jest.fn(),
     })),
     manager: {
-      query: jest.fn(),
+      query: jest.fn().mockResolvedValue([]),
     },
   };
 
@@ -46,17 +47,19 @@ describe('ExclusionsService', () => {
     repository = module.get<Repository<ClientExclusion>>(getRepositoryToken(ClientExclusion));
 
     jest.clearAllMocks();
+    // Default mocks to prevent database calls
+    jest.spyOn(service, 'getLoLBASProcesses').mockResolvedValue([]);
   });
 
   describe('validateConditions', () => {
-    it('should fail validation on empty conditions', () => {
-      const result = service.validateConditions({});
+    it('should fail validation on empty conditions', async () => {
+      const result = await service.validateConditions({});
       expect(result.valid).toBe(false);
       expect(result.errors).toContain('Match conditions cannot be empty.');
     });
 
-    it('should fail validation on bare wildcard', () => {
-      const result = service.validateConditions({
+    it('should fail validation on bare wildcard', async () => {
+      const result = await service.validateConditions({
         operator: 'equals',
         field: 'process_name',
         value: '*',
@@ -65,8 +68,8 @@ describe('ExclusionsService', () => {
       expect(result.errors.some(e => e.includes('too broad'))).toBe(true);
     });
 
-    it('should fail validation on short value < 3 chars', () => {
-      const result = service.validateConditions({
+    it('should fail validation on short value < 3 chars', async () => {
+      const result = await service.validateConditions({
         operator: 'equals',
         field: 'process_name',
         value: 'ab',
@@ -75,8 +78,8 @@ describe('ExclusionsService', () => {
       expect(result.errors.some(e => e.includes('at least 3 characters'))).toBe(true);
     });
 
-    it('should fail validation on broad CIDR less than /16', () => {
-      const result = service.validateConditions({
+    it('should fail validation on broad CIDR less than /16', async () => {
+      const result = await service.validateConditions({
         operator: 'equals',
         field: 'src_ip',
         value: '10.0.0.0/8',
@@ -85,8 +88,8 @@ describe('ExclusionsService', () => {
       expect(result.errors.some(e => e.includes('prefix must be /16 or larger'))).toBe(true);
     });
 
-    it('should allow CIDR /16 or larger', () => {
-      const result = service.validateConditions({
+    it('should allow CIDR /16 or larger', async () => {
+      const result = await service.validateConditions({
         operator: 'equals',
         field: 'src_ip',
         value: '10.0.0.0/16',
@@ -94,8 +97,10 @@ describe('ExclusionsService', () => {
       expect(result.valid).toBe(true);
     });
 
-    it('should fail validation on LOLBAS process name with single field restriction', () => {
-      const result = service.validateConditions({
+    it('should fail validation on LOLBAS process name with single field restriction', async () => {
+      // Temporarily mock getLoLBASProcesses to return powershell.exe
+      jest.spyOn(service, 'getLoLBASProcesses').mockResolvedValue(['powershell.exe']);
+      const result = await service.validateConditions({
         operator: 'equals',
         field: 'process_name',
         value: 'powershell.exe',
@@ -104,8 +109,9 @@ describe('ExclusionsService', () => {
       expect(result.errors.some(e => e.includes('requires at least 2 distinct condition fields'))).toBe(true);
     });
 
-    it('should pass validation on LOLBAS process name with multiple fields', () => {
-      const result = service.validateConditions({
+    it('should pass validation on LOLBAS process name with multiple fields', async () => {
+      jest.spyOn(service, 'getLoLBASProcesses').mockResolvedValue(['powershell.exe']);
+      const result = await service.validateConditions({
         operator: 'and',
         conditions: [
           { operator: 'equals', field: 'process_name', value: 'powershell.exe' },
@@ -115,8 +121,8 @@ describe('ExclusionsService', () => {
       expect(result.valid).toBe(true);
     });
 
-    it('should return warnings on weak identity (no hash, path, or command_line)', () => {
-      const result = service.validateConditions({
+    it('should return warnings on weak identity (no hash, path, or command_line)', async () => {
+      const result = await service.validateConditions({
         operator: 'equals',
         field: 'process_name',
         value: 'clean_app.exe',
@@ -205,6 +211,89 @@ describe('ExclusionsService', () => {
       };
 
       await expect(service.getDraftImpact(invalidConditions, 10)).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('CRUD Operations & Pagination', () => {
+    it('should create an exclusion rule', async () => {
+      const dto = {
+        name: 'Test Rule',
+        conditions: { operator: 'equals', field: 'process_name', value: 'test.exe' },
+      };
+      mockRepository.create.mockReturnValue(dto);
+      mockRepository.save.mockResolvedValue({ id: 1, ...dto });
+
+      const result = await service.create(dto, 99);
+      expect(result).toHaveProperty('id', 1);
+      expect(result.name).toBe('Test Rule');
+    });
+
+    it('should find list of global rules with pagination', async () => {
+      mockRepository.findAndCount.mockResolvedValue([
+        [{ id: 1, name: 'Global Rule', clientId: null }],
+        1
+      ]);
+      mockRepository.manager.query.mockResolvedValue([{ id: 1, name: 'Client A' }]);
+
+      const result = await service.listGlobal(1, 10);
+      expect(result.total).toBe(1);
+      expect(result.data[0].clientName).toBe('Global');
+    });
+
+    it('should throw BadRequestException if conditions are empty', async () => {
+      await expect(service.create({ name: 'Test', conditions: {} }, 99)).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw BadRequestException for single-field LOLBAS rule', async () => {
+      jest.spyOn(service, 'getLoLBASProcesses').mockResolvedValue(['powershell.exe']);
+      await expect(service.create({
+        name: 'Test LOLBAS',
+        conditions: { operator: 'equals', field: 'process_name', value: 'powershell.exe' }
+      }, 99)).rejects.toThrow(BadRequestException);
+    });
+
+    it('should find one exclusion by ID', async () => {
+      const exclusion = { id: 1, name: 'Rule 1', clientId: 99 };
+      mockRepository.findOne.mockResolvedValue(exclusion);
+      const result = await service.findOne(1);
+      expect(result).toEqual(exclusion);
+    });
+
+    it('should throw NotFoundException for missing ID', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+    });
+
+    it('should update and disable rule', async () => {
+      const exclusion = { id: 1, name: 'Rule 1', isEnabled: true, clientId: 99 };
+      mockRepository.findOne.mockResolvedValue(exclusion);
+      mockRepository.save.mockImplementation(x => Promise.resolve(x));
+      const result = await service.update(1, { isEnabled: false }, 99, false);
+      expect(result.isEnabled).toBe(false);
+    });
+
+    it('should remove rule', async () => {
+      const exclusion = { id: 1, name: 'Rule 1', clientId: 99 };
+      mockRepository.findOne.mockResolvedValue(exclusion);
+      mockRepository.remove.mockResolvedValue(exclusion);
+      await expect(service.remove(1, 99, false)).resolves.not.toThrow();
+    });
+
+    it('should set shadowUntil 1 day in the future for manual rule', async () => {
+      const dto = {
+        name: 'Manual Rule',
+        conditions: { operator: 'equals', field: 'process_name', value: 'manual.exe' },
+        source: 'manual',
+      };
+      mockRepository.create.mockImplementation(x => x);
+      mockRepository.save.mockImplementation(x => Promise.resolve({ id: 1, ...x }));
+      const result = await service.create(dto, 99);
+      expect(result.source).toBe('manual');
+      expect(result.shadowUntil).toBeDefined();
+      const shadowDate = new Date(result.shadowUntil);
+      const diffMs = shadowDate.getTime() - Date.now();
+      expect(diffMs).toBeGreaterThan(23 * 3600 * 1000); // approx 24h
+      expect(diffMs).toBeLessThan(25 * 3600 * 1000);
     });
   });
 });

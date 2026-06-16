@@ -820,6 +820,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             const expectedStatusPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/status`;
             const expectedCommandsPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/commands`;
             const expectedAlertsPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/alerts`;
+            const expectedAuditPulse = `pulse/tenant/tenant-${tenantId}/agents/${agentId}/audit`;
 
             const expectedTelemetryHost = `pulse/tenant/tenant-${tenantId}/telemetry/host`;
             const expectedTelemetryNet = `pulse/tenant/tenant-${tenantId}/telemetry/network`;
@@ -829,12 +830,13 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             const expectedStatusVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/status`;
             const expectedCommandsVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/commands`;
             const expectedAlertsVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/alerts`;
+            const expectedAuditVetra = `vetraguard/tenant/tenant-${tenantId}/agents/${agentId}/audit`;
 
             const expectedTelemetryHostVetra = `vetraguard/tenant/tenant-${tenantId}/telemetry/host`;
             const expectedTelemetryNetVetra = `vetraguard/tenant/tenant-${tenantId}/telemetry/network`;
 
-            if (topic === expectedHeartbeatPulse || topic === expectedStatusPulse ||
-                topic === expectedHeartbeatVetra || topic === expectedStatusVetra) {
+            if (topic === expectedHeartbeatPulse || topic === expectedStatusPulse || topic === expectedAuditPulse ||
+                topic === expectedHeartbeatVetra || topic === expectedStatusVetra || topic === expectedAuditVetra) {
                 return acc === 2; // Write-only
             }
             if (topic === expectedCommandsPulse || topic === expectedCommandsVetra ||
@@ -1064,7 +1066,7 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         const payload = `${storagePath}:${expiresAt}`;
         const signature = crypto.createHmac('sha256', secret).update(payload).digest('hex');
         const baseUrl = this.configService.get<string>('API_BASE_URL') ?? 'https://api.mediterasec.com';
-        return `${baseUrl}/download/agent?path=${encodeURIComponent(storagePath)}&exp=${expiresAt}&sig=${signature}`;
+        return `${baseUrl}/api/v1/download/agent?path=${encodeURIComponent(storagePath)}&exp=${expiresAt}&sig=${signature}`;
     }
 
     async generateDashboardLink(

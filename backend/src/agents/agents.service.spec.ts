@@ -8,6 +8,7 @@ import { AgentVersionConfig } from './entities/agent-version-config.entity';
 import { Sensor } from '../sensors/entities/sensor.entity';
 import { SensorMetadata } from '../sensors/entities/sensor-metadata.entity';
 import { Client } from '../clients/entities/client.entity';
+import { NotificationsGateway } from '../notifications/notifications.gateway';
 
 describe('AgentsService - checkMqttAcl', () => {
     let service: AgentsService;
@@ -68,6 +69,7 @@ describe('AgentsService - checkMqttAcl', () => {
                 { provide: getRepositoryToken(Sensor), useValue: mockSensorRepo },
                 { provide: ConfigService, useValue: mockConfigService },
                 { provide: DataSource, useValue: mockDataSource },
+                { provide: NotificationsGateway, useValue: { server: { emit: jest.fn() } } },
             ],
         }).compile();
 

@@ -369,6 +369,32 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
 
                 {/* Body Content */}
                 <div className={styles.content}>
+                    {ctx.exclusion_shadow_candidate && (
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '12px',
+                                fontSize: '0.82rem',
+                                color: '#f59e0b',
+                                backgroundColor: '#201608',
+                                border: '1px solid #d97706',
+                                borderRadius: '8px',
+                                padding: '12px 16px',
+                                marginBottom: '16px',
+                                width: '100%',
+                                boxSizing: 'border-box'
+                            }}
+                        >
+                            <span style={{ fontSize: '1.25rem' }}>⚠️</span>
+                            <div>
+                                This alert matches a shadow exclusion rule: <strong>{ctx.exclusion_shadow_candidate.name}</strong>.
+                                {ctx.exclusion_shadow_candidate.expires && (
+                                    <span> It will be suppressed from <strong>{new Date(ctx.exclusion_shadow_candidate.expires).toLocaleString()}</strong>.</span>
+                                )}
+                            </div>
+                        </div>
+                    )}
                     <div className={styles.fullWidthLayout}>
                         
                         {activeTab === 'overview' && (

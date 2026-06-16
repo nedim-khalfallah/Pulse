@@ -191,13 +191,27 @@ class FilterEngine:
             if field:
                 fields_set.add(field)
 
+    def _get_never_exclude_processes(self) -> frozenset:
+        """Fetch never-exclude (LOLBAS) processes from global config with fallback to hardcoded list."""
+        try:
+            config_val = self._database.get_global_config_value("filter_engine.lolbas_processes", None)
+            if config_val:
+                import json
+                processes = json.loads(config_val)
+                if isinstance(processes, list):
+                    return frozenset(processes)
+        except Exception as e:
+            logger.warning(f"Failed to load LOLBAS processes from global_config: {e}")
+        return NEVER_EXCLUDE_PROCESSES
+
     def _lolbas_guard(self, exclusion: dict, event: dict) -> bool:
         """
         Enforce LOLBAS rule: processes in NEVER_EXCLUDE_PROCESSES cannot
         be excluded by a single-field condition (requires at least 2 distinct fields).
         """
         process_name = str(event.get("process_name") or "").lower()
-        if process_name not in NEVER_EXCLUDE_PROCESSES:
+        never_exclude = self._get_never_exclude_processes()
+        if process_name not in never_exclude:
             return True
 
         fields_set: Set[str] = set()
@@ -403,6 +417,19 @@ class FilterEngine:
         enriched_enabled = self._enriched_enabled
 
         for excl in merged_exclusions:
+            # Check if expired
+            expires_at = excl.get("expires_at")
+            if expires_at:
+                if isinstance(expires_at, str):
+                    try:
+                        expires_at = datetime.fromisoformat(expires_at)
+                    except Exception:
+                        expires_at = None
+                if expires_at:
+                    now_tz = datetime.now(timezone.utc) if expires_at.tzinfo is not None else datetime.now()
+                    if expires_at < now_tz:
+                        continue
+
             # Check client_id scope limiter if specified
             excl_client_id = excl.get("client_id")
             if excl_client_id is not None and client_id is not None:
@@ -472,6 +499,7 @@ class FilterEngine:
                 excl_id = excl.get("id")
 
                 if is_shadow:
+                    event["_shadow_filter_expires"] = excl.get("shadow_until")
                     return (False, name, True)
                 else:
                     # Enforced drop. Buffer the hit count.
@@ -479,31 +507,25 @@ class FilterEngine:
                         with self._lock:
                             self._hit_buffer[excl_id] = self._hit_buffer.get(excl_id, 0) + 1
                     
-                    self._audit_filtered(event, excl)
+                    self._audit_filtered(event, excl, client_id)
                     return (True, name, False)
 
         return (False, None, False)
 
-    def _audit_filtered(self, event: dict, exclusion: dict):
-        """Append filtered event metadata to suppressed audit log."""
+    def _audit_filtered(self, event: dict, exclusion: dict, client_id: Optional[int]):
+        """Log filtered event metadata to database suppressed_events table."""
         try:
-            audit_path = Path("/app/data/suppressed_audit.jsonl")
-            audit_path.parent.mkdir(parents=True, exist_ok=True)
-            
-            audit_entry = {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "exclusion_id": exclusion.get("id"),
-                "exclusion_name": exclusion.get("name"),
-                "sensor_id": event.get("sensor_id"),
-                "event_type": event.get("event_type"),
-                "process_name": event.get("process_name"),
-                "src_ip": event.get("src_ip") or event.get("source_ip"),
-            }
-            
-            with open(audit_path, "a") as f:
-                f.write(json.dumps(audit_entry) + "\n")
-        except IOError as e:
-            logger.warning(f"Failed to write to suppressed audit log: {e}")
+            excl_id = exclusion.get("id")
+            if excl_id is not None and self._database:
+                self._database.insert_suppressed_event(
+                    exclusion_id=excl_id,
+                    client_id=client_id,
+                    sensor_serial=event.get("sensor_id"),
+                    event_type=event.get("event_type"),
+                    event_payload=event
+                )
+        except Exception as e:
+            logger.warning(f"Failed to write to database suppressed audit: {e}")
 
     def _flush_hit_counts(self):
         """Flushes buffered exclusion hits to the database periodically."""

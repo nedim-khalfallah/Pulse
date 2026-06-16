@@ -5,18 +5,6 @@ import { ClientExclusion } from './entities/exclusion.entity';
 import { CreateExclusionDto } from './dto/create-exclusion.dto';
 import { UpdateExclusionDto } from './dto/update-exclusion.dto';
 
-const NEVER_EXCLUDE_PROCESSES = new Set([
-    'powershell.exe', 'pwsh.exe', 'cmd.exe',
-    'wscript.exe', 'cscript.exe', 'mshta.exe',
-    'rundll32.exe', 'regsvr32.exe',
-    'certutil.exe', 'bitsadmin.exe',
-    'msiexec.exe', 'wmic.exe',
-    'schtasks.exe', 'at.exe',
-    'net.exe', 'net1.exe', 'sc.exe',
-    'reg.exe', 'bcdedit.exe',
-    'vssadmin.exe', 'nltest.exe',
-]);
-
 interface LeafCondition {
     field?: string;
     operator?: string;
@@ -51,7 +39,7 @@ export class ExclusionsService {
         }
     }
 
-    validateConditions(conditions: any): { valid: boolean; errors: string[]; warnings: string[] } {
+    async validateConditions(conditions: any): Promise<{ valid: boolean; errors: string[]; warnings: string[] }> {
         const errors: string[] = [];
         const warnings: string[] = [];
         const leaves: LeafCondition[] = [];
@@ -66,6 +54,9 @@ export class ExclusionsService {
         if (leaves.length === 0) {
             return { valid: false, errors: ['No valid condition criteria found.'], warnings };
         }
+
+        const lolbasList = await this.getLoLBASProcesses();
+        const lolbasSet = new Set(lolbasList.map(p => p.toLowerCase()));
 
         const uniqueFields = new Set<string>();
         let processNameVal: string | null = null;
@@ -110,7 +101,7 @@ export class ExclusionsService {
         }
 
         // LOLBAS checks
-        if (processNameVal && NEVER_EXCLUDE_PROCESSES.has(processNameVal)) {
+        if (processNameVal && lolbasSet.has(processNameVal)) {
             if (uniqueFields.size < 2) {
                 errors.push(`LOLBAS process '${processNameVal}' cannot be excluded by process name alone (requires at least 2 distinct condition fields).`);
             }
@@ -121,7 +112,7 @@ export class ExclusionsService {
             warnings.push('Exclusion does not reference a process_hash, process_path, or command_line (identity is weak).');
         }
 
-        if (leaves.length === 1 && processNameVal && !NEVER_EXCLUDE_PROCESSES.has(processNameVal)) {
+        if (leaves.length === 1 && processNameVal && !lolbasSet.has(processNameVal)) {
             warnings.push(`Broad exclusion: matching process name '${processNameVal}' with no other limiting conditions.`);
         }
 
@@ -149,6 +140,7 @@ export class ExclusionsService {
         return this.exclusionsRepository.createQueryBuilder('exclusion')
             .where('exclusion.clientId = :clientId OR exclusion.clientId IS NULL', { clientId })
             .andWhere('exclusion.isEnabled = true')
+            .andWhere('(exclusion.expiresAt IS NULL OR exclusion.expiresAt > NOW())')
             .orderBy('CASE WHEN exclusion.clientId IS NULL THEN 0 ELSE 1 END', 'ASC')
             .addOrderBy('exclusion.id', 'ASC')
             .getMany();
@@ -163,7 +155,7 @@ export class ExclusionsService {
     }
 
     async create(dto: CreateExclusionDto, userId: number): Promise<ClientExclusion> {
-        const valResult = this.validateConditions(dto.conditions);
+        const valResult = await this.validateConditions(dto.conditions);
         if (!valResult.valid) {
             throw new BadRequestException(valResult.errors.join('; '));
         }
@@ -194,9 +186,9 @@ export class ExclusionsService {
             conditions: dto.conditions,
             source: source,
             shadowUntil: shadowUntil,
-            autoApproved: source === 'manual' || source === 'from_alert',
+            autoApproved: source === 'manual',
             revalidateAfter: ['api_circl', 'api_virustotal'].includes(source) ? revalidateAfter : null,
-            isEnabled: true,
+            isEnabled: source !== 'from_alert',
             createdBy: userId,
         });
 
@@ -211,7 +203,7 @@ export class ExclusionsService {
         }
 
         if (dto.conditions) {
-            const valResult = this.validateConditions(dto.conditions);
+            const valResult = await this.validateConditions(dto.conditions);
             if (!valResult.valid) {
                 throw new BadRequestException(valResult.errors.join('; '));
             }
@@ -236,9 +228,11 @@ export class ExclusionsService {
         await this.exclusionsRepository.remove(exclusion);
     }
 
-    async listGlobal(): Promise<any[]> {
-        const exclusions = await this.exclusionsRepository.find({
-            order: { id: 'ASC' },
+    async listGlobal(page: number = 1, limit: number = 100): Promise<{ data: any[], total: number, page: number, limit: number }> {
+        const [exclusions, total] = await this.exclusionsRepository.findAndCount({
+            order: { id: 'DESC' },
+            skip: (page - 1) * limit,
+            take: limit,
         });
 
         const clients = await this.exclusionsRepository.manager.query(
@@ -250,10 +244,17 @@ export class ExclusionsService {
             clientMap.set(Number(c.id), c.name);
         }
 
-        return exclusions.map(e => ({
+        const data = exclusions.map(e => ({
             ...e,
             clientName: e.clientId ? (clientMap.get(Number(e.clientId)) || `Client #${e.clientId}`) : 'Global'
         }));
+
+        return {
+            data,
+            total,
+            page,
+            limit,
+        };
     }
 
     async createGlobal(dto: CreateExclusionDto, userId: number): Promise<ClientExclusion> {
@@ -277,6 +278,127 @@ export class ExclusionsService {
                 `INSERT INTO audit_logs (action, user_id, changes, created_at)
                  VALUES ('filter_engine.kill_switch', $1, $2, NOW())`,
                 [userId, JSON.stringify({ from: !enabled, to: enabled, reason })]
+            );
+        } catch (e) {
+            this.logger.warn(`Failed to write to audit_logs: ${e}`);
+        }
+    }
+
+    async getTrustedPublishers(): Promise<string[]> {
+        const rows = await this.exclusionsRepository.manager.query(
+            "SELECT value FROM global_config WHERE key = 'filter_engine.trusted_publishers' LIMIT 1"
+        );
+        if (rows.length > 0) {
+            const val = rows[0].value;
+            if (typeof val === 'string') {
+                return JSON.parse(val);
+            }
+            if (Array.isArray(val)) {
+                return val;
+            }
+        }
+        return [
+            "Microsoft Corporation", "Microsoft Windows",
+            "Google LLC", "Google Inc.",
+            "Mozilla Corporation",
+            "Adobe Inc.", "Adobe Systems",
+            "Apple Inc.",
+            "Slack Technologies",
+            "Zoom Video Communications",
+            "Cisco Systems",
+            "Dropbox Inc.",
+            "Spotify AB",
+            "JetBrains s.r.o.",
+            "Canonical Ltd."
+        ];
+    }
+
+    async updateTrustedPublishers(publishers: string[], userId: number): Promise<void> {
+        if (!Array.isArray(publishers)) {
+            throw new BadRequestException('Publishers must be a string array.');
+        }
+        const valueStr = JSON.stringify(publishers);
+        await this.exclusionsRepository.manager.query(
+            "UPDATE global_config SET value = $1::jsonb WHERE key = 'filter_engine.trusted_publishers'",
+            [valueStr]
+        );
+
+        // Audit log
+        let username = 'system';
+        try {
+            const userRow = await this.exclusionsRepository.manager.query(
+                "SELECT username FROM users WHERE id = $1 LIMIT 1",
+                [userId]
+            );
+            if (userRow.length > 0) {
+                username = userRow[0].username;
+            }
+        } catch (e) {}
+
+        try {
+            await this.exclusionsRepository.manager.query(
+                `INSERT INTO audit_logs (action, user_id, username, changes, resource_type, created_at)
+                 VALUES ('update_trusted_publishers', $1, $2, $3::jsonb, 'exclusions_config', NOW())`,
+                [userId, username, JSON.stringify({ publishers })]
+            );
+        } catch (e) {
+            this.logger.warn(`Failed to write to audit_logs: ${e}`);
+        }
+    }
+
+    async getLoLBASProcesses(): Promise<string[]> {
+        const rows = await this.exclusionsRepository.manager.query(
+            "SELECT value FROM global_config WHERE key = 'filter_engine.lolbas_processes' LIMIT 1"
+        );
+        if (rows.length > 0) {
+            const val = rows[0].value;
+            if (typeof val === 'string') {
+                return JSON.parse(val);
+            }
+            if (Array.isArray(val)) {
+                return val;
+            }
+        }
+        return [
+            'powershell.exe', 'pwsh.exe', 'cmd.exe',
+            'wscript.exe', 'cscript.exe', 'mshta.exe',
+            'rundll32.exe', 'regsvr32.exe',
+            'certutil.exe', 'bitsadmin.exe',
+            'msiexec.exe', 'wmic.exe',
+            'schtasks.exe', 'at.exe',
+            'net.exe', 'net1.exe', 'sc.exe',
+            'reg.exe', 'bcdedit.exe',
+            'vssadmin.exe', 'nltest.exe',
+        ];
+    }
+
+    async updateLoLBASProcesses(processes: string[], userId: number): Promise<void> {
+        if (!Array.isArray(processes)) {
+            throw new BadRequestException('Processes must be a string array.');
+        }
+        const valueStr = JSON.stringify(processes);
+        await this.exclusionsRepository.manager.query(
+            "UPDATE global_config SET value = $1::jsonb WHERE key = 'filter_engine.lolbas_processes'",
+            [valueStr]
+        );
+
+        // Audit log
+        let username = 'system';
+        try {
+            const userRow = await this.exclusionsRepository.manager.query(
+                "SELECT username FROM users WHERE id = $1 LIMIT 1",
+                [userId]
+            );
+            if (userRow.length > 0) {
+                username = userRow[0].username;
+            }
+        } catch (e) {}
+
+        try {
+            await this.exclusionsRepository.manager.query(
+                `INSERT INTO audit_logs (action, user_id, username, changes, resource_type, created_at)
+                 VALUES ('update_lolbas_processes', $1, $2, $3::jsonb, 'exclusions_config', NOW())`,
+                [userId, username, JSON.stringify({ processes })]
             );
         } catch (e) {
             this.logger.warn(`Failed to write to audit_logs: ${e}`);
@@ -373,7 +495,7 @@ export class ExclusionsService {
     }
 
     async getDraftImpact(conditions: any, clientId: number): Promise<any> {
-        const valResult = this.validateConditions(conditions);
+        const valResult = await this.validateConditions(conditions);
         if (!valResult.valid) {
             throw new BadRequestException(valResult.errors.join('; '));
         }
@@ -419,12 +541,12 @@ export class ExclusionsService {
         for (const leaf of leaves) {
             if (leaf.field && leaf.value) {
                 if (leaf.operator === 'equals') {
-                    whereClause += ` AND payload->>${paramIdx} = $${paramIdx + 1}`;
+                    whereClause += ` AND payload->>$${paramIdx} = $${paramIdx + 1}`;
                     params.push(leaf.field, leaf.value);
                     paramIdx += 2;
                 } else if (leaf.operator === 'wildcard') {
                     const likeVal = String(leaf.value).replace(/\*/g, '%').replace(/\?/g, '_');
-                    whereClause += ` AND payload->>${paramIdx} LIKE $${paramIdx + 1}`;
+                    whereClause += ` AND payload->>$${paramIdx} LIKE $${paramIdx + 1}`;
                     params.push(leaf.field, likeVal);
                     paramIdx += 2;
                 }
@@ -452,12 +574,12 @@ export class ExclusionsService {
             for (const leaf of leaves) {
                 if (leaf.field && leaf.value) {
                     if (leaf.operator === 'equals') {
-                        alertWhere += ` AND context->>${aIdx} = $${aIdx + 1}`;
+                        alertWhere += ` AND context->>$${aIdx} = $${aIdx + 1}`;
                         alertParams.push(leaf.field, leaf.value);
                         aIdx += 2;
                     } else if (leaf.operator === 'wildcard') {
                         const likeVal = String(leaf.value).replace(/\*/g, '%').replace(/\?/g, '_');
-                        alertWhere += ` AND context->>${aIdx} LIKE $${aIdx + 1}`;
+                        alertWhere += ` AND context->>$${aIdx} LIKE $${aIdx + 1}`;
                         alertParams.push(leaf.field, likeVal);
                         aIdx += 2;
                     }
@@ -517,5 +639,188 @@ export class ExclusionsService {
             top_sensors: topSensors,
             warning: alertCount > 0 ? `${alertCount} alerts would have been suppressed — review them before activating` : null,
         };
+    }
+
+    async findPending(clientId: number): Promise<ClientExclusion[]> {
+        return this.exclusionsRepository.find({
+            where: {
+                clientId: clientId,
+                source: 'from_alert',
+                autoApproved: false,
+                isEnabled: false
+            },
+            order: { id: 'ASC' }
+        });
+    }
+
+    async approveFromAlert(id: number, userId: number, clientId: number, isSuperAdmin: boolean): Promise<ClientExclusion> {
+        const exclusion = await this.findOne(id);
+        if (exclusion.source !== 'from_alert') {
+            throw new BadRequestException('Exclusion is not from an alert source.');
+        }
+        if (exclusion.autoApproved) {
+            throw new BadRequestException('Exclusion is already approved.');
+        }
+        if (!isSuperAdmin && exclusion.clientId !== clientId) {
+            throw new ForbiddenException('You do not have permission to approve this exclusion.');
+        }
+
+        exclusion.isEnabled = true;
+        exclusion.autoApproved = true;
+        exclusion.reviewedBy = userId;
+        exclusion.reviewedAt = new Date();
+        exclusion.reviewNotes = `Approved by admin user ${userId}.`;
+
+        return this.exclusionsRepository.save(exclusion);
+    }
+
+    async rejectFromAlert(id: number, clientId: number, isSuperAdmin: boolean): Promise<void> {
+        const exclusion = await this.findOne(id);
+        if (exclusion.source !== 'from_alert') {
+            throw new BadRequestException('Exclusion is not from an alert source.');
+        }
+        if (!isSuperAdmin && exclusion.clientId !== clientId) {
+            throw new ForbiddenException('You do not have permission to reject this exclusion.');
+        }
+
+        await this.exclusionsRepository.remove(exclusion);
+    }
+
+    async approvePromotion(id: number, userId: number): Promise<void> {
+        const exclusion = await this.findOne(id);
+        if (exclusion.source !== 'cross_client') {
+            throw new BadRequestException('Exclusion is not a cross-client promotion candidate.');
+        }
+
+        exclusion.isEnabled = true;
+        exclusion.autoApproved = true;
+        exclusion.reviewedBy = userId;
+        exclusion.reviewedAt = new Date();
+        exclusion.reviewNotes = `Approved promotion by superadmin user ${userId}.`;
+        await this.exclusionsRepository.save(exclusion);
+
+        // Audit log
+        let username = 'system';
+        try {
+            const userRow = await this.exclusionsRepository.manager.query(
+                "SELECT username FROM users WHERE id = $1 LIMIT 1",
+                [userId]
+            );
+            if (userRow.length > 0) {
+                username = userRow[0].username;
+            }
+        } catch (e) {}
+
+        try {
+            await this.exclusionsRepository.manager.query(
+                `INSERT INTO audit_logs (action, user_id, username, changes, resource_type, resource_id, created_at)
+                 VALUES ('approve_promotion', $1, $2, $3::jsonb, 'exclusions', $4, NOW())`,
+                [userId, username, JSON.stringify({ name: exclusion.name, id: exclusion.id }), exclusion.id]
+            );
+        } catch (e) {
+            this.logger.warn(`Failed to write to audit_logs: ${e}`);
+        }
+    }
+
+    async rejectPromotion(id: number, reason: string, userId: number): Promise<void> {
+        const exclusion = await this.findOne(id);
+        if (exclusion.source !== 'cross_client') {
+            throw new BadRequestException('Exclusion is not a cross-client promotion candidate.');
+        }
+
+        await this.exclusionsRepository.remove(exclusion);
+
+        // Audit log
+        let username = 'system';
+        try {
+            const userRow = await this.exclusionsRepository.manager.query(
+                "SELECT username FROM users WHERE id = $1 LIMIT 1",
+                [userId]
+            );
+            if (userRow.length > 0) {
+                username = userRow[0].username;
+            }
+        } catch (e) {}
+
+        try {
+            await this.exclusionsRepository.manager.query(
+                `INSERT INTO audit_logs (action, user_id, username, changes, resource_type, resource_id, created_at)
+                 VALUES ('reject_promotion', $1, $2, $3::jsonb, 'exclusions', $4, NOW())`,
+                [userId, username, JSON.stringify({ name: exclusion.name, id: exclusion.id, reason }), id]
+            );
+        } catch (e) {
+            this.logger.warn(`Failed to write to audit_logs: ${e}`);
+        }
+    }
+
+    async getSuppressedEvents(exclusionId: number) {
+        return this.exclusionsRepository.manager.query(
+            `
+            SELECT 
+                se.id,
+                se.event_type as "eventType",
+                se.event_payload as "eventPayload",
+                se.suppressed_at as "suppressedAt",
+                s.serial_number as "sensorSerialNumber",
+                s.hostname as "sensorHostname"
+            FROM suppressed_events se
+            LEFT JOIN sensors s ON se.sensor_id = s.id
+            WHERE se.exclusion_id = $1
+            ORDER BY se.suppressed_at DESC
+            LIMIT 100
+            `,
+            [exclusionId]
+        );
+    }
+
+    async exportAuditLog(clientId: number | null): Promise<string> {
+        let query = `
+            SELECT 
+                ce.id,
+                ce.name,
+                ce.source,
+                ce.conditions::text as conditions,
+                ce.is_enabled,
+                ce.hit_count,
+                ce.last_hit_at,
+                ce.shadow_until,
+                ce.revalidate_after,
+                ce.expires_at,
+                ce.created_at,
+                u.username as created_by_username
+            FROM client_exclusions ce
+            LEFT JOIN users u ON ce.created_by = u.id
+        `;
+        const params: any[] = [];
+        if (clientId !== null) {
+            query += ` WHERE ce.client_id = $1`;
+            params.push(clientId);
+        }
+        query += ` ORDER BY ce.id DESC`;
+
+        const rows = await this.exclusionsRepository.manager.query(query, params);
+
+        const headers = [
+            'id', 'name', 'source', 'conditions', 'is_enabled', 'hit_count', 
+            'last_hit_at', 'shadow_until', 'revalidate_after', 'expires_at', 
+            'created_at', 'created_by_username'
+        ];
+
+        let csv = headers.join(',') + '\n';
+        for (const r of rows) {
+            const rowData = headers.map(h => {
+                let val = r[h];
+                if (val === null || val === undefined) {
+                    return '';
+                }
+                if (val instanceof Date) {
+                    val = val.toISOString();
+                }
+                const valStr = String(val).replace(/"/g, '""'); // escape quotes
+                return `"${valStr}"`;
+            });
+            csv += rowData.join(',') + '\n';
+        }
+        return csv;
     }
 }

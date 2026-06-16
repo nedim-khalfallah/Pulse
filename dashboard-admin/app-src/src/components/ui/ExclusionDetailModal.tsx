@@ -30,11 +30,19 @@ export default function ExclusionDetailModal({ exclusionName, isOpen, onClose, o
         setError(null);
         try {
             const list = await exclusionsService.getExclusions();
-            const found = list.find((e: any) => e.name === exclusionName);
+            let found = list.find((e: any) => e.name === exclusionName);
+            if (!found) {
+                try {
+                    const pendingList = await exclusionsService.getPendingExclusions();
+                    found = pendingList.find((e: any) => e.name === exclusionName);
+                } catch (pendingErr) {
+                    console.warn('Failed to fetch pending exclusions:', pendingErr);
+                }
+            }
             if (found) {
                 setExclusion(found);
             } else {
-                setError(`Could not locate active exclusion matching: "${exclusionName}"`);
+                setError(`Could not locate active or pending exclusion matching: "${exclusionName}"`);
             }
         } catch (err: any) {
             console.error('Failed to load exclusions:', err);
@@ -72,6 +80,37 @@ export default function ExclusionDetailModal({ exclusionName, isOpen, onClose, o
         } catch (err: any) {
             console.error('Failed to delete exclusion:', err);
             alert('Failed to delete exclusion.');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleApprove = async () => {
+        if (!exclusion || submitting) return;
+        setSubmitting(true);
+        try {
+            const updated = await exclusionsService.approveFromAlert(exclusion.id);
+            setExclusion(updated);
+            if (onChanged) onChanged();
+        } catch (err: any) {
+            console.error('Failed to approve exclusion:', err);
+            alert('Failed to approve exclusion.');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleReject = async () => {
+        if (!exclusion || submitting) return;
+        if (!window.confirm(`Are you sure you want to reject and delete this baseline request?`)) return;
+        setSubmitting(true);
+        try {
+            await exclusionsService.rejectFromAlert(exclusion.id);
+            if (onChanged) onChanged();
+            onClose();
+        } catch (err: any) {
+            console.error('Failed to reject exclusion:', err);
+            alert('Failed to reject exclusion.');
         } finally {
             setSubmitting(false);
         }
@@ -177,6 +216,11 @@ export default function ExclusionDetailModal({ exclusionName, isOpen, onClose, o
                                             Re-validation due: {new Date(exclusion.revalidateAfter).toLocaleDateString()}
                                         </span>
                                     )}
+                                    {exclusion.expiresAt && (
+                                        <span style={{ fontSize: '0.75rem', color: '#f87171', display: 'block', marginTop: '4px' }}>
+                                            Expires: {new Date(exclusion.expiresAt).toLocaleString()}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
@@ -222,24 +266,49 @@ export default function ExclusionDetailModal({ exclusionName, isOpen, onClose, o
                     </button>
                     {exclusion && (
                         <>
-                            <button
-                                className={`${styles.btn} ${styles.btnSec}`}
-                                onClick={handleToggleState}
-                                disabled={submitting}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                            >
-                                <Power size={14} />
-                                {exclusion.isEnabled ? 'Disable Rule' : 'Enable Rule'}
-                            </button>
-                            <button
-                                className={`${styles.btn} ${styles.btnDanger}`}
-                                onClick={handleDelete}
-                                disabled={submitting}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                            >
-                                <Trash2 size={14} />
-                                Delete
-                            </button>
+                            {exclusion.source === 'from_alert' && !exclusion.autoApproved ? (
+                                <>
+                                    <button
+                                        className={styles.btn}
+                                        onClick={handleApprove}
+                                        disabled={submitting}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#10b981', color: 'white' }}
+                                    >
+                                        <ShieldCheck size={14} />
+                                        Approve & Enable
+                                    </button>
+                                    <button
+                                        className={`${styles.btn} ${styles.btnDanger}`}
+                                        onClick={handleReject}
+                                        disabled={submitting}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                    >
+                                        <X size={14} />
+                                        Reject Request
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <button
+                                        className={`${styles.btn} ${styles.btnSec}`}
+                                        onClick={handleToggleState}
+                                        disabled={submitting}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                    >
+                                        <Power size={14} />
+                                        {exclusion.isEnabled ? 'Disable Rule' : 'Enable Rule'}
+                                    </button>
+                                    <button
+                                        className={`${styles.btn} ${styles.btnDanger}`}
+                                        onClick={handleDelete}
+                                        disabled={submitting}
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                    >
+                                        <Trash2 size={14} />
+                                        Delete
+                                    </button>
+                                </>
+                            )}
                         </>
                     )}
                 </div>

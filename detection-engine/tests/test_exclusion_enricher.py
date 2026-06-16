@@ -162,3 +162,55 @@ def test_revalidate_due_compromise(mock_db):
             
             # Must trigger event replayer
             assert mock_replay.call_count == 1
+
+def test_anti_poisoning_gate_4_empty_publisher(mock_db):
+    enricher = ExclusionEnricher(mock_db, {"exclusion_enricher": {"vt_api_key": ""}})
+    
+    h = "e" * 64
+    with patch.object(enricher, "_check_circl") as mock_circl:
+        enricher._worker_step(h, "empty.exe", "", True) # empty publisher
+        assert mock_circl.call_count == 0
+
+def test_handle_vt_api_miss_strikes(mock_db):
+    enricher = ExclusionEnricher(mock_db, {"exclusion_enricher": {"vt_api_key": "dummy"}})
+    mock_cursor = mock_db.connection().__enter__().cursor().__enter__()
+    
+    # Strike 1: empty notes -> set (1/3)
+    mock_cursor.fetchone.return_value = (None,)
+    enricher._handle_vt_api_miss(1, "Rule 1", "hash1")
+    calls = mock_cursor.execute.call_args_list
+    assert any("[VT Re-validation] API miss (1/3)." in str(c) for c in calls)
+    
+    # Strike 2: notes have (1/3) -> set (2/3)
+    mock_cursor.execute.reset_mock()
+    mock_cursor.fetchone.return_value = ("[VT Re-validation] API miss (1/3).",)
+    enricher._handle_vt_api_miss(1, "Rule 1", "hash1")
+    calls = mock_cursor.execute.call_args_list
+    assert any("API miss (2/3)" in str(c) for c in calls)
+
+    # Strike 3: notes have (2/3) -> disable
+    mock_cursor.execute.reset_mock()
+    mock_cursor.fetchone.return_value = ("[VT Re-validation] API miss (2/3).",)
+    with patch.object(enricher, "_replay_compromised_events") as mock_replay, \
+         patch.object(enricher, "_fire_system_alert") as mock_alert:
+        enricher._handle_vt_api_miss(1, "Rule 1", "hash1")
+        calls = mock_cursor.execute.call_args_list
+        assert any("is_enabled = false" in str(c) for c in calls)
+        assert mock_alert.call_count == 1
+        assert mock_replay.call_count == 1
+
+def test_archive_stale_rules(mock_db):
+    enricher = ExclusionEnricher(mock_db, {"exclusion_enricher": {"vt_api_key": ""}})
+    mock_cursor = mock_db.connection().__enter__().cursor().__enter__()
+    mock_db.get_global_config_value.return_value = "90"
+    
+    mock_cursor.fetchall.return_value = [
+        (1, "Stale Rule")
+    ]
+    
+    enricher._archive_stale_rules()
+    
+    calls = mock_cursor.execute.call_args_list
+    assert any("SELECT id, name" in str(c) for c in calls)
+    assert any("UPDATE client_exclusions" in str(c) for c in calls)
+

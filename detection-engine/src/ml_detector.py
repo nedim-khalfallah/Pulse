@@ -377,6 +377,26 @@ class MLDetector:
                   which wraps the XGBoost model and calls predict_proba on
                   the raw 49-feature vector directly.
         """
+        # Host allowlist check
+        proc_name = str(event.get("process_name") or event.get("process_image") or "").lower()
+        proc_basename = proc_name.replace("/", "\\").split("\\")[-1]
+        proc_exe = f"{proc_basename}.exe" if proc_basename and not proc_basename.endswith(".exe") else proc_basename
+        
+        _HOST_PROCESS_ALLOWLIST = {
+            "dmclient.exe",
+        }
+        if proc_exe in _HOST_PROCESS_ALLOWLIST:
+            cmdline = str(event.get("command_line") or "").lower()
+            target = str(event.get("target_image") or "").lower()
+            is_suspicious = (
+                "lsass.exe" in target or
+                "-encodedcommand" in cmdline or
+                "http://" in cmdline or
+                "https://" in cmdline
+            )
+            if not is_suspicious:
+                return None
+
         try:
             _t0_host = time.perf_counter()  # [QA-06]
             from host_features_v3 import build_host_feature_vector_v3, V3_HOST_FEATURE_NAMES

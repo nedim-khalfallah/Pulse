@@ -532,9 +532,9 @@ export const exclusionsService = {
     /**
      * List all global exclusions (including NSRL/VT and promotions)
      */
-    async listGlobal(): Promise<any[]> {
-        const response = await apiClient.get('/exclusions/global/list');
-        return Array.isArray(response.data) ? response.data : [];
+    async listGlobal(page?: number, limit?: number): Promise<{ data: any[], total: number, page: number, limit: number }> {
+        const response = await apiClient.get('/exclusions/global/list', { params: { page, limit } });
+        return response.data;
     },
 
     /**
@@ -609,6 +609,72 @@ export const exclusionsService = {
      */
     async rejectVtPending(id: number | string, reason: string): Promise<any> {
         const response = await apiClient.post(`/exclusions/${id}/reject-vt`, { reason });
+        return response.data;
+    },
+
+    /**
+     * Approve a cross-client promotion candidate
+     */
+    async approvePromotion(id: number | string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/${id}/approve-promotion`);
+        return response.data;
+    },
+
+    /**
+     * Reject a cross-client promotion candidate
+     */
+    async rejectPromotion(id: number | string, reason: string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/${id}/reject-promotion`, { reason });
+        return response.data;
+    },
+
+    /**
+     * Get suppressed events for an exclusion (auditing)
+     */
+    async getSuppressedEvents(id: number | string): Promise<any[]> {
+        const response = await apiClient.get(`/exclusions/${id}/suppressed-events`);
+        return response.data;
+    },
+
+    /**
+     * Get trusted publishers registry
+     */
+    async getTrustedPublishers(): Promise<string[]> {
+        const response = await apiClient.get('/exclusions/config/trusted-publishers');
+        return response.data;
+    },
+
+    /**
+     * Update trusted publishers registry
+     */
+    async updateTrustedPublishers(publishers: string[]): Promise<any> {
+        const response = await apiClient.put('/exclusions/config/trusted-publishers', { publishers });
+        return response.data;
+    },
+
+    /**
+     * Get LoLBAS processes registry
+     */
+    async getLoLBASProcesses(): Promise<string[]> {
+        const response = await apiClient.get('/exclusions/config/lolbas-processes');
+        return response.data;
+    },
+
+    /**
+     * Update LoLBAS processes registry
+     */
+    async updateLoLBASProcesses(processes: string[]): Promise<any> {
+        const response = await apiClient.put('/exclusions/config/lolbas-processes', { processes });
+        return response.data;
+    },
+
+    /**
+     * Export exclusions list as CSV
+     */
+    async exportAuditLog(): Promise<Blob> {
+        const response = await apiClient.get('/exclusions/audit/export', {
+            responseType: 'blob',
+        });
         return response.data;
     },
 };

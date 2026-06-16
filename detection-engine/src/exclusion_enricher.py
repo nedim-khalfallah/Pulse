@@ -71,8 +71,12 @@ class ExclusionEnricher:
         self._vt_api_key = enricher_cfg.get("vt_api_key", "")
         self._circl_enabled = enricher_cfg.get("circl_enabled", True)
         self._vt_enabled = enricher_cfg.get("vt_enabled", False)
+        
+        self._max_queue_size = enricher_cfg.get("max_queue_size", 10000)
+        self._revalidate_interval_hours = enricher_cfg.get("revalidate_interval_hours", 6)
+        self._cross_client_check_interval_hours = enricher_cfg.get("cross_client_check_interval_hours", 24)
 
-        self._hash_queue: queue.Queue = queue.Queue(maxsize=10000)
+        self._hash_queue: queue.Queue = queue.Queue(maxsize=self._max_queue_size)
         self._seen_hashes: Set[str] = set()
 
         self._vt_last_request: float = 0.0
@@ -86,6 +90,19 @@ class ExclusionEnricher:
         self._worker_thread: Optional[threading.Thread] = None
         self._revalidate_thread: Optional[threading.Thread] = None
         self._cross_client_thread: Optional[threading.Thread] = None
+
+    def _get_trusted_publishers(self) -> frozenset:
+        """Fetch trusted publishers from global config with fallback to hardcoded list."""
+        try:
+            import json
+            config_val = self._database.get_global_config_value("filter_engine.trusted_publishers", None)
+            if config_val:
+                publishers = json.loads(config_val)
+                if isinstance(publishers, list):
+                    return frozenset(publishers)
+        except Exception as e:
+            logger.warning(f"Failed to load trusted publishers from global_config: {e}")
+        return TRUSTED_PUBLISHERS
 
     def _init_sqlite(self):
         """Initialize SQLite database for tracking seen hashes."""
@@ -215,7 +232,7 @@ class ExclusionEnricher:
             return
 
         # Gate 4: Trusted publisher check (if signed, must be a known trusted certificate)
-        if publisher not in TRUSTED_PUBLISHERS and publisher != "":
+        if not publisher or publisher not in self._get_trusted_publishers():
             logger.debug(f"Gate 4 failed for {sha256[:10]}...: untrusted publisher '{publisher}'.")
             self._save_to_sqlite(sha256, "failed_gate_4_publisher", "none")
             return
@@ -364,10 +381,10 @@ class ExclusionEnricher:
                 if isinstance(dist, str):
                     publishers_to_check.add(dist)
             
-            # Check if at least one publisher matches TRUSTED_PUBLISHERS
+            # Check if at least one publisher matches trusted publishers config
             has_trusted = False
             for pub in publishers_to_check:
-                if any(trusted.lower() in pub.lower() for trusted in TRUSTED_PUBLISHERS):
+                if any(trusted.lower() in pub.lower() for trusted in self._get_trusted_publishers()):
                     has_trusted = True
                     break
                     
@@ -422,14 +439,18 @@ class ExclusionEnricher:
             logger.error(f"Failed to insert auto-enriched exclusion: {e}")
 
     def _revalidate_scheduler_loop(self):
-        """Background loop running re-validation every 6 hours."""
+        """Background loop running re-validation."""
         # Wait 60 seconds before first run to allow DB initialization
         time.sleep(60.0)
         last_run = 0.0
         while not self._stop_event.is_set():
             now = time.monotonic()
-            if now - last_run > 6 * 3600:
+            if now - last_run > self._revalidate_interval_hours * 3600:
                 try:
+                    self._disable_expired_rules()
+                    self._archive_stale_rules()
+                    if hasattr(self._database, "delete_expired_suppressed_events"):
+                        self._database.delete_expired_suppressed_events(90)
                     self._revalidate_due()
                 except Exception as e:
                     logger.error(f"Error in revalidation scheduler: {e}")
@@ -438,13 +459,13 @@ class ExclusionEnricher:
             time.sleep(10.0)
 
     def _cross_client_scheduler_loop(self):
-        """Background loop running cross-client promotion check every 24 hours."""
+        """Background loop running cross-client promotion check."""
         # Wait 120 seconds before first run
         time.sleep(120.0)
         last_run = 0.0
         while not self._stop_event.is_set():
             now = time.monotonic()
-            if now - last_run > 24 * 3600:
+            if now - last_run > self._cross_client_check_interval_hours * 3600:
                 try:
                     self._cross_client_promote()
                 except Exception as e:
@@ -480,11 +501,14 @@ class ExclusionEnricher:
                 
                 logger.info(f"Re-validating exclusion {row_id} ('{name}') for hash {sha256}...")
                 
+                success = False
                 if source == "api_circl":
                     circl_result = self._check_circl(sha256)
                     if not circl_result or circl_result.get("KnownMalicious", False):
                         logger.warning(f"Re-validation failed for CIRCL exclusion {row_id} (hash {sha256}). Disabling.")
                         self._disable_exclusion(row_id, "CIRCL re-validation failed or hash removed from NSRL.")
+                    else:
+                        success = True
                 
                 elif source == "api_virustotal":
                     vt_result = self._check_virustotal(sha256)
@@ -519,21 +543,27 @@ class ExclusionEnricher:
                             
                             # Trigger event replay
                             self._replay_compromised_events(row_id)
+                        else:
+                            success = True
+                            self._clear_api_miss_notes(row_id)
+                    else:
+                        self._handle_vt_api_miss(row_id, name, sha256)
                 
-                # Update revalidate_after timestamp (if still enabled)
-                revalidate_days = 30 if source == "api_virustotal" else 90
-                with self._database.connection() as conn:
-                    with conn.cursor() as cursor:
-                        cursor.execute(
-                            """
-                            UPDATE client_exclusions
-                            SET revalidate_after = NOW() + INTERVAL '%s days',
-                                last_reviewed_at = NOW()
-                            WHERE id = %s
-                            """,
-                            (revalidate_days, row_id)
-                        )
-                    conn.commit()
+                if success:
+                    # Update revalidate_after timestamp (if still enabled)
+                    revalidate_days = 30 if source == "api_virustotal" else 90
+                    with self._database.connection() as conn:
+                        with conn.cursor() as cursor:
+                            cursor.execute(
+                                """
+                                UPDATE client_exclusions
+                                SET revalidate_after = NOW() + INTERVAL '%s days',
+                                    last_reviewed_at = NOW()
+                                WHERE id = %s AND is_enabled = true
+                                """,
+                                (revalidate_days, row_id)
+                            )
+                        conn.commit()
                     
         except Exception as e:
             logger.error(f"Error executing re-validation: {e}")
@@ -558,6 +588,178 @@ class ExclusionEnricher:
         except Exception as e:
             logger.error(f"Failed to disable exclusion {exclusion_id}: {e}")
 
+    def _handle_vt_api_miss(self, row_id: int, name: str, sha256: str):
+        """Handle VirusTotal API miss with a 3-strike policy using review_notes."""
+        try:
+            with self._database.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT review_notes FROM client_exclusions WHERE id = %s",
+                        (row_id,)
+                    )
+                    row = cursor.fetchone()
+                    notes = row[0] if row and row[0] else ""
+            
+            # Check for current API miss state in notes
+            if "API miss (1/3)" in notes:
+                new_notes = notes.replace("API miss (1/3)", "API miss (2/3)")
+                with self._database.connection() as conn:
+                    with conn.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            UPDATE client_exclusions
+                            SET review_notes = %s,
+                                revalidate_after = NOW() + INTERVAL '1 day',
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (new_notes, row_id)
+                        )
+                        conn.commit()
+                logger.warning(f"VT API miss (2/3) for exclusion {row_id} ('{name}'). Scheduled retry in 24h.")
+            elif "API miss (2/3)" in notes:
+                new_notes = notes.replace("API miss (2/3)", "API miss (3/3). Disabled due to 3 consecutive API misses.")
+                self._disable_exclusion(row_id, new_notes)
+                # Fire warning alert
+                alert_title = "Exclusion Disabled: VirusTotal Re-validation API Misses"
+                alert_desc = (
+                    f"Exclusion '{name}' (ID: {row_id}, hash: {sha256}) was disabled because "
+                    f"VirusTotal re-validation failed with 3 consecutive API misses (network error or rate limiting)."
+                )
+                self._fire_system_alert(
+                    title=alert_title,
+                    description=alert_desc,
+                    context={
+                        "exclusion_id": row_id,
+                        "exclusion_name": name,
+                        "sha256": sha256,
+                        "reason": "3 consecutive API misses",
+                        "timestamp": datetime.now(timezone.utc).isoformat()
+                    }
+                )
+                self._replay_compromised_events(row_id)
+            else:
+                prefix = "\n" if notes else ""
+                new_notes = notes + prefix + "[VT Re-validation] API miss (1/3)."
+                with self._database.connection() as conn:
+                    with conn.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            UPDATE client_exclusions
+                            SET review_notes = %s,
+                                revalidate_after = NOW() + INTERVAL '1 day',
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (new_notes, row_id)
+                        )
+                        conn.commit()
+                logger.warning(f"VT API miss (1/3) for exclusion {row_id} ('{name}'). Scheduled retry in 24h.")
+        except Exception as e:
+            logger.error(f"Error handling VT API miss for exclusion {row_id}: {e}")
+
+    def _clear_api_miss_notes(self, row_id: int):
+        """Clear any VT API miss entries from review_notes upon successful validation."""
+        try:
+            with self._database.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT review_notes FROM client_exclusions WHERE id = %s",
+                        (row_id,)
+                    )
+                    row = cursor.fetchone()
+                    notes = row[0] if row and row[0] else ""
+                    if notes:
+                        lines = notes.split("\n")
+                        filtered_lines = [l for l in lines if "[VT Re-validation] API miss" not in l and "API miss (" not in l]
+                        new_notes = "\n".join(filtered_lines).strip()
+                        if new_notes != notes:
+                            cursor.execute(
+                                "UPDATE client_exclusions SET review_notes = %s WHERE id = %s",
+                                (new_notes if new_notes else None, row_id)
+                            )
+                            conn.commit()
+        except Exception as e:
+            logger.error(f"Error clearing API miss notes for exclusion {row_id}: {e}")
+
+    def _disable_expired_rules(self):
+        """Disable expired exclusions in the database."""
+        try:
+            with self._database.connection() as conn:
+                with conn.cursor() as cursor:
+                    # Query expired rules first to log them
+                    cursor.execute(
+                        """
+                        SELECT id, name
+                        FROM client_exclusions
+                        WHERE expires_at < NOW()
+                          AND is_enabled = true
+                        """
+                    )
+                    expired = cursor.fetchall()
+                    if expired:
+                        for row_id, name in expired:
+                            logger.info(f"Auto-archiving expired exclusion ID {row_id} ('{name}')")
+                        
+                        cursor.execute(
+                            """
+                            UPDATE client_exclusions
+                            SET is_enabled = false,
+                                review_notes = COALESCE(review_notes || E'\n' || 'Disabled: rule expired.', 'Disabled: rule expired.'),
+                                updated_at = NOW()
+                            WHERE expires_at < NOW()
+                              AND is_enabled = true
+                            """
+                        )
+                    conn.commit()
+        except Exception as e:
+            logger.error(f"Error disabling expired exclusions: {e}")
+
+    def _archive_stale_rules(self):
+        """Disable stale exclusions that have not been matched for a configurable period."""
+        try:
+            days_str = self._database.get_global_config_value("filter_engine.stale_rule_days", "90")
+            try:
+                days = int(days_str)
+            except (ValueError, TypeError):
+                days = 90
+
+            with self._database.connection() as conn:
+                with conn.cursor() as cursor:
+                    # Query first to log
+                    cursor.execute(
+                        """
+                        SELECT id, name
+                        FROM client_exclusions
+                        WHERE is_enabled = true
+                          AND source != 'manual'
+                          AND (last_hit_at < NOW() - INTERVAL '%s days'
+                               OR (last_hit_at IS NULL AND created_at < NOW() - INTERVAL '%s days'))
+                        """,
+                        (days, days)
+                    )
+                    stale = cursor.fetchall()
+                    if stale:
+                        for row_id, name in stale:
+                            logger.info(f"Auto-archiving stale exclusion ID {row_id} ('{name}') due to no hits for {days} days")
+                        
+                        cursor.execute(
+                            """
+                            UPDATE client_exclusions
+                            SET is_enabled = false,
+                                review_notes = COALESCE(review_notes || E'\n' || 'Auto-archived: no hits for ' || %s || ' days.', 'Auto-archived: no hits for ' || %s || ' days.'),
+                                updated_at = NOW()
+                            WHERE is_enabled = true
+                              AND source != 'manual'
+                              AND (last_hit_at < NOW() - INTERVAL '%s days'
+                                   OR (last_hit_at IS NULL AND created_at < NOW() - INTERVAL '%s days'))
+                            """,
+                            (str(days), str(days), days, days)
+                        )
+                    conn.commit()
+        except Exception as e:
+            logger.error(f"Error executing stale rules archiving: {e}")
+
     def _fire_system_alert(self, title: str, description: str, context: dict):
         """Create a superadmin critical system alert."""
         try:
@@ -580,34 +782,25 @@ class ExclusionEnricher:
             logger.error(f"Failed to fire system alert: {e}")
 
     def _replay_compromised_events(self, exclusion_id: int):
-        """Read suppressed_audit.jsonl and replay matching events."""
+        """Query suppressed_events table and replay matching events."""
         if not self._replay_callback:
             logger.warning("No replay callback registered. Skipping event replay.")
-            return
-
-        audit_path = Path("/app/data/suppressed_audit.jsonl")
-        if not audit_path.exists():
-            logger.debug("No suppressed audit log found. No events to replay.")
             return
 
         logger.info(f"Replaying suppressed events for compromised exclusion ID {exclusion_id}...")
         
         replayed_count = 0
         try:
-            with open(audit_path, "r") as f:
-                for line in f:
-                    if not line.strip():
-                        continue
-                    try:
-                        entry = json.loads(line)
-                        if entry.get("exclusion_id") == exclusion_id:
-                            self._replay_telemetry_event(entry)
-                            replayed_count += 1
-                    except Exception as json_err:
-                        logger.debug(f"Failed to parse audit line: {json_err}")
+            entries = self._database.get_suppressed_events_for_exclusion(exclusion_id)
+            for entry in entries:
+                try:
+                    self._replay_telemetry_event(entry)
+                    replayed_count += 1
+                except Exception as replay_err:
+                    logger.debug(f"Failed to replay event entry: {replay_err}")
             logger.info(f"Completed replay loop. Triggered replay for {replayed_count} events.")
         except Exception as e:
-            logger.error(f"Failed to read suppressed audit log for replay: {e}")
+            logger.error(f"Failed to fetch and replay suppressed events: {e}")
 
     def _replay_telemetry_event(self, audit_entry: dict):
         """Query the full telemetry event payload from database and replay it."""

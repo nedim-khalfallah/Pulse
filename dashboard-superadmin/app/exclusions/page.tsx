@@ -8,6 +8,7 @@ import {
     Power, 
     Check, 
     X, 
+    XCircle,
     Trash2, 
     RefreshCw, 
     Search,
@@ -94,11 +95,13 @@ interface ExclusionDetailsModalProps {
     onClose: () => void;
     onApproveVt: (id: number) => Promise<void>;
     onRejectVtInit: (id: number) => void;
+    onApprovePromotion: (id: number) => Promise<void>;
+    onRejectPromotionInit: (id: number) => void;
     onToggleRule: (rule: Exclusion) => Promise<void>;
     onDeleteRule: (id: number, name: string) => Promise<void>;
 }
 
-function ExclusionDetailsModal({ exclusion, onClose, onApproveVt, onRejectVtInit, onToggleRule, onDeleteRule }: ExclusionDetailsModalProps) {
+function ExclusionDetailsModal({ exclusion, onClose, onApproveVt, onRejectVtInit, onApprovePromotion, onRejectPromotionInit, onToggleRule, onDeleteRule }: ExclusionDetailsModalProps) {
     const isShadow = useMemo(() => {
         if (!exclusion || !exclusion.shadowUntil) return false;
         try {
@@ -213,27 +216,53 @@ function ExclusionDetailsModal({ exclusion, onClose, onApproveVt, onRejectVtInit
                                 </span>
                             )}
                         </div>
+                                <span className="text-[10px] text-text-muted bg-bg-secondary px-2 py-0.5 rounded border border-border-primary/40 font-semibold uppercase">
+                                    {exclusion.source}
+                                </span>
+                                {exclusion.clientId ? (
+                                    <span className="text-[10px] text-text-secondary bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded border border-indigo-500/20 font-semibold flex items-center gap-1">
+                                        <Building className="w-3.5 h-3.5" /> Client {exclusion.clientId}
+                                    </span>
+                                ) : (
+                                    <span className="text-[10px] text-brand-teal bg-brand-teal/10 px-2 py-0.5 rounded border border-brand-teal/20 font-semibold flex items-center gap-1">
+                                        <Globe className="w-3.5 h-3.5" /> Global Policy
+                                    </span>
+                                )}
+                            </div>
+                        </div>
                     </div>
+                    
+                    <div className="text-right text-xs">
+                        <div className="text-text-muted font-semibold">Total Hits</div>
+                        <div className="text-xl font-bold text-text-primary leading-none mt-1 font-mono">
+                            {exclusion.hitCount || 0}
+                        </div>
+                    </div>
+                </div>
 
-                    {/* Description Box */}
+                {/* Body */}
+                <div className="p-5 overflow-y-auto space-y-4 flex-1">
                     {exclusion.description && (
-                        <div className="p-4 rounded-lg bg-bg-tertiary/50 border border-border-primary/20 space-y-1">
-                            <span className="text-[10px] font-bold font-data uppercase tracking-wider text-text-muted font-mono">Justification Description</span>
-                            <p className="text-xs text-text-secondary leading-relaxed font-sans">{exclusion.description}</p>
+                        <div className="text-xs text-text-secondary bg-bg-tertiary/40 p-3 rounded-lg border border-border-primary/10">
+                            <span className="font-bold text-text-primary block mb-1">Description</span>
+                            {exclusion.description}
                         </div>
                     )}
 
-                    {/* Match Conditions Section */}
+                    {/* Conditions */}
                     {leaves.length > 0 && (
-                        <div className="space-y-2">
-                            <h4 className="text-xs font-bold font-data uppercase tracking-wider text-text-muted font-mono">Match Criteria</h4>
-                            <div className="overflow-hidden border border-border-primary/40 rounded-lg bg-bg-primary">
+                        <div>
+                            <h4 className="text-xs font-bold text-text-primary mb-2 flex items-center gap-1.5 font-sans">
+                                <SlidersHorizontal className="w-4 h-4 text-brand-teal" />
+                                Rule Scope Conditions
+                            </h4>
+                            <div className="border border-border-primary/30 rounded-lg overflow-hidden">
                                 <table className="w-full text-left border-collapse text-xs">
                                     <thead>
-                                        <tr className="bg-bg-tertiary/60 border-b border-border-primary/30 text-text-secondary">
-                                            <th className="p-3 font-semibold">Telemetry Field</th>
-                                            <th className="p-3 font-semibold">Operator</th>
-                                            <th className="p-3 font-semibold">Value</th>
+                                        <tr className="bg-bg-tertiary text-text-muted font-bold border-b border-border-primary/30 font-sans">
+                                            <th className="p-3 w-1/3">Target Field</th>
+                                            <th className="p-3 w-1/4">Operator</th>
+                                            <th className="p-3">Evaluated Value</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border-primary/20 font-mono text-text-secondary">
@@ -261,16 +290,7 @@ function ExclusionDetailsModal({ exclusion, onClose, onApproveVt, onRejectVtInit
                                 <span className="font-semibold text-text-muted">Creator ID:</span>{' '}
                                 {exclusion.createdBy || 'System'}
                             </div>
-                            {exclusion.revalidateAfter && (
-                                <div>
-                                    <span className="font-semibold text-text-muted">Re-validation Expire:</span>{' '}
-                                    <span className="text-brand-teal font-bold">
-                                        {new Date(exclusion.revalidateAfter).toLocaleDateString()}
-                                    </span>
-                                </div>
-                            )}
                         </div>
-
                         <div className="space-y-1">
                             <div>
                                 <span className="font-semibold text-text-muted">Shadow State:</span>{' '}
@@ -282,15 +302,71 @@ function ExclusionDetailsModal({ exclusion, onClose, onApproveVt, onRejectVtInit
                                     <span className="text-status-success font-bold">Enforced (Active Policy)</span>
                                 )}
                             </div>
-                            {exclusion.reviewedAt && (
-                                <div>
-                                    <span className="font-semibold text-text-muted">Reviewed At:</span>{' '}
-                                    {new Date(exclusion.reviewedAt).toLocaleString()}
-                                </div>
-                            )}
                             {exclusion.reviewNotes && (
                                 <div className="col-span-2 mt-1.5 p-2 bg-status-critical/5 text-status-critical rounded border border-status-critical/10">
                                     <span className="font-bold">Review Notes:</span> {exclusion.reviewNotes}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Suppressed Events Audit Trail */}
+                    <div className="mt-4 border border-border-primary/20 rounded-lg overflow-hidden bg-bg-secondary">
+                        <div className="bg-bg-tertiary px-4 py-3 border-b border-border-primary/20 flex justify-between items-center">
+                            <h4 className="text-xs font-bold text-text-primary flex items-center gap-1.5 font-sans">
+                                <FileText className="w-4 h-4 text-brand-teal" />
+                                Suppressed Events Audit Trail
+                            </h4>
+                            <span className="text-[10px] bg-brand-teal/10 text-brand-teal font-bold px-2 py-0.5 rounded border border-brand-teal/20">
+                                {suppressedEvents.length} Recent Hits
+                            </span>
+                        </div>
+                        <div className="p-4 max-h-48 overflow-y-auto font-sans text-xs">
+                            {loadingEvents ? (
+                                <div className="text-center py-6 text-text-secondary animate-pulse">
+                                    Loading suppressed events audit log...
+                                </div>
+                            ) : fetchError ? (
+                                <div className="text-status-critical text-center py-4">
+                                    {fetchError}
+                                </div>
+                            ) : suppressedEvents.length === 0 ? (
+                                <div className="text-center py-6 text-text-muted font-sans">
+                                    No suppressed events recorded for this rule yet.
+                                </div>
+                            ) : (
+                                <div className="space-y-2.5">
+                                    {suppressedEvents.slice(0, 5).map((ev) => (
+                                        <div key={ev.id} className="p-2.5 bg-bg-tertiary/40 hover:bg-bg-tertiary/70 rounded border border-border-primary/10 transition-colors flex justify-between items-start">
+                                            <div className="space-y-1">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-bold text-text-primary font-mono">{ev.eventType}</span>
+                                                    <span className="text-[10px] text-text-muted bg-bg-secondary px-1.5 py-0.2 rounded font-mono font-semibold">
+                                                        {ev.sensorHostname || ev.sensorSerialNumber || 'Unknown Sensor'}
+                                                    </span>
+                                                </div>
+                                                {ev.eventPayload?.process_name && (
+                                                    <div className="text-[11px] text-text-secondary font-mono">
+                                                        Process: <span className="text-indigo-400 font-semibold">{ev.eventPayload.process_name}</span>
+                                                    </div>
+                                                )}
+                                                {ev.eventPayload?.command_line && (
+                                                    <div className="text-[10px] text-text-muted font-mono break-all max-w-[450px] bg-bg-secondary/60 p-1 rounded mt-1">
+                                                        Cmd: {ev.eventPayload.command_line}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="text-right text-[10px] text-text-muted font-mono">
+                                                <div>{new Date(ev.suppressedAt).toLocaleTimeString()}</div>
+                                                <div>{new Date(ev.suppressedAt).toLocaleDateString()}</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {suppressedEvents.length > 5 && (
+                                        <div className="text-center text-[10px] text-text-muted mt-2 font-mono">
+                                            Showing last 5 of {suppressedEvents.length} events
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -320,6 +396,21 @@ function ExclusionDetailsModal({ exclusion, onClose, onApproveVt, onRejectVtInit
                                     className="px-3.5 py-2 bg-status-critical text-white font-bold rounded-lg text-xs hover:bg-red-700 transition-colors flex items-center gap-1.5 cursor-pointer shadow border border-red-600/30"
                                 >
                                     <X className="w-4 h-4" /> Reject Rule
+                                </button>
+                            </>
+                        ) : exclusion.source === 'cross_client' && !exclusion.autoApproved ? (
+                            <>
+                                <button
+                                    onClick={() => onApprovePromotion(exclusion.id)}
+                                    className="px-3.5 py-2 bg-status-success text-white font-bold rounded-lg text-xs hover:bg-emerald-700 transition-colors flex items-center gap-1.5 cursor-pointer shadow border border-emerald-600/30"
+                                >
+                                    <Check className="w-4 h-4" /> Approve Promotion
+                                </button>
+                                <button
+                                    onClick={() => onRejectPromotionInit(exclusion.id)}
+                                    className="px-3.5 py-2 bg-status-critical text-white font-bold rounded-lg text-xs hover:bg-red-700 transition-colors flex items-center gap-1.5 cursor-pointer shadow border border-red-600/30"
+                                >
+                                    <X className="w-4 h-4" /> Reject Promotion
                                 </button>
                             </>
                         ) : (
@@ -368,8 +459,17 @@ export default function ExclusionsPage() {
     
     // View mode: 'flat' (table of all rules) or 'grouped' (grouped by client)
     const [viewMode, setViewMode] = useState<'flat' | 'grouped'>('flat');
-    const [activeTab, setActiveTab] = useState<'all' | 'pending_vt' | 'promotions'>('all');
+    const [activeTab, setActiveTab] = useState<'all' | 'pending_vt' | 'promotions' | 'config'>('all');
     const [searchQuery, setSearchQuery] = useState('');
+
+    const [trustedPublishers, setTrustedPublishers] = useState<string[]>([]);
+    const [loadingPublishers, setLoadingPublishers] = useState(false);
+    const [newPublisherInput, setNewPublisherInput] = useState('');
+    const [publisherSaveStatus, setPublisherSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+    const [lolbasProcesses, setLolbasProcesses] = useState<string[]>([]);
+    const [loadingLolbas, setLoadingLolbas] = useState(false);
+    const [newLolbasInput, setNewLolbasInput] = useState('');
+    const [lolbasSaveStatus, setLolbasSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
     const [sourceFilter, setSourceFilter] = useState('all');
     const [clientFilter, setClientFilter] = useState('all');
     
@@ -388,16 +488,22 @@ export default function ExclusionsPage() {
     // Reject pending VirusTotal states
     const [rejectId, setRejectId] = useState<number | null>(null);
     const [rejectReason, setRejectReason] = useState('');
+    const [rejectType, setRejectType] = useState<'vt' | 'promotion' | null>(null);
 
-    const fetchData = useCallback(async (silent = false) => {
+    const [page, setPage] = useState(1);
+    const [totalExclusions, setTotalExclusions] = useState(0);
+
+    const fetchData = useCallback(async (silent = false, pageNum = 1) => {
         if (!silent) setLoading(true);
         try {
-            const [exclusionsData, statsData, clientsData] = await Promise.all([
-                exclusionsService.listGlobal(),
+            const [exclusionsResult, statsData, clientsData] = await Promise.all([
+                exclusionsService.listGlobal(pageNum, 100),
                 exclusionsService.getEnricherStats(),
                 clientsService.getAll()
             ]);
-            setExclusions(exclusionsData);
+            setExclusions(exclusionsResult.data || []);
+            setTotalExclusions(exclusionsResult.total || 0);
+            setPage(pageNum);
             setStats(statsData);
             setClients(clientsData || []);
         } catch (error) {
@@ -412,11 +518,96 @@ export default function ExclusionsPage() {
         
         // Polling stats every 30 seconds
         const interval = setInterval(() => {
-            fetchData(true);
+            fetchData(true, page);
         }, 30000);
 
         return () => clearInterval(interval);
-    }, [fetchData]);
+    }, [fetchData, page]);
+
+    const loadTrustedPublishers = useCallback(async () => {
+        setLoadingPublishers(true);
+        try {
+            const list = await exclusionsService.getTrustedPublishers();
+            setTrustedPublishers(list || []);
+        } catch (err) {
+            console.error("Failed to load trusted publishers:", err);
+        } finally {
+            setLoadingPublishers(false);
+        }
+    }, []);
+
+    const loadLolbasProcesses = useCallback(async () => {
+        setLoadingLolbas(true);
+        try {
+            const list = await exclusionsService.getLoLBASProcesses();
+            setLolbasProcesses(list || []);
+        } catch (err) {
+            console.error("Failed to load LOLBAS processes:", err);
+        } finally {
+            setLoadingLolbas(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (activeTab === 'config') {
+            loadTrustedPublishers();
+            loadLolbasProcesses();
+        }
+    }, [activeTab, loadTrustedPublishers, loadLolbasProcesses]);
+
+    const handleAddPublisher = (e: React.FormEvent) => {
+        e.preventDefault();
+        const clean = newPublisherInput.trim();
+        if (clean && !trustedPublishers.includes(clean)) {
+            setTrustedPublishers(prev => [...prev, clean]);
+            setNewPublisherInput('');
+            setPublisherSaveStatus('idle');
+        }
+    };
+
+    const handleRemovePublisher = (pubToRemove: string) => {
+        setTrustedPublishers(prev => prev.filter(p => p !== pubToRemove));
+        setPublisherSaveStatus('idle');
+    };
+
+    const handleSavePublishers = async () => {
+        setPublisherSaveStatus('saving');
+        try {
+            await exclusionsService.updateTrustedPublishers(trustedPublishers);
+            setPublisherSaveStatus('success');
+            setTimeout(() => setPublisherSaveStatus('idle'), 3000);
+        } catch (err) {
+            console.error("Failed to save trusted publishers registry:", err);
+            setPublisherSaveStatus('error');
+        }
+    };
+
+    const handleAddLolbas = (e: React.FormEvent) => {
+        e.preventDefault();
+        const clean = newLolbasInput.trim().toLowerCase();
+        if (clean && !lolbasProcesses.includes(clean)) {
+            setLolbasProcesses(prev => [...prev, clean]);
+            setNewLolbasInput('');
+            setLolbasSaveStatus('idle');
+        }
+    };
+
+    const handleRemoveLolbas = (procToRemove: string) => {
+        setLolbasProcesses(prev => prev.filter(p => p !== procToRemove));
+        setLolbasSaveStatus('idle');
+    };
+
+    const handleSaveLolbas = async () => {
+        setLolbasSaveStatus('saving');
+        try {
+            await exclusionsService.updateLoLBASProcesses(lolbasProcesses);
+            setLolbasSaveStatus('success');
+            setTimeout(() => setLolbasSaveStatus('idle'), 3000);
+        } catch (err) {
+            console.error("Failed to save LOLBAS processes registry:", err);
+            setLolbasSaveStatus('error');
+        }
+    };
 
     const handleToggleKillSwitch = async () => {
         if (!stats || killSwitchLoading) return;
@@ -467,6 +658,24 @@ export default function ExclusionsPage() {
         }
     };
 
+    const handleExport = async () => {
+        try {
+            const blob = await exclusionsService.exportAuditLog();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `exclusions_audit_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } catch (err) {
+            console.error('Failed to export CSV:', err);
+            alert('Failed to export CSV: unauthorized or server error.');
+        }
+    };
+
+
     const handleApproveVt = async (id: number) => {
         try {
             await exclusionsService.approveVtPending(id);
@@ -483,18 +692,39 @@ export default function ExclusionsPage() {
         }
     };
 
-    const handleRejectVt = async () => {
+    const handleApprovePromotion = async (id: number) => {
+        try {
+            await exclusionsService.approvePromotion(id);
+            await fetchData(true);
+            // Refresh detailed view if open
+            if (selectedExclusion && selectedExclusion.id === id) {
+                const refreshed = exclusions.find(e => e.id === id);
+                if (refreshed) {
+                    setSelectedExclusion({ ...refreshed, isEnabled: true, autoApproved: true });
+                }
+            }
+        } catch (err) {
+            console.error('Failed to approve promotion candidate:', err);
+        }
+    };
+
+    const handleRejectConfirmation = async () => {
         if (!rejectId) return;
         try {
-            await exclusionsService.rejectVtPending(rejectId, rejectReason);
+            if (rejectType === 'vt') {
+                await exclusionsService.rejectVtPending(rejectId, rejectReason);
+            } else {
+                await exclusionsService.rejectPromotion(rejectId, rejectReason);
+            }
             setRejectId(null);
             setRejectReason('');
+            setRejectType(null);
             await fetchData(true);
             if (selectedExclusion && selectedExclusion.id === rejectId) {
                 setSelectedExclusion(null);
             }
         } catch (err) {
-            console.error('Failed to reject VirusTotal candidate:', err);
+            console.error('Failed to reject candidate:', err);
         }
     };
 
@@ -648,6 +878,15 @@ export default function ExclusionsPage() {
                     </div>
 
                     <button
+                        onClick={handleExport}
+                        className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border-primary bg-bg-secondary hover:bg-bg-tertiary text-xs font-bold text-text-secondary hover:text-text-primary transition-all cursor-pointer shadow-sm"
+                        title="Download Exclusions Audit CSV"
+                    >
+                        <FileText className="w-3.5 h-3.5" />
+                        Export CSV
+                    </button>
+
+                    <button
                         onClick={() => fetchData()}
                         className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border-primary bg-bg-secondary hover:bg-bg-tertiary text-xs font-bold text-text-secondary hover:text-text-primary transition-all cursor-pointer shadow-sm"
                     >
@@ -741,24 +980,37 @@ export default function ExclusionsPage() {
                         </button>
                         <button
                             onClick={() => setActiveTab('promotions')}
-                            className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${activeTab === 'promotions' ? 'bg-brand-teal text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
+                            className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${activeTab === 'promotions' ? 'bg-brand-teal text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
                         >
                             Promotions
+                            {exclusions.filter(e => e.source === 'cross_client' && !e.isEnabled).length > 0 && (
+                                <span className="bg-status-critical text-white text-[8px] px-1 rounded-full leading-none">
+                                    {exclusions.filter(e => e.source === 'cross_client' && !e.isEnabled).length}
+                                </span>
+                            )}
+                        </button>
+                        <button
+                            onClick={() => setActiveTab('config')}
+                            className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${activeTab === 'config' ? 'bg-brand-teal text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
+                        >
+                            <SlidersHorizontal className="w-3 h-3" /> Registry
                         </button>
                     </div>
 
                     {/* Client Selector */}
-                    <select
-                        value={clientFilter}
-                        onChange={(e) => setClientFilter(e.target.value)}
-                        className="bg-bg-primary/50 text-text-primary border border-border-primary/30 rounded-lg px-2 py-1 text-xs font-semibold cursor-pointer focus:border-brand-sage transition-colors h-7 font-sans"
-                    >
-                        <option value="all">All Scopes</option>
-                        <option value="global">Global Only</option>
-                        {clients.map(c => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                    </select>
+                    {activeTab !== 'config' && (
+                        <select
+                            value={clientFilter}
+                            onChange={(e) => setClientFilter(e.target.value)}
+                            className="bg-bg-primary/50 text-text-primary border border-border-primary/30 rounded-lg px-2 py-1 text-xs font-semibold cursor-pointer focus:border-brand-sage transition-colors h-7 font-sans"
+                        >
+                            <option value="all">All Scopes</option>
+                            <option value="global">Global Only</option>
+                            {clients.map(c => (
+                                <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                        </select>
+                    )}
 
                     {/* Source Selector */}
                     {activeTab === 'all' && (
@@ -779,7 +1031,203 @@ export default function ExclusionsPage() {
             </motion.div>
 
             {/* List / Main Table Card */}
-            <motion.div variants={itemVariants} className="card overflow-hidden border border-border-primary/45 shadow-sm">
+            {/* List / Main Table Card */}
+            {activeTab === 'config' ? (
+                <div className="space-y-6">
+                    {/* Trusted Publishers Card */}
+                    <motion.div variants={itemVariants} className="card p-6 border border-border-primary/45 bg-bg-secondary font-sans text-text-primary">
+                        <div className="flex justify-between items-center border-b border-border-primary/30 pb-4 mb-6">
+                            <div>
+                                <h3 className="text-sm font-bold text-text-primary">Trusted Publisher Registry</h3>
+                                <p className="text-[11px] text-text-secondary mt-1">
+                                    Digital certificates from these publishers will pass Gate 4 of the automated exclusion pipeline.
+                                </p>
+                            </div>
+                            <button
+                                onClick={loadTrustedPublishers}
+                                disabled={loadingPublishers}
+                                className="p-1.5 text-text-secondary hover:text-brand-teal hover:bg-brand-teal/10 rounded-lg transition-colors cursor-pointer border border-border-primary/30 flex items-center gap-1.5 text-[10px] font-semibold"
+                            >
+                                <RefreshCw className={`w-3.5 h-3.5 ${loadingPublishers ? 'animate-spin' : ''}`} />
+                                Refresh
+                            </button>
+                        </div>
+
+                        {loadingPublishers ? (
+                            <div className="py-16 text-center text-text-secondary text-xs animate-pulse">
+                                Loading trusted publisher certificate list...
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                {/* Chip Interface */}
+                                <div>
+                                    <h4 className="text-[10px] font-bold text-text-secondary mb-3 uppercase tracking-wider">Active Certificate Registry</h4>
+                                    {trustedPublishers.length === 0 ? (
+                                        <div className="p-8 border border-dashed border-border-primary rounded-xl text-center text-text-muted text-xs">
+                                            No trusted publishers configured. All signed binaries will fail Gate 4.
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-wrap gap-2 p-4 bg-bg-tertiary/20 rounded-xl border border-border-primary/20">
+                                            {trustedPublishers.map((pub) => (
+                                                <div
+                                                    key={pub}
+                                                    className="flex items-center gap-1.5 pl-3 pr-2 py-1 bg-brand-teal/10 hover:bg-brand-teal/15 text-brand-teal font-bold rounded-lg border border-brand-teal/20 text-[11px] transition-colors"
+                                                >
+                                                    <span>{pub}</span>
+                                                    <button
+                                                        onClick={() => handleRemovePublisher(pub)}
+                                                        className="p-0.5 hover:bg-brand-teal/20 rounded text-brand-teal/70 hover:text-brand-teal transition-colors cursor-pointer"
+                                                        title={`Remove ${pub}`}
+                                                    >
+                                                        <X className="w-3 h-3" />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Add Publisher Form */}
+                                <form onSubmit={handleAddPublisher} className="flex gap-2 max-w-md">
+                                    <input
+                                        type="text"
+                                        placeholder="Publisher certificate name (e.g. Slack Technologies)"
+                                        value={newPublisherInput}
+                                        onChange={(e) => setNewPublisherInput(e.target.value)}
+                                        className="flex-1 bg-bg-primary/50 text-text-primary border border-border-primary/40 rounded-lg px-3 py-1.5 text-xs focus:border-brand-sage outline-none transition-colors"
+                                    />
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-1.5 bg-brand-teal text-white font-bold rounded-lg text-xs hover:bg-teal-700 transition-all cursor-pointer shadow border border-teal-600/20"
+                                    >
+                                        Add Publisher
+                                    </button>
+                                </form>
+
+                                {/* Save Registry Changes */}
+                                <div className="border-t border-border-primary/20 pt-5 flex items-center justify-between">
+                                    <div className="text-xs">
+                                        {publisherSaveStatus === 'success' && (
+                                            <span className="text-status-success font-bold flex items-center gap-1">
+                                                <Check className="w-4 h-4" /> Registry saved and applied to engine.
+                                            </span>
+                                        )}
+                                        {publisherSaveStatus === 'error' && (
+                                            <span className="text-status-critical font-bold flex items-center gap-1">
+                                                <XCircle className="w-4 h-4" /> Failed to save registry to config.
+                                            </span>
+                                        )}
+                                    </div>
+                                    <button
+                                        onClick={handleSavePublishers}
+                                        disabled={publisherSaveStatus === 'saving'}
+                                        className="px-5 py-2 bg-status-success text-white font-bold rounded-lg text-xs hover:bg-emerald-700 transition-all cursor-pointer shadow border border-emerald-600/20 flex items-center gap-1.5"
+                                    >
+                                        {publisherSaveStatus === 'saving' ? 'Applying...' : 'Save Registry Changes'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </motion.div>
+
+                    {/* LOLBAS Card */}
+                    <motion.div variants={itemVariants} className="card p-6 border border-border-primary/45 bg-bg-secondary font-sans text-text-primary">
+                        <div className="flex justify-between items-center border-b border-border-primary/30 pb-4 mb-6">
+                            <div>
+                                <h3 className="text-sm font-bold text-text-primary">LOLBAS Process Registry</h3>
+                                <p className="text-[11px] text-text-secondary mt-1">
+                                    Processes listed here are flagged as dual-use administrative binaries (LOLBins). A single process name match exclusion is blocked for security.
+                                </p>
+                            </div>
+                            <button
+                                onClick={loadLolbasProcesses}
+                                disabled={loadingLolbas}
+                                className="p-1.5 text-text-secondary hover:text-brand-teal hover:bg-brand-teal/10 rounded-lg transition-colors cursor-pointer border border-border-primary/30 flex items-center gap-1.5 text-[10px] font-semibold"
+                            >
+                                <RefreshCw className={`w-3.5 h-3.5 ${loadingLolbas ? 'animate-spin' : ''}`} />
+                                Refresh
+                            </button>
+                        </div>
+
+                        {loadingLolbas ? (
+                            <div className="py-16 text-center text-text-secondary text-xs animate-pulse">
+                                Loading LOLBAS processes registry...
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                {/* Chip Interface */}
+                                <div>
+                                    <h4 className="text-[10px] font-bold text-text-secondary mb-3 uppercase tracking-wider">Active LOLBAS Binaries</h4>
+                                    {lolbasProcesses.length === 0 ? (
+                                        <div className="p-8 border border-dashed border-border-primary rounded-xl text-center text-text-muted text-xs">
+                                            No LOLBAS binaries configured. Single-condition process name exclusions will be permitted for all binaries.
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-wrap gap-2 p-4 bg-bg-tertiary/20 rounded-xl border border-border-primary/20">
+                                            {lolbasProcesses.map((proc) => (
+                                                <div
+                                                    key={proc}
+                                                    className="flex items-center gap-1.5 pl-3 pr-2 py-1 bg-amber-500/10 hover:bg-amber-500/15 text-amber-500 font-bold rounded-lg border border-amber-500/20 text-[11px] transition-colors"
+                                                >
+                                                    <span>{proc}</span>
+                                                    <button
+                                                        onClick={() => handleRemoveLolbas(proc)}
+                                                        className="p-0.5 hover:bg-amber-500/20 rounded text-amber-500/70 hover:text-amber-500 transition-colors cursor-pointer"
+                                                        title={`Remove ${proc}`}
+                                                    >
+                                                        <X className="w-3 h-3" />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Add LOLBAS Form */}
+                                <form onSubmit={handleAddLolbas} className="flex gap-2 max-w-md">
+                                    <input
+                                        type="text"
+                                        placeholder="Process binary name (e.g. calc.exe)"
+                                        value={newLolbasInput}
+                                        onChange={(e) => setNewLolbasInput(e.target.value)}
+                                        className="flex-1 bg-bg-primary/50 text-text-primary border border-border-primary/40 rounded-lg px-3 py-1.5 text-xs focus:border-brand-sage outline-none transition-colors"
+                                    />
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-1.5 bg-brand-teal text-white font-bold rounded-lg text-xs hover:bg-teal-700 transition-all cursor-pointer shadow border border-teal-600/20"
+                                    >
+                                        Add Binary
+                                    </button>
+                                </form>
+
+                                {/* Save Registry Changes */}
+                                <div className="border-t border-border-primary/20 pt-5 flex items-center justify-between">
+                                    <div className="text-xs">
+                                        {lolbasSaveStatus === 'success' && (
+                                            <span className="text-status-success font-bold flex items-center gap-1">
+                                                <Check className="w-4 h-4" /> Registry saved and applied to engine.
+                                            </span>
+                                        )}
+                                        {lolbasSaveStatus === 'error' && (
+                                            <span className="text-status-critical font-bold flex items-center gap-1">
+                                                <XCircle className="w-4 h-4" /> Failed to save registry to config.
+                                            </span>
+                                        )}
+                                    </div>
+                                    <button
+                                        onClick={handleSaveLolbas}
+                                        disabled={lolbasSaveStatus === 'saving'}
+                                        className="px-5 py-2 bg-status-success text-white font-bold rounded-lg text-xs hover:bg-emerald-700 transition-all cursor-pointer shadow border border-emerald-600/20 flex items-center gap-1.5"
+                                    >
+                                        {lolbasSaveStatus === 'saving' ? 'Applying...' : 'Save Registry Changes'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </motion.div>
+                </div>
+            ) : (
+                <motion.div variants={itemVariants} className="card overflow-hidden border border-border-primary/45 shadow-sm">
                 {loading ? (
                     <div className="p-16 flex items-center justify-center text-text-tertiary text-xs">
                         <RefreshCw className="w-4 h-4 animate-spin mr-3 text-brand-sage" /> Loading security exclusion baseline policies...
@@ -1121,6 +1569,31 @@ export default function ExclusionsPage() {
                         })}
                     </div>
                 )}
+
+                {/* Pagination Controls */}
+                {activeTab !== 'config' && totalExclusions > 100 && (
+                    <div className="flex items-center justify-between px-6 py-4 border-t border-border-primary/20 bg-bg-secondary/40 text-xs">
+                        <div className="text-text-secondary">
+                            Showing <strong className="text-text-primary">{(page - 1) * 100 + 1}-{Math.min(page * 100, totalExclusions)}</strong> of <strong className="text-text-primary">{totalExclusions}</strong> exclusions
+                        </div>
+                        <div className="flex gap-2">
+                            <button
+                                onClick={() => fetchData(false, page - 1)}
+                                disabled={page === 1}
+                                className="px-3 py-1.5 border border-border-primary hover:bg-bg-tertiary disabled:opacity-40 rounded-lg font-bold text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                            >
+                                Previous
+                            </button>
+                            <button
+                                onClick={() => fetchData(false, page + 1)}
+                                disabled={page * 100 >= totalExclusions}
+                                className="px-3 py-1.5 border border-border-primary hover:bg-bg-tertiary disabled:opacity-40 rounded-lg font-bold text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                            >
+                                Next
+                            </button>
+                        </div>
+                    </div>
+                )}
             </motion.div>
 
             {/* DETAILS POLICY MODAL */}
@@ -1133,7 +1606,15 @@ export default function ExclusionsPage() {
                         onRejectVtInit={(id) => { 
                             setRejectId(id); 
                             setRejectReason(''); 
+                            setRejectType('vt');
                             setSelectedExclusion(null); 
+                        }}
+                        onApprovePromotion={handleApprovePromotion}
+                        onRejectPromotionInit={(id) => {
+                            setRejectId(id);
+                            setRejectReason('');
+                            setRejectType('promotion');
+                            setSelectedExclusion(null);
                         }}
                         onToggleRule={handleToggleRule}
                         onDeleteRule={handleDeleteRule}
@@ -1196,7 +1677,7 @@ export default function ExclusionsPage() {
                 )}
             </AnimatePresence>
 
-            {/* VIRUSTOTAL REJECTION NOTES MODAL */}
+            {/* CANDIDATE REJECTION NOTES MODAL */}
             <AnimatePresence>
                 {rejectId !== null && (
                     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -1207,7 +1688,7 @@ export default function ExclusionsPage() {
                             className="bg-bg-secondary border border-border-primary rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
                         >
                             <h3 className="text-lg font-bold text-text-primary flex items-center gap-2">
-                                <X className="w-5 h-5 text-status-critical" /> Reject Enrichment Candidate
+                                <X className="w-5 h-5 text-status-critical" /> {rejectType === 'vt' ? 'Reject Enrichment Candidate' : 'Reject Promotion Candidate'}
                             </h3>
 
                             <div className="space-y-1">
@@ -1222,13 +1703,13 @@ export default function ExclusionsPage() {
 
                             <div className="flex gap-3 justify-end pt-2">
                                 <button
-                                    onClick={() => { setRejectId(null); setRejectReason(''); }}
+                                    onClick={() => { setRejectId(null); setRejectReason(''); setRejectType(null); }}
                                     className="px-4 py-2 border border-border-primary hover:bg-bg-tertiary transition-colors rounded-lg text-xs font-bold text-text-secondary cursor-pointer bg-bg-secondary"
                                 >
                                     Cancel
                                 </button>
                                 <button
-                                    onClick={handleRejectVt}
+                                    onClick={handleRejectConfirmation}
                                     className="px-4 py-2 bg-status-critical hover:bg-red-700 transition-colors text-white font-bold rounded-lg text-xs cursor-pointer shadow"
                                 >
                                     Reject & Disable

@@ -39,6 +39,7 @@ struct ProcessEvent {
     std::string   username;
     uint32_t      session_id;
     std::string   process_hash;
+    // Checked via WinVerifyTrust with WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT
     bool          process_signature_valid;
     std::string   process_publisher;
 };

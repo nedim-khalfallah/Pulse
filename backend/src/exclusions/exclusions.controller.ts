@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, Request, HttpCode, HttpStatus, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Param, Body, Query, UseGuards, Request, HttpCode, HttpStatus, BadRequestException, Res } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ExclusionsService } from './exclusions.service';
 import { CreateExclusionDto } from './dto/create-exclusion.dto';
@@ -21,6 +21,35 @@ export class ExclusionsController {
     async findAll(@Request() req) {
         const clientId = req.user.clientId;
         return this.exclusionsService.findAll(+clientId);
+    }
+
+    @Get('pending')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('admin', 'super_admin')
+    @ApiOperation({ summary: 'List client exclusions pending approval' })
+    async findPending(@Request() req) {
+        const clientId = req.user.clientId;
+        return this.exclusionsService.findPending(+clientId);
+    }
+
+    @Get('audit/export')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('admin', 'super_admin')
+    @ApiOperation({ summary: 'Export exclusions list as CSV' })
+    async exportAuditLog(@Request() req, @Res() res) {
+        const clientId = req.user.clientId;
+        const userRoles: string[] = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin') || 
+            (req.user.userRoles && req.user.userRoles.some(ur => ur.role?.name === 'super_admin'));
+        
+        const csvContent = await this.exclusionsService.exportAuditLog(
+            isSuperAdmin ? null : +clientId
+        );
+
+        const dateStr = new Date().toISOString().split('T')[0];
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', `attachment; filename="exclusions_audit_${dateStr}.csv"`);
+        return res.send(csvContent);
     }
 
     @Post()
@@ -95,6 +124,32 @@ export class ExclusionsController {
         return this.exclusionsService.getDraftImpact(conditions, +clientId);
     }
 
+    @Post(':id/approve-from-alert')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('admin', 'super_admin')
+    @ApiOperation({ summary: 'Approve an exclusion generated from an alert' })
+    async approveFromAlert(@Param('id') id: string, @Request() req) {
+        const clientId = req.user.clientId;
+        const userId = req.user.sub;
+        const userRoles: string[] = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin') || 
+            (req.user.userRoles && req.user.userRoles.some(ur => ur.role?.name === 'super_admin'));
+        return this.exclusionsService.approveFromAlert(+id, +userId, +clientId, isSuperAdmin);
+    }
+
+    @Post(':id/reject-from-alert')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('admin', 'super_admin')
+    @ApiOperation({ summary: 'Reject an exclusion generated from an alert' })
+    async rejectFromAlert(@Param('id') id: string, @Request() req) {
+        const clientId = req.user.clientId;
+        const userRoles: string[] = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin') || 
+            (req.user.userRoles && req.user.userRoles.some(ur => ur.role?.name === 'super_admin'));
+        await this.exclusionsService.rejectFromAlert(+id, +clientId, isSuperAdmin);
+        return { message: 'Exclusion rejected and deleted' };
+    }
+
     // ── Super Admin Only Endpoints ─────────────────────────────────────
 
     @Get('superadmin/enricher/stats')
@@ -107,8 +162,14 @@ export class ExclusionsController {
     @Get('global/list')
     @UseGuards(JwtAuthGuard, SuperAdminGuard)
     @ApiOperation({ summary: 'List all global exclusions' })
-    async listGlobal() {
-        return this.exclusionsService.listGlobal();
+    async listGlobal(
+        @Query('page') page?: number,
+        @Query('limit') limit?: number,
+    ) {
+        return this.exclusionsService.listGlobal(
+            page ? +page : 1,
+            limit ? +limit : 100,
+        );
     }
 
     @Post('global/create')
@@ -135,6 +196,38 @@ export class ExclusionsController {
         return { message: `Kill switch toggled to ${enabled}` };
     }
 
+    @Get('config/trusted-publishers')
+    @UseGuards(JwtAuthGuard, SuperAdminGuard)
+    @ApiOperation({ summary: 'Get the list of trusted publishers' })
+    async getTrustedPublishers() {
+        return this.exclusionsService.getTrustedPublishers();
+    }
+
+    @Put('config/trusted-publishers')
+    @UseGuards(JwtAuthGuard, SuperAdminGuard)
+    @ApiOperation({ summary: 'Update the list of trusted publishers' })
+    async updateTrustedPublishers(@Body('publishers') publishers: string[], @Request() req) {
+        const userId = req.user.sub;
+        await this.exclusionsService.updateTrustedPublishers(publishers, +userId);
+        return { message: 'Trusted publishers list updated successfully' };
+    }
+
+    @Get('config/lolbas-processes')
+    @UseGuards(JwtAuthGuard, SuperAdminGuard)
+    @ApiOperation({ summary: 'Get the list of LOLBAS processes' })
+    async getLoLBASProcesses() {
+        return this.exclusionsService.getLoLBASProcesses();
+    }
+
+    @Put('config/lolbas-processes')
+    @UseGuards(JwtAuthGuard, SuperAdminGuard)
+    @ApiOperation({ summary: 'Update the list of LOLBAS processes' })
+    async updateLoLBASProcesses(@Body('processes') processes: string[], @Request() req) {
+        const userId = req.user.sub;
+        await this.exclusionsService.updateLoLBASProcesses(processes, +userId);
+        return { message: 'LOLBAS processes list updated successfully' };
+    }
+
     @Post(':id/approve-vt')
     @UseGuards(JwtAuthGuard, SuperAdminGuard)
     @ApiOperation({ summary: 'Approve a VirusTotal auto-enrichment candidate' })
@@ -155,5 +248,34 @@ export class ExclusionsController {
         const userId = req.user.sub;
         await this.exclusionsService.rejectVtPending(+id, reason || '', +userId);
         return { message: 'Exclusion rejected' };
+    }
+
+    @Post(':id/approve-promotion')
+    @UseGuards(JwtAuthGuard, SuperAdminGuard)
+    @ApiOperation({ summary: 'Approve a cross-client promotion candidate' })
+    async approvePromotion(@Param('id') id: string, @Request() req) {
+        const userId = req.user.sub;
+        await this.exclusionsService.approvePromotion(+id, +userId);
+        return { message: 'Cross-client promotion approved and activated' };
+    }
+
+    @Post(':id/reject-promotion')
+    @UseGuards(JwtAuthGuard, SuperAdminGuard)
+    @ApiOperation({ summary: 'Reject a cross-client promotion candidate' })
+    async rejectPromotion(
+        @Param('id') id: string,
+        @Body('reason') reason: string,
+        @Request() req
+    ) {
+        const userId = req.user.sub;
+        await this.exclusionsService.rejectPromotion(+id, reason || '', +userId);
+        return { message: 'Cross-client promotion candidate rejected' };
+    }
+
+    @Get(':id/suppressed-events')
+    @UseGuards(JwtAuthGuard, SuperAdminGuard)
+    @ApiOperation({ summary: 'Get audit logs of events suppressed by this exclusion' })
+    async getSuppressedEvents(@Param('id') id: string) {
+        return this.exclusionsService.getSuppressedEvents(+id);
     }
 }

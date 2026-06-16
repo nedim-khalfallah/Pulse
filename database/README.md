@@ -180,6 +180,13 @@ cd seeds
 npm install
 ```
 
+## Database Migrations
+
+Database schema modifications are managed under `database/migrations/`.
+- Confidential/bootstrapped migrations `004` through `007` are executed via `docker-init` and do not require manual execution.
+- Migration collisions and version sequencing prefixes have been fixed. COLLISION prefixes `001_` and `010_` are renamed/aliased to `001b_` and `010b_` to guarantee deterministic ordering.
+- A tracking table `schema_migrations` records applied files to prevent duplicate executions.
+
 ## Next Steps
 
 After database setup:

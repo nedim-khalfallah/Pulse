@@ -96,3 +96,12 @@ sigma_sync:
     - rules/linux/process_creation
     - rules/network
     - rules/web
+
+exclusion_enricher:
+  enabled: true
+  circl_enabled: true
+  # vt_enabled is set automatically when VIRUSTOTAL_API_KEY env var is present
+  vt_enabled: false
+  max_queue_size: 10000       # hashes waiting for enrichment lookup
+  revalidate_interval_hours: 6
+  cross_client_check_interval_hours: 24

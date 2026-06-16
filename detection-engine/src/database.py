@@ -271,6 +271,10 @@ class Database:
             if isinstance(alert.get("context"), dict):
                 context.update(alert["context"])
 
+            # Map exclusion_shadow_candidate if present
+            if alert.get("exclusion_shadow_candidate"):
+                context["exclusion_shadow_candidate"] = alert["exclusion_shadow_candidate"]
+
             signature_id = alert.get("signature_id")
 
             with self.connection() as conn:
@@ -279,10 +283,10 @@ class Database:
                         """
                         INSERT INTO alerts (
                             client_id, sensor_id, signature_id, severity, current_state,
-                            title, description, context, detected_at
+                            title, description, context, detected_at, exclusion_shadow_candidate
                         ) VALUES (
                             %(client_id)s, %(sensor_id)s, %(signature_id)s, %(severity)s, %(current_state)s,
-                            %(title)s, %(description)s, %(context)s, %(detected_at)s
+                            %(title)s, %(description)s, %(context)s, %(detected_at)s, %(exclusion_shadow_candidate)s
                         ) RETURNING id
                     """,
                         {
@@ -295,6 +299,7 @@ class Database:
                             "description": alert.get("description"),
                             "context": Json(context),
                             "detected_at": alert.get("timestamp"),
+                            "exclusion_shadow_candidate": Json(alert.get("exclusion_shadow_candidate")) if alert.get("exclusion_shadow_candidate") else None
                         },
                     )
                     fetch_res = cursor.fetchone()
@@ -555,7 +560,7 @@ class Database:
                 with conn.cursor() as cursor:
                     cursor.execute(
                         """
-                        SELECT id, name, source, conditions, shadow_until, rule_id, ml_class, auto_approved, client_id, sensor_id
+                        SELECT id, name, source, conditions, shadow_until, rule_id, ml_class, auto_approved, client_id, sensor_id, expires_at
                         FROM client_exclusions
                         WHERE is_enabled = true
                           AND (client_id = %s OR client_id IS NULL)
@@ -579,6 +584,7 @@ class Database:
                     "auto_approved": row[7],
                     "client_id": row[8],
                     "sensor_id": row[9],
+                    "expires_at": row[10],
                 })
             return exclusions
         except Exception as e:
@@ -636,6 +642,82 @@ class Database:
             logger.debug(f"Successfully updated hit counts for {len(hits)} exclusions")
         except Exception as e:
             logger.error(f"Failed to batch update exclusion hit counts: {e}")
+
+    def insert_suppressed_event(self, exclusion_id: int, client_id: Optional[int], sensor_serial: str, event_type: str, event_payload: dict) -> None:
+        """Insert a suppressed event into suppressed_events audit table."""
+        try:
+            # Resolve sensor_serial string to database sensor integer ID
+            db_sensor_id = None
+            if sensor_serial:
+                db_sensor_id, _, _ = self._get_sensor_info(sensor_serial)
+            
+            with self.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO suppressed_events (exclusion_id, client_id, sensor_id, event_type, event_payload)
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        (exclusion_id, client_id, db_sensor_id, event_type, Json(event_payload))
+                    )
+                conn.commit()
+            logger.debug(f"Successfully logged suppressed event for exclusion {exclusion_id}")
+        except Exception as e:
+            logger.error(f"Failed to insert suppressed event: {e}")
+
+    def get_suppressed_events_for_exclusion(self, exclusion_id: int) -> list:
+        """Fetch all suppressed events for a specific exclusion from the DB."""
+        try:
+            with self.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT 
+                            se.exclusion_id,
+                            s.serial_number AS sensor_id,
+                            se.event_type,
+                            se.event_payload->>'process_name' AS process_name,
+                            se.event_payload->>'src_ip' AS src_ip,
+                            se.suppressed_at
+                        FROM suppressed_events se
+                        LEFT JOIN sensors s ON se.sensor_id = s.id
+                        WHERE se.exclusion_id = %s
+                        ORDER BY se.suppressed_at DESC
+                        """,
+                        (exclusion_id,)
+                    )
+                    rows = cursor.fetchall()
+                    conn.commit()
+            
+            results = []
+            for row in rows:
+                exclusion_id_val, sensor_id_val, event_type, process_name, src_ip, suppressed_at = row
+                results.append({
+                    "exclusion_id": exclusion_id_val,
+                    "sensor_id": sensor_id_val,
+                    "event_type": event_type,
+                    "process_name": process_name,
+                    "src_ip": src_ip,
+                    "timestamp": suppressed_at.isoformat() if hasattr(suppressed_at, "isoformat") else str(suppressed_at)
+                })
+            return results
+        except Exception as e:
+            logger.error(f"Failed to fetch suppressed events for exclusion {exclusion_id}: {e}")
+            return []
+
+    def delete_expired_suppressed_events(self, days: int = 90) -> None:
+        """Delete suppressed events older than the retention period."""
+        try:
+            with self.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "DELETE FROM suppressed_events WHERE suppressed_at < NOW() - INTERVAL %s",
+                        (f"{days} days",)
+                    )
+                conn.commit()
+            logger.info(f"Deleted suppressed events older than {days} days")
+        except Exception as e:
+            logger.error(f"Failed to delete expired suppressed events: {e}")
 
     def close(self):
         """Close database connection pool."""

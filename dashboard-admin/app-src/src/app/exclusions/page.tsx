@@ -18,11 +18,13 @@ import {
     Eye,
     FileText,
     Settings,
-    BookOpen
+    BookOpen,
+    Plus
 } from 'lucide-react';
 import { exclusionsService } from '@/lib/api-services';
 import { useTranslation } from '@/i18n/provider';
 import ExclusionDetailModal from '@/components/ui/ExclusionDetailModal';
+import CreateExclusionModal from '@/components/ui/CreateExclusionModal';
 import styles from './exclusions.module.css';
 
 interface Exclusion {
@@ -42,10 +44,13 @@ export default function AdminExclusionsPage() {
     const { t } = useTranslation();
     const [loading, setLoading] = useState(true);
     const [exclusions, setExclusions] = useState<Exclusion[]>([]);
+    const [pendingExclusions, setPendingExclusions] = useState<Exclusion[]>([]);
+    const [activeTab, setActiveTab] = useState<'enforced' | 'pending'>('enforced');
     const [searchQuery, setSearchQuery] = useState('');
     const [sourceFilter, setSourceFilter] = useState('all');
     
     // Modal & FAQ states
+    const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [selectedExclusionName, setSelectedExclusionName] = useState<string | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [submittingId, setSubmittingId] = useState<number | null>(null);
@@ -62,8 +67,12 @@ export default function AdminExclusionsPage() {
     const fetchData = useCallback(async (silent = false) => {
         if (!silent) setLoading(true);
         try {
-            const data = await exclusionsService.getExclusions();
+            const [data, pendingData] = await Promise.all([
+                exclusionsService.getExclusions(),
+                exclusionsService.getPendingExclusions()
+            ]);
             setExclusions(data || []);
+            setPendingExclusions(pendingData || []);
         } catch (error) {
             console.error('Failed to fetch client exclusions:', error);
         } finally {
@@ -108,6 +117,24 @@ export default function AdminExclusionsPage() {
         }
     };
 
+    const handleExport = async () => {
+        try {
+            const blob = await exclusionsService.exportAuditLog();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `exclusions_audit_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } catch (err) {
+            console.error('Failed to export CSV:', err);
+            alert('Failed to export CSV: unauthorized or server error.');
+        }
+    };
+
+
     const formatConditions = (cond: any): string => {
         if (!cond) return 'None';
         const leaves: any[] = [];
@@ -135,8 +162,10 @@ export default function AdminExclusionsPage() {
         }
     };
 
+    const currentList = activeTab === 'enforced' ? exclusions : pendingExclusions;
+
     // Filter rules
-    const filteredExclusions = exclusions.filter(rule => {
+    const filteredExclusions = currentList.filter(rule => {
         const q = searchQuery.toLowerCase();
         const matchesSearch = 
             rule.name.toLowerCase().includes(q) ||
@@ -177,13 +206,23 @@ export default function AdminExclusionsPage() {
                         Baseline trusted endpoint processes, suppress telemetry false positives, and verify auto-enrichment policies.
                     </p>
                 </div>
-                <button
-                    onClick={() => fetchData()}
-                    className={styles.syncBtn}
-                >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Sync Baseline
-                </button>
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                    <button
+                        onClick={() => setIsCreateOpen(true)}
+                        className={styles.syncBtn}
+                        style={{ backgroundColor: 'var(--brand-teal, #0d9488)', color: 'white', borderColor: 'transparent' }}
+                    >
+                        <Plus className="w-3.5 h-3.5" />
+                        New Exclusion Rule
+                    </button>
+                    <button
+                        onClick={() => fetchData()}
+                        className={styles.syncBtn}
+                    >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Sync Baseline
+                    </button>
+                </div>
             </div>
 
             {/* Dynamic Hero Protection Status Banner */}
@@ -218,6 +257,53 @@ export default function AdminExclusionsPage() {
                 {/* Left Side: Policies Table & Filters */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                     
+                    {/* Tab Switcher */}
+                    <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color, #374151)', gap: '1rem', marginBottom: '-0.5rem' }}>
+                        <button
+                            onClick={() => { setActiveTab('enforced'); setSourceFilter('all'); }}
+                            style={{
+                                padding: '0.75rem 1rem',
+                                background: 'none',
+                                border: 'none',
+                                borderBottom: activeTab === 'enforced' ? '2px solid #3b82f6' : '2px solid transparent',
+                                color: activeTab === 'enforced' ? 'var(--text-primary)' : 'var(--text-tertiary, #9ca3af)',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                            }}
+                        >
+                            Enforced Baseline ({exclusions.length})
+                        </button>
+                        <button
+                            onClick={() => { setActiveTab('pending'); setSourceFilter('all'); }}
+                            style={{
+                                padding: '0.75rem 1rem',
+                                background: 'none',
+                                border: 'none',
+                                borderBottom: activeTab === 'pending' ? '2px solid #3b82f6' : '2px solid transparent',
+                                color: activeTab === 'pending' ? 'var(--text-primary)' : 'var(--text-tertiary, #9ca3af)',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px'
+                            }}
+                        >
+                            Pending Baseline Reviews ({pendingExclusions.length})
+                            {pendingExclusions.length > 0 && (
+                                <span style={{
+                                    backgroundColor: '#ef4444',
+                                    color: 'white',
+                                    borderRadius: '9999px',
+                                    padding: '2px 6px',
+                                    fontSize: '10px',
+                                    fontWeight: 700
+                                }}>
+                                    {pendingExclusions.length}
+                                </span>
+                            )}
+                        </button>
+                    </div>
+
                     {/* Filters bar */}
                     <div className={styles.filterBar}>
                         <div className={styles.searchWrapper}>
@@ -251,7 +337,7 @@ export default function AdminExclusionsPage() {
                             <div className={styles.cardTitleWrap}>
                                 <ShieldAlert className={styles.cardIcon} size={18} />
                                 <h3 className={styles.cardTitle}>
-                                    Active Exclusion Registry
+                                    {activeTab === 'enforced' ? 'Active Exclusion Registry' : 'Pending Baseline Reviews'}
                                 </h3>
                             </div>
                             <span className={styles.cardSubtitle}>{filteredExclusions.length} matched policies</span>
@@ -260,8 +346,14 @@ export default function AdminExclusionsPage() {
                         {filteredExclusions.length === 0 ? (
                             <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
                                 <ShieldAlert style={{ width: '48px', height: '48px', margin: '0 auto 12px', opacity: 0.15 }} />
-                                <h4 style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>No exclusion rules match filters</h4>
-                                <p style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Adjust criteria or add rules in telemetry incident pages</p>
+                                <h4 style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>
+                                    {activeTab === 'enforced' ? 'No exclusion rules match filters' : 'No pending baseline reviews'}
+                                </h4>
+                                <p style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+                                    {activeTab === 'enforced' 
+                                        ? 'Adjust criteria or add rules in telemetry incident pages' 
+                                        : 'Alert false positives will appear here pending administrator approval'}
+                                </p>
                             </div>
                         ) : (
                             <div className={styles.tableContainer}>
@@ -337,24 +429,72 @@ export default function AdminExclusionsPage() {
                                                                 <Eye size={14} />
                                                             </button>
 
-                                                            <button
-                                                                onClick={() => handleToggleRule(rule)}
-                                                                disabled={submittingId !== null}
-                                                                className={styles.actionBtn}
-                                                                style={{ color: rule.isEnabled ? 'var(--status-success)' : 'var(--text-tertiary)' }}
-                                                                title={rule.isEnabled ? 'Disable rule' : 'Enable rule'}
-                                                            >
-                                                                <Power size={14} />
-                                                            </button>
-
-                                                            <button
-                                                                onClick={() => handleDeleteRule(rule)}
-                                                                disabled={submittingId !== null}
-                                                                className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
-                                                                title="Delete rule"
-                                                            >
-                                                                <Trash2 size={14} />
-                                                            </button>
+                                                            {activeTab === 'pending' ? (
+                                                                <>
+                                                                    <button
+                                                                        onClick={async () => {
+                                                                            if (submittingId !== null) return;
+                                                                            setSubmittingId(rule.id);
+                                                                            try {
+                                                                                await exclusionsService.approveFromAlert(rule.id);
+                                                                                await fetchData(true);
+                                                                            } catch (err) {
+                                                                                console.error('Failed to approve rule:', err);
+                                                                                alert('Failed to approve rule.');
+                                                                            } finally {
+                                                                                setSubmittingId(null);
+                                                                            }
+                                                                        }}
+                                                                        disabled={submittingId !== null}
+                                                                        className={styles.actionBtn}
+                                                                        style={{ color: 'var(--status-success, #10b981)' }}
+                                                                        title="Approve & Enable"
+                                                                    >
+                                                                        <Check size={14} />
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={async () => {
+                                                                            if (submittingId !== null) return;
+                                                                            if (!window.confirm('Reject and delete this baseline request?')) return;
+                                                                            setSubmittingId(rule.id);
+                                                                            try {
+                                                                                await exclusionsService.rejectFromAlert(rule.id);
+                                                                                await fetchData(true);
+                                                                            } catch (err) {
+                                                                                console.error('Failed to reject rule:', err);
+                                                                                alert('Failed to reject rule.');
+                                                                            } finally {
+                                                                                setSubmittingId(null);
+                                                                            }
+                                                                        }}
+                                                                        disabled={submittingId !== null}
+                                                                        className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
+                                                                        title="Reject baseline request"
+                                                                    >
+                                                                        <Trash2 size={14} />
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <button
+                                                                        onClick={() => handleToggleRule(rule)}
+                                                                        disabled={submittingId !== null}
+                                                                        className={styles.actionBtn}
+                                                                        style={{ color: rule.isEnabled ? 'var(--status-success)' : 'var(--text-tertiary)' }}
+                                                                        title={rule.isEnabled ? 'Disable rule' : 'Enable rule'}
+                                                                    >
+                                                                        <Power size={14} />
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => handleDeleteRule(rule)}
+                                                                        disabled={submittingId !== null}
+                                                                        className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
+                                                                        title="Delete rule"
+                                                                    >
+                                                                        <Trash2 size={14} />
+                                                                    </button>
+                                                                </>
+                                                            )}
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -466,7 +606,7 @@ export default function AdminExclusionsPage() {
                             </div>
                         </div>
                         <button 
-                            onClick={() => alert('Exclusions audit log CSV generated.')}
+                            onClick={handleExport}
                             className={styles.toolBtn}
                         >
                             <FileText size={14} />
@@ -488,6 +628,13 @@ export default function AdminExclusionsPage() {
                 onChanged={() => {
                     fetchData(true);
                 }}
+            />
+
+            {/* Create Exclusion Modal */}
+            <CreateExclusionModal
+                isOpen={isCreateOpen}
+                onClose={() => setIsCreateOpen(false)}
+                onSuccess={() => fetchData()}
             />
         </div>
     );

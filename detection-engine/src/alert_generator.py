@@ -145,7 +145,7 @@ class AlertGenerator:
             "raw_event": event.get("raw_event", event),
             "recommended_actions": rule.get("recommended_actions", []),
             "status": "new",
-            "tags": rule.get("tags", []),
+            "tags": list(rule.get("tags", [])),
             "detection_source": detection_source,
             # Geo-IP enrichment fields
             "source_country": event.get("source_country"),
@@ -164,6 +164,18 @@ class AlertGenerator:
             "ioc_hash_type": event.get("ioc_hash_type"),
             "ioc_hash_source": event.get("ioc_hash_source"),
         }
+
+        # Check for shadow filter candidate
+        shadow_candidate = event.get("_shadow_filter_candidate")
+        if shadow_candidate:
+            expires = event.get("_shadow_filter_expires")
+            expires_str = expires.isoformat() if hasattr(expires, "isoformat") else str(expires) if expires else None
+            alert["exclusion_shadow_candidate"] = {
+                "name": shadow_candidate,
+                "expires": expires_str
+            }
+            if "shadow-candidate" not in alert["tags"]:
+                alert["tags"].append("shadow-candidate")
 
         # Attach ML enrichment when available
         if ml_prediction:
@@ -337,6 +349,18 @@ class AlertGenerator:
             "ioc_hash_type": event.get("ioc_hash_type"),
             "ioc_hash_source": event.get("ioc_hash_source"),
         }
+
+        # Check for shadow filter candidate
+        shadow_candidate = event.get("_shadow_filter_candidate")
+        if shadow_candidate:
+            expires = event.get("_shadow_filter_expires")
+            expires_str = expires.isoformat() if hasattr(expires, "isoformat") else str(expires) if expires else None
+            alert["exclusion_shadow_candidate"] = {
+                "name": shadow_candidate,
+                "expires": expires_str
+            }
+            if "shadow-candidate" not in alert["tags"]:
+                alert["tags"].append("shadow-candidate")
 
         # Calculate confidence
         ml_confidence = ml_prediction.get("ml_confidence", 0.0)

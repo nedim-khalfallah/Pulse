@@ -730,6 +730,29 @@ export const exclusionsService = {
     },
 
     /**
+     * Get all pending exclusions for the client (from_alert source)
+     */
+    async getPendingExclusions(): Promise<any[]> {
+        const response = await apiClient.get('/exclusions/pending');
+        return Array.isArray(response.data) ? response.data : [];
+    },
+
+    /**
+     * Approve a pending from_alert exclusion rule
+     */
+    async approveFromAlert(id: number | string): Promise<any> {
+        const response = await apiClient.post(`/exclusions/${id}/approve-from-alert`);
+        return response.data;
+    },
+
+    /**
+     * Reject a pending from_alert exclusion rule (deletes it)
+     */
+    async rejectFromAlert(id: number | string): Promise<void> {
+        await apiClient.post(`/exclusions/${id}/reject-from-alert`);
+    },
+
+    /**
      * Get historical impact report for an exclusion ID
      */
     async getImpact(id: number | string): Promise<any> {
@@ -789,6 +812,16 @@ export const exclusionsService = {
      */
     async rejectVtPending(id: number | string, reason: string): Promise<any> {
         const response = await apiClient.post(`/exclusions/${id}/reject-vt`, { reason });
+        return response.data;
+    },
+
+    /**
+     * Export exclusions list as CSV
+     */
+    async exportAuditLog(): Promise<Blob> {
+        const response = await apiClient.get('/exclusions/audit/export', {
+            responseType: 'blob',
+        });
         return response.data;
     },
 };

@@ -87,7 +87,7 @@ static bool IsFileSignatureValid(const std::string& file_path) {
     WINTRUST_DATA trustData{};
     trustData.cbStruct = sizeof(trustData);
     trustData.dwUIChoice = WTD_UI_NONE;
-    trustData.fdwRevocationChecks = WTD_REVOCATION_CHECK_NONE;
+    trustData.fdwRevocationChecks = WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT;
     trustData.dwUnionChoice = WTD_CHOICE_FILE;
     trustData.pFile = &fileInfo;
     trustData.dwStateAction = WTD_STATEACTION_VERIFY;
