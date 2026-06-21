@@ -175,6 +175,10 @@ def main():
         logger.info("Rebuilding and restarting pulse-backend, pulse-admin, and pulse-engine...")
         build_cmd = f"cd /home/ubuntu/pulse && {compose_cmd} up --build -d pulse-backend pulse-admin pulse-engine"
         run_ssh_command(ssh, build_cmd)
+
+        # 4.5 Reload Nginx proxy configuration to refresh upstream IP resolution
+        logger.info("Reloading pulse-proxy (Nginx) configuration...")
+        run_ssh_command(ssh, "docker exec pulse-proxy nginx -s reload")
         
         # 5. Verify container status
         logger.info("Checking remote container status...")

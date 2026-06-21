@@ -28,8 +28,20 @@ exclude_keywords = [
 
 def get_git_files():
     try:
-        out = subprocess.check_output(["git", "status", "--porcelain"], text=True)
         files = []
+        
+        # 1. Get files from last commit
+        try:
+            out_diff = subprocess.check_output(["git", "diff", "--name-only", "HEAD~1", "HEAD"], text=True)
+            for line in out_diff.splitlines():
+                p = line.strip().replace("\\", "/")
+                if p and p not in files:
+                    files.append(p)
+        except Exception as e:
+            logger.warning(f"Failed to get files from last commit: {e}")
+
+        # 2. Get uncommitted files
+        out = subprocess.check_output(["git", "status", "--porcelain"], text=True)
         for line in out.splitlines():
             line = line.strip()
             if not line:
@@ -39,18 +51,20 @@ def get_git_files():
                 continue
             status, path = parts
             path = path.replace("\\", "/")
+            if path not in files:
+                files.append(path)
             
-            # Filter exclusions
+        # Filter exclusions
+        filtered = []
+        for path in files:
             should_exclude = False
             for kw in exclude_keywords:
                 if kw in path:
                     should_exclude = True
                     break
-            if should_exclude:
-                continue
-                
-            files.append(path)
-        return files
+            if not should_exclude:
+                filtered.append(path)
+        return filtered
     except Exception as e:
         logger.error(f"Failed to get files from git: {e}")
         return []
@@ -85,34 +99,7 @@ def main():
     repo_root = "c:/VetraGuard"
     modified_files = get_git_files()
     
-    # Always include the retrained host model files
-    host_model_files = [
-        "detection-engine/ml_v3/models/host/stage1/host_stage1.joblib",
-        "detection-engine/ml_v3/models/host/stage1/host_stage1_calibrator.joblib",
-        "detection-engine/ml_v3/models/host/stage1/stage1_threshold.json",
-        "detection-engine/ml_v3/models/host/stage2/host_stage2_direct.joblib",
-        "detection-engine/ml_v3/models/host/stage2/host_stage2_calibrator.joblib",
-        "detection-engine/ml_v3/models/host/stage2/host_stage2_thresholds.json",
-        "detection-engine/ml_v3/models/host/stage2/stage2_class_names.json",
-    ]
-    for mf in host_model_files:
-        if mf not in modified_files:
-            modified_files.append(mf)
-
-    # Always include the retrained network model files
-    network_model_files = [
-        "detection-engine/ml_v3/models/network/network_rf.joblib",
-        "detection-engine/ml_v3/models/network/network_xgb.joblib",
-        "detection-engine/ml_v3/models/network/network_meta.joblib",
-        "detection-engine/ml_v3/models/network/network_tabnet.zip",
-        "detection-engine/ml_v3/models/network/network_calibrator.joblib",
-        "detection-engine/ml_v3/models/network/network_thresholds.json",
-        "detection-engine/ml_v3/models/network/network_metadata.json",
-    ]
-    for mf in network_model_files:
-        if mf not in modified_files:
-            modified_files.append(mf)
-
+    # No longer appending static model files to speed up manual deployment.
     if not modified_files:
         logger.info("No modified or untracked files to deploy.")
         return
@@ -198,6 +185,10 @@ def main():
         logger.info("Rebuilding and restarting pulse-backend, pulse-admin, and pulse-engine...")
         build_cmd = f"cd /home/ubuntu/pulse && {compose_cmd} up --build -d pulse-backend pulse-admin pulse-engine"
         run_ssh_command(ssh, build_cmd)
+
+        # 4.5 Reload Nginx proxy configuration to refresh upstream IP resolution
+        logger.info("Reloading pulse-proxy (Nginx) configuration...")
+        run_ssh_command(ssh, "docker exec pulse-proxy nginx -s reload")
         
         # 5. Verify container status
         logger.info("Checking remote container status...")
