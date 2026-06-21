@@ -31,6 +31,7 @@ class MQTTSubscriber:
         self.config = config
         self.client: Optional[mqtt.Client] = None
         self.connected = False
+        self._is_reconnecting = False
         self._queue = queue.Queue()
         self._should_reconnect = True
 
@@ -56,7 +57,9 @@ class MQTTSubscriber:
         logger.warning(f"Disconnected from MQTT broker. Return code: {rc}")
         self.connected = False
         if self._should_reconnect and rc != 0:
-            threading.Thread(target=self._reconnect_loop, daemon=True).start()
+            if not self._is_reconnecting:
+                self._is_reconnecting = True
+                threading.Thread(target=self._reconnect_loop, daemon=True).start()
 
     def _reconnect_loop(self):
         """Reconnect loop with exponential backoff."""
@@ -64,21 +67,22 @@ class MQTTSubscriber:
         max_delay = 60.0
         
         logger.info("Starting MQTT automatic reconnection loop...")
-        while self._should_reconnect and not self.connected:
-            try:
-                logger.info(f"Attempting to reconnect to MQTT broker in {delay:.1f}s...")
-                time.sleep(delay)
-                if not self._should_reconnect:
-                    break
-                self.client.reconnect()
-                # Wait a bit to check connection status
-                time.sleep(2.0)
-                if self.connected:
-                    break
-            except Exception as e:
-                logger.warning(f"Reconnection attempt failed: {e}")
-                
-            delay = min(delay * 2.0, max_delay)
+        try:
+            while self._should_reconnect and not self.connected:
+                try:
+                    logger.info(f"Attempting to reconnect to MQTT broker in {delay:.1f}s...")
+                    time.sleep(delay)
+                    if not self._should_reconnect or self.connected:
+                        break
+                    self.client.reconnect()
+                    # Wait a bit to check connection status
+                    time.sleep(2.0)
+                except Exception as e:
+                    logger.warning(f"Reconnection attempt failed: {e}")
+                    
+                delay = min(delay * 2.0, max_delay)
+        finally:
+            self._is_reconnecting = False
 
     def _decompress_payload(self, data: bytes) -> bytes:
         """Decompress payload with a 10MB safety cap."""

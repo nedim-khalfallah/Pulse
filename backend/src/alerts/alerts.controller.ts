@@ -5,6 +5,8 @@ import { AlertsService } from './alerts.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { UpdateAlertStatusDto } from './dto/update-alert-status.dto';
+import { SubmitMlFeedbackDto } from './dto/submit-ml-feedback.dto';
 
 @ApiTags('alerts')
 @Controller('alerts')
@@ -16,21 +18,42 @@ export class AlertsController {
     @Get()
     @SkipThrottle()
     @RequirePermissions('alerts.read')
-    @ApiOperation({ summary: 'Get all alerts with optional filters' })
+    @ApiOperation({ summary: 'Get all alerts with optional filters, pagination, and sorting' })
     @ApiQuery({ name: 'severity', required: false })
     @ApiQuery({ name: 'state', required: false })
     @ApiQuery({ name: 'sensorId', required: false })
+    @ApiQuery({ name: 'page', required: false, type: Number })
+    @ApiQuery({ name: 'limit', required: false, type: Number })
+    @ApiQuery({ name: 'sortBy', required: false })
+    @ApiQuery({ name: 'sortOrder', required: false, enum: ['ASC', 'DESC'] })
+    @ApiQuery({ name: 'search', required: false })
+    @ApiQuery({ name: 'startDate', required: false })
+    @ApiQuery({ name: 'endDate', required: false })
     findAll(
         @Request() req,
         @Query('severity') severity?: string,
         @Query('state') state?: string,
         @Query('sensorId') sensorId?: string,
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+        @Query('sortBy') sortBy?: string,
+        @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
+        @Query('search') search?: string,
+        @Query('startDate') startDate?: string,
+        @Query('endDate') endDate?: string,
     ) {
         const clientId = req.user.clientId;
         return this.alertsService.findAll(clientId, {
             severity,
             state,
             sensorId: sensorId ? +sensorId : undefined,
+            page: page ? +page : undefined,
+            limit: limit ? +limit : undefined,
+            sortBy,
+            sortOrder,
+            search,
+            startDate,
+            endDate,
         });
     }
 
@@ -104,12 +127,11 @@ export class AlertsController {
     updateStatus(
         @Request() req,
         @Param('id') id: string,
-        @Body('status') status: string,
-        @Body('reason') reason?: string,
+        @Body() dto: UpdateAlertStatusDto,
     ) {
         const clientId = req.user.clientId;
         const userId = req.user.sub;
-        return this.alertsService.updateStatus(clientId, +id, status, +userId, reason);
+        return this.alertsService.updateStatus(clientId, +id, dto.status, +userId, dto.reason);
     }
 
     @Patch(':id/assign')
@@ -137,5 +159,25 @@ export class AlertsController {
     async remove(@Request() req, @Param('id') id: string) {
         const clientId = req.user.clientId;
         await this.alertsService.deleteAlert(clientId, +id);
+    }
+
+    @Post(':id/feedback')
+    @RequirePermissions('alerts.write')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({ summary: 'Submit analyst ML feedback for active learning' })
+    async submitFeedback(
+        @Request() req,
+        @Param('id') id: string,
+        @Body() dto: SubmitMlFeedbackDto,
+    ) {
+        const clientId = req.user.clientId;
+        const userId = req.user.sub;
+        await this.alertsService.submitFeedback(
+            clientId,
+            +id,
+            dto.analystLabel,
+            dto.notes,
+            +userId,
+        );
     }
 }

@@ -16,6 +16,7 @@ import {
     Users,
     CreditCard,
     Flame,
+    Palette,
 } from 'lucide-react';
 import { useTranslation } from '@/i18n/provider';
 import styles from './Sidebar.module.css';
@@ -37,6 +38,7 @@ const navItems: NavItem[] = [
     { href: '/users', labelKey: 'nav.users', icon: <Users size={20} /> },
     { href: '/settings', labelKey: 'nav.settings', icon: <CreditCard size={20} /> },
     { href: '/profile', labelKey: 'nav.profile', icon: <User size={20} /> },
+    { href: '/design-system', labelKey: 'nav.designSystem', icon: <Palette size={20} /> },
 ];
 
 export default function Sidebar() {

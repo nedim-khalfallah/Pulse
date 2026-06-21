@@ -215,6 +215,8 @@ class TelemetryParser:
                 "iat_mean":         tcp_event.get("iat_mean"),
                 "iat_std":          tcp_event.get("iat_std"),
                 "details":          details,
+                "process_name":     tcp_event.get("process_name"),
+                "process_id":       tcp_event.get("process_id"),
                 "raw_event":        tcp_event,
             })
 
@@ -255,6 +257,8 @@ class TelemetryParser:
                 "pkt_len_mean": udp_event.get("pkt_len_mean"),
                 "pkt_len_std":  udp_event.get("pkt_len_std"),
                 "details":      details,
+                "process_name": udp_event.get("process_name"),
+                "process_id":   udp_event.get("process_id"),
                 "raw_event":    udp_event,
             })
 

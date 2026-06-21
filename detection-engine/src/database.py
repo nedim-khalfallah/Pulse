@@ -127,7 +127,7 @@ class Database:
             sensor_serial: Sensor serial number or identifier
             
         Returns:
-            Tuple of (sensor_id, client_id, ip_address) or (None, None, None) if not found
+            Tuple of (sensor_id, client_id, ip_address, endpoint_profile) or (None, None, None, 'standard') if not found
         """
         # Check cache and TTL first
         if sensor_serial in self.sensor_client_cache:
@@ -142,7 +142,7 @@ class Database:
                     # Tolerant match: exact serial_number, prefixed serial_number, clean serial_number, or hostname fallback
                     cursor.execute(
                         """
-                        SELECT id, client_id, ip_address FROM sensors 
+                        SELECT id, client_id, ip_address, COALESCE(endpoint_profile, 'standard') FROM sensors 
                         WHERE (serial_number = %s OR serial_number = %s OR serial_number = %s OR LOWER(hostname) = LOWER(%s)) 
                           AND deleted_at IS NULL LIMIT 1
                         """,
@@ -152,19 +152,19 @@ class Database:
                     conn.commit()
             
             if result:
-                sensor_id, client_id, ip_address = result
+                sensor_id, client_id, ip_address, endpoint_profile = result
                 # Cache the result
-                self.sensor_client_cache[sensor_serial] = (sensor_id, client_id, ip_address)
+                self.sensor_client_cache[sensor_serial] = (sensor_id, client_id, ip_address, endpoint_profile)
                 self._sensor_cache_timestamps[sensor_serial] = time.time()
-                logger.debug(f"Cached sensor mapping: {sensor_serial} -> sensor_id={sensor_id}, client_id={client_id}, ip_address={ip_address}")
-                return (sensor_id, client_id, ip_address)
+                logger.debug(f"Cached sensor mapping: {sensor_serial} -> sensor_id={sensor_id}, client_id={client_id}, ip_address={ip_address}, endpoint_profile={endpoint_profile}")
+                return (sensor_id, client_id, ip_address, endpoint_profile)
             else:
                 logger.warning(f"Sensor not found in database: {sensor_serial}")
-                return (None, None, None)
+                return (None, None, None, 'standard')
                 
         except Exception as e:
             logger.error(f"Failed to lookup sensor {sensor_serial}: {e}")
-            return (None, None, None)
+            return (None, None, None, 'standard')
     
     def _get_client_settings(self, client_id: int) -> dict:
         """
@@ -186,27 +186,120 @@ class Database:
             with self.connection() as conn:
                 with conn.cursor() as cursor:
                     cursor.execute(
-                        "SELECT store_telemetry_events, telemetry_retention_days FROM clients WHERE id = %s LIMIT 1",
+                        "SELECT store_telemetry_events, telemetry_retention_days, settings FROM clients WHERE id = %s LIMIT 1",
                         (client_id,)
                     )
                     result = cursor.fetchone()
                     conn.commit()
             
             if result:
+                settings_json = result[2] if result[2] is not None else {}
+                if isinstance(settings_json, str):
+                    try:
+                        import json
+                        settings_json = json.loads(settings_json)
+                    except Exception:
+                        settings_json = {}
+
                 settings = {
                     "store_telemetry_events": result[0] if result[0] is not None else False,
-                    "telemetry_retention_days": result[1] if result[1] is not None else 30
+                    "telemetry_retention_days": result[1] if result[1] is not None else 30,
+                    "expected_countries": settings_json.get("expected_countries", None)
                 }
                 # Cache the result
                 self.client_settings_cache[client_id] = settings
                 self._client_settings_cache_timestamps[client_id] = time.time()
                 return settings
             else:
-                return {"store_telemetry_events": False, "telemetry_retention_days": 30}
+                return {"store_telemetry_events": False, "telemetry_retention_days": 30, "expected_countries": None}
                 
         except Exception as e:
             logger.error(f"Failed to get client settings for client_id={client_id}: {e}")
-            return {"store_telemetry_events": False, "telemetry_retention_days": 30}
+            return {"store_telemetry_events": False, "telemetry_retention_days": 30, "expected_countries": None}
+
+    def get_client_settings(self, client_id: int) -> dict:
+        """
+        Public wrapper to retrieve dynamically cached client settings.
+        """
+        return self._get_client_settings(client_id)
+
+    def get_ml_thresholds(self, pipeline: str, client_id: int) -> dict:
+        """
+        Return per-client ML threshold overrides merged with system defaults.
+        Results are TTL-cached for 60 seconds to avoid per-event DB round trips.
+        Falls back to empty dict (caller merges with file-based defaults).
+        """
+        cache_key = f"ml_thresholds_{pipeline}_{client_id}"
+        now = time.time()
+        if cache_key in self.client_settings_cache:
+            if now - self._client_settings_cache_timestamps.get(cache_key, 0) < 60:
+                return self.client_settings_cache[cache_key]
+        try:
+            with self.connection() as conn:
+                with conn.cursor() as cursor:
+                    # Client-specific override first
+                    cursor.execute("""
+                        SELECT value FROM global_config
+                        WHERE key = %s AND client_id = %s LIMIT 1
+                    """, (f"ml_{pipeline}_thresholds", client_id))
+                    row = cursor.fetchone()
+                    if not row:
+                        # Fall back to system-wide default
+                        cursor.execute("""
+                            SELECT value FROM global_config
+                            WHERE key = %s AND client_id IS NULL LIMIT 1
+                        """, (f"ml_{pipeline}_thresholds",))
+                        row = cursor.fetchone()
+                    result = row[0] if row else {}
+                    self.client_settings_cache[cache_key] = result
+                    self._client_settings_cache_timestamps[cache_key] = now
+                    return result
+        except Exception as e:
+            logger.error(f"get_ml_thresholds failed: {e}")
+            return {}
+
+    def get_client_webhook_url(self, client_id: int) -> Optional[str]:
+        """
+        Get the configured webhook URL for a client, cached for 5 minutes (300 seconds).
+        """
+        cache_key = f"webhook_url_{client_id}"
+        now = time.time()
+        if cache_key in self.client_settings_cache:
+            if now - self._client_settings_cache_timestamps.get(cache_key, 0) < 300:
+                return self.client_settings_cache[cache_key]
+        try:
+            with self.connection() as conn:
+                with conn.cursor() as cursor:
+                    # Client-specific webhook URL override
+                    cursor.execute("""
+                        SELECT value FROM global_config
+                        WHERE key = 'webhook_url' AND client_id = %s LIMIT 1
+                    """, (client_id,))
+                    row = cursor.fetchone()
+                    if not row:
+                        # System-wide webhook URL default
+                        cursor.execute("""
+                            SELECT value FROM global_config
+                            WHERE key = 'webhook_url' AND client_id IS NULL LIMIT 1
+                        """)
+                        row = cursor.fetchone()
+                    
+                    result = None
+                    if row:
+                        val = row[0]
+                        if isinstance(val, str):
+                            result = val
+                        elif isinstance(val, dict) and "url" in val:
+                            result = val["url"]
+                        else:
+                            result = str(val) if val else None
+                            
+                    self.client_settings_cache[cache_key] = result
+                    self._client_settings_cache_timestamps[cache_key] = now
+                    return result
+        except Exception as e:
+            logger.error(f"get_client_webhook_url failed: {e}")
+            return None
 
     def insert_alert(self, alert: Dict[str, Any]):
         """
@@ -218,7 +311,7 @@ class Database:
         try:
             # Get sensor_id, client_id, and sensor_ip from sensor serial number
             sensor_serial = alert.get("sensor_id")
-            sensor_id, client_id, sensor_ip = self._get_sensor_info(sensor_serial)
+            sensor_id, client_id, sensor_ip, _ = self._get_sensor_info(sensor_serial)
             
             if sensor_id is None or client_id is None:
                 logger.warning(f"Alert dropped: sensor {sensor_serial} not found in database. Please register sensor first.")
@@ -241,12 +334,22 @@ class Database:
                 "raw_event": alert.get("raw_event", {}),
                 "recommended_actions": alert.get("recommended_actions", []),
                 "tags": alert.get("tags", []),
-                "mitre_attack": alert.get("mitre_attack", {}),
+                "mitre_attack": (lambda m: dict(
+                    m,
+                    technique_id=m.get("technique", "").split(" - ", 1)[0].strip() if " - " in m.get("technique", "") else
+                                 m.get("technique", "").split(" ", 1)[0].strip() if (m.get("technique") and m.get("technique", "").split(" ", 1)[0].startswith("T")) else
+                                 m.get("technique_ids")[0] if (isinstance(m.get("technique_ids"), list) and m.get("technique_ids")) else m.get("technique_id"),
+                    technique=m.get("technique", "").split(" - ", 1)[1].strip() if " - " in m.get("technique", "") else
+                              m.get("technique", "").split(" ", 1)[1].strip() if (m.get("technique") and m.get("technique", "").split(" ", 1)[0].startswith("T") and len(m.get("technique", "").split(" ", 1)) > 1) else
+                              m.get("technique")
+                ) if isinstance(m, dict) else {})(alert.get("mitre_attack") or {}),
                 # ML enrichment fields
                 "detection_source": alert.get("detection_source", "rule"),
                 "ml_class": alert.get("ml_class"),
                 "ml_confidence": alert.get("ml_confidence"),
                 "ml_probabilities": alert.get("ml_probabilities", {}),
+                "ml_explanation": alert.get("ml_explanation"),
+                "feature_vector": alert.get("feature_vector"),
                 # Geo-IP enrichment fields
                 "source_country": alert.get("source_country"),
                 "source_country_code": alert.get("source_country_code"),
@@ -308,6 +411,22 @@ class Database:
             
             if inserted_id:
                 logger.info(f"Successfully inserted alert: {alert.get('rule_name')}")
+                
+                # Trigger Webhook notification if condition met
+                status = alert.get("status", "new")
+                severity = alert.get("severity", "medium").lower()
+                if status == "new" and severity in ("critical", "high"):
+                    webhook_url = self.get_client_webhook_url(client_id)
+                    if webhook_url:
+                        try:
+                            alert_copy = dict(alert)
+                            alert_copy["id"] = inserted_id
+                            
+                            from notification_dispatcher import WebhookNotifier
+                            WebhookNotifier.notify(alert_copy, webhook_url)
+                        except Exception as werr:
+                            logger.error(f"Failed to dispatch webhook: {werr}")
+
             return inserted_id
 
         except Exception as e:
@@ -469,7 +588,7 @@ class Database:
             from datetime import datetime, timezone
 
             # Resolve sensor_id, client_id, and sensor_ip from serial number
-            sensor_id, client_id, sensor_ip = self._get_sensor_info(sensor_serial)
+            sensor_id, client_id, sensor_ip, _ = self._get_sensor_info(sensor_serial)
             if sensor_id is None:
                 logger.warning(f"Telemetry event dropped: sensor {sensor_serial} not found in database.")
                 return
@@ -527,7 +646,7 @@ class Database:
     def get_client_id_for_sensor(self, sensor_serial: str) -> Optional[int]:
         """Get the client_id associated with a sensor serial number."""
         try:
-            _, client_id, _ = self._get_sensor_info(sensor_serial)
+            _, client_id, _, _ = self._get_sensor_info(sensor_serial)
             return client_id
         except Exception as e:
             logger.error(f"Error getting client ID for sensor {sensor_serial}: {e}")
@@ -536,7 +655,7 @@ class Database:
     def is_sensor_in_learning_mode(self, sensor_serial: str) -> bool:
         """Check if a sensor is currently in learning mode."""
         try:
-            sensor_id, _, _ = self._get_sensor_info(sensor_serial)
+            sensor_id, _, _, _ = self._get_sensor_info(sensor_serial)
             if not sensor_id:
                 return False
             
@@ -649,7 +768,7 @@ class Database:
             # Resolve sensor_serial string to database sensor integer ID
             db_sensor_id = None
             if sensor_serial:
-                db_sensor_id, _, _ = self._get_sensor_info(sensor_serial)
+                db_sensor_id, _, _, _ = self._get_sensor_info(sensor_serial)
             
             with self.connection() as conn:
                 with conn.cursor() as cursor:

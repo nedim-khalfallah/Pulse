@@ -51,6 +51,49 @@ export default function SettingsPage() {
     const [installerLoading, setInstallerLoading] = useState(false);
     const [installerExpiry, setInstallerExpiry] = useState<string | null>(null);
 
+    // Expected Countries configuration states
+    const [expectedCountries, setExpectedCountries] = useState<string[]>([]);
+    const [newCountryCode, setNewCountryCode] = useState('');
+    const [settingsSaveLoading, setSettingsSaveLoading] = useState(false);
+    const [settingsMessage, setSettingsMessage] = useState({ type: '', text: '' });
+
+    const handleAddCountry = () => {
+        const code = newCountryCode.trim().toUpperCase();
+        if (!code) return;
+        if (code.length !== 2) {
+            alert('Country code must be exactly 2 characters (e.g. TN)');
+            return;
+        }
+        if (expectedCountries.includes(code)) {
+            alert('Country code already exists in the list.');
+            return;
+        }
+        setExpectedCountries([...expectedCountries, code]);
+        setNewCountryCode('');
+    };
+
+    const handleRemoveCountry = (code: string) => {
+        setExpectedCountries(expectedCountries.filter(c => c !== code));
+    };
+
+    const handleSaveSettings = async () => {
+        if (!user?.clientId) return;
+        setSettingsSaveLoading(true);
+        setSettingsMessage({ type: '', text: '' });
+        try {
+            await subscriptionService.updateClientSettings(user.clientId, {
+                expectedCountries
+            });
+            setSettingsMessage({ type: 'success', text: 'Geolocation settings saved successfully.' });
+            setTimeout(() => setSettingsMessage({ type: '', text: '' }), 4000);
+        } catch (err: any) {
+            console.error('Failed to save settings:', err);
+            setSettingsMessage({ type: 'error', text: err.message || 'Failed to save settings.' });
+        } finally {
+            setSettingsSaveLoading(false);
+        }
+    };
+
     // Refresh function
     const fetchData = async () => {
         if (!user?.clientId) return;
@@ -64,6 +107,7 @@ export default function SettingsPage() {
             setClientData(client);
             setInvoices(invoiceList);
             setUsage(usageStats);
+            setExpectedCountries(client.settings?.expected_countries || ["GB", "US", "DE", "NL", "IE", "FR", "AU", "CA", "SE", "NO", "DK", "FI"]);
         } catch (err: any) {
             console.error('Failed to load settings data:', err);
             setError(err?.message || 'Failed to load settings data. Please try again.');
@@ -267,52 +311,123 @@ export default function SettingsPage() {
                 <div className={styles.tabContent}>
                     {/* 1. ORG TAB */}
                     {activeTab === 'org' && (
-                        <div className={styles.card}>
-                            <h2 className={styles.cardTitle}>Organization Profile</h2>
-                            <p className={styles.cardSubtitle}>General organization details registered with VetraGuard</p>
-                            
-                            <div className={styles.orgGrid}>
-                                <div className={styles.orgLogoSection}>
-                                    <div className={styles.avatarPlaceholder}>
-                                        {clientData.name.charAt(0).toUpperCase()}
+                        <div className={styles.tabStack}>
+                            <div className={styles.card}>
+                                <h2 className={styles.cardTitle}>Organization Profile</h2>
+                                <p className={styles.cardSubtitle}>General organization details registered with VetraGuard</p>
+                                
+                                <div className={styles.orgGrid}>
+                                    <div className={styles.orgLogoSection}>
+                                        <div className={styles.avatarPlaceholder}>
+                                            {clientData.name.charAt(0).toUpperCase()}
+                                        </div>
+                                        <div>
+                                            <h3 className={styles.orgName}>{clientData.name}</h3>
+                                            <p className={styles.orgSlug}>Workspace Slug: <strong className={styles.monospace}>{clientData.slug}</strong></p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <h3 className={styles.orgName}>{clientData.name}</h3>
-                                        <p className={styles.orgSlug}>Workspace Slug: <strong className={styles.monospace}>{clientData.slug}</strong></p>
+
+                                    <div className={styles.divider} />
+
+                                    <div className={styles.detailsList}>
+                                        <div className={styles.detailItem}>
+                                            <Mail className={styles.detailIcon} size={16} />
+                                            <div>
+                                                <span className={styles.detailLabel}>Primary Contact Email</span>
+                                                <span className={styles.detailValue}>{clientData.contactEmail || 'Not configured'}</span>
+                                            </div>
+                                        </div>
+                                        <div className={styles.detailItem}>
+                                            <Phone className={styles.detailIcon} size={16} />
+                                            <div>
+                                                <span className={styles.detailLabel}>Contact Phone</span>
+                                                <span className={styles.detailValue}>{clientData.contactPhone || 'Not configured'}</span>
+                                            </div>
+                                        </div>
+                                        <div className={styles.detailItem}>
+                                            <MapPin className={styles.detailIcon} size={16} />
+                                            <div>
+                                                <span className={styles.detailLabel}>Business Address</span>
+                                                <span className={styles.detailValue}>{clientData.address || 'Not configured'}</span>
+                                            </div>
+                                        </div>
+                                        <div className={styles.detailItem}>
+                                            <Key className={styles.detailIcon} size={16} />
+                                            <div>
+                                                <span className={styles.detailLabel}>API Registration Key</span>
+                                                <span className={`${styles.detailValue} ${styles.monospace}`}>{clientData.apiKey || 'None'}</span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
+                            </div>
 
-                                <div className={styles.divider} />
+                            {/* Expected Geolocation Rules */}
+                            <div className={styles.card}>
+                                <h2 className={styles.cardTitle}>Expected Geolocation Rules</h2>
+                                <p className={styles.cardSubtitle}>
+                                    Configure expected 2-letter country codes (ISO 3166-1 alpha-2) for network telemetry. Detections or events to/from countries outside this list will trigger alerts or escalate ML threat scores.
+                                </p>
+                                
+                                <div className={styles.expectedCountriesWidget}>
+                                    <div className={styles.countryBadgesGrid}>
+                                        {expectedCountries.map((code) => (
+                                            <span key={code} className={styles.countryBadge}>
+                                                <span>{code}</span>
+                                                <button 
+                                                    type="button" 
+                                                    className={styles.countryBadgeRemove}
+                                                    onClick={() => handleRemoveCountry(code)}
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
 
-                                <div className={styles.detailsList}>
-                                    <div className={styles.detailItem}>
-                                        <Mail className={styles.detailIcon} size={16} />
-                                        <div>
-                                            <span className={styles.detailLabel}>Primary Contact Email</span>
-                                            <span className={styles.detailValue}>{clientData.contactEmail || 'Not configured'}</span>
+                                    <div className={styles.addCountryForm}>
+                                        <div className={styles.addCountryInputWrapper}>
+                                            <label className={styles.label}>Add Country Code</label>
+                                            <div style={{ display: 'flex', gap: '8px' }}>
+                                                <input 
+                                                    type="text" 
+                                                    className={styles.input}
+                                                    placeholder="e.g. TN" 
+                                                    maxLength={2}
+                                                    value={newCountryCode}
+                                                    onChange={(e) => setNewCountryCode(e.target.value)}
+                                                />
+                                                <button 
+                                                    type="button" 
+                                                    className="btn btn-secondary"
+                                                    onClick={handleAddCountry}
+                                                    style={{ border: '1px solid var(--border-primary)', padding: '0 16px', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}
+                                                >
+                                                    Add
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className={styles.detailItem}>
-                                        <Phone className={styles.detailIcon} size={16} />
-                                        <div>
-                                            <span className={styles.detailLabel}>Contact Phone</span>
-                                            <span className={styles.detailValue}>{clientData.contactPhone || 'Not configured'}</span>
+
+                                    {settingsMessage.text && (
+                                        <div className={`${styles.inlineAlert} ${
+                                            settingsMessage.type === 'success' ? styles.alertSuccess : styles.alertError
+                                        }`} style={{ marginTop: '1rem' }}>
+                                            {settingsMessage.type === 'success' ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                                            <span>{settingsMessage.text}</span>
                                         </div>
-                                    </div>
-                                    <div className={styles.detailItem}>
-                                        <MapPin className={styles.detailIcon} size={16} />
-                                        <div>
-                                            <span className={styles.detailLabel}>Business Address</span>
-                                            <span className={styles.detailValue}>{clientData.address || 'Not configured'}</span>
-                                        </div>
-                                    </div>
-                                    <div className={styles.detailItem}>
-                                        <Key className={styles.detailIcon} size={16} />
-                                        <div>
-                                            <span className={styles.detailLabel}>API Registration Key</span>
-                                            <span className={`${styles.detailValue} ${styles.monospace}`}>{clientData.apiKey || 'None'}</span>
-                                        </div>
-                                    </div>
+                                    )}
+
+                                    <button 
+                                        type="button" 
+                                        className={`${styles.primaryBtn} ${styles.settingsActionBtn}`}
+                                        disabled={settingsSaveLoading}
+                                        onClick={handleSaveSettings}
+                                        style={{ marginTop: '1.5rem' }}
+                                    >
+                                        {settingsSaveLoading ? <Loader2 className={styles.spin} size={14} /> : <Check size={14} />}
+                                        <span>Save Geolocation Settings</span>
+                                    </button>
                                 </div>
                             </div>
                         </div>

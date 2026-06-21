@@ -559,4 +559,396 @@
 .controlActionBtn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-}
+}
+
+/* EDR Host Isolation Banner */
+.isolationBanner {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem 1.75rem;
+    color: var(--status-critical);
+    font-weight: 700;
+    font-size: 14.5px;
+    box-shadow: 0 4px 15px rgba(239, 68, 68, 0.1);
+    animation: flashRed 2s infinite ease-in-out;
+}
+
+@keyframes flashRed {
+    0%, 100% {
+        border-color: rgba(239, 68, 68, 0.35);
+        box-shadow: 0 4px 15px rgba(239, 68, 68, 0.1);
+    }
+    50% {
+        border-color: rgba(239, 68, 68, 0.7);
+        box-shadow: 0 4px 22px rgba(239, 68, 68, 0.25);
+    }
+}
+
+.statusPill.isolated {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: var(--status-critical);
+    animation: pulseGlow 1.5s infinite ease-in-out;
+}
+
+.statusPill.isolated .statusDot {
+    background: var(--status-critical);
+    box-shadow: 0 0 6px var(--status-critical);
+}
+
+@keyframes pulseGlow {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.7;
+    }
+}
+
+.isolateHostBtn {
+    background: rgba(239, 68, 68, 0.08) !important;
+    border: 1px solid rgba(239, 68, 68, 0.3) !important;
+    color: var(--status-critical) !important;
+}
+
+.isolateHostBtn:hover:not(:disabled) {
+    background: var(--status-critical) !important;
+    border-color: var(--status-critical) !important;
+    color: #fff !important;
+    box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3) !important;
+}
+
+.rejoinHostBtn {
+    background: rgba(16, 185, 129, 0.08) !important;
+    border: 1px solid rgba(16, 185, 129, 0.3) !important;
+    color: var(--status-success) !important;
+}
+
+.rejoinHostBtn:hover:not(:disabled) {
+    background: var(--status-success) !important;
+    border-color: var(--status-success) !important;
+    color: #fff !important;
+    box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3) !important;
+}
+
+/* Log browser filters and search */
+.logFilterBar {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.logSearchWrapper {
+    position: relative;
+    flex: 1;
+    min-width: 200px;
+}
+
+.logSearchIcon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-tertiary);
+    pointer-events: none;
+}
+
+.logSearchInput {
+    width: 100%;
+    padding: 8px 12px 8px 36px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 13px;
+    transition: all 0.2s ease;
+}
+
+.logSearchInput:focus {
+    border-color: var(--color-sage);
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(103, 192, 144, 0.15);
+}
+
+.logFilterSelect {
+    padding: 8px 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 13px;
+    min-width: 160px;
+    cursor: pointer;
+    outline: none;
+}
+
+.logFilterSelect:focus {
+    border-color: var(--color-sage);
+}
+
+/* Log Pagination */
+.logPagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 13px;
+}
+
+.logPageInfo {
+    color: var(--text-secondary);
+}
+
+.logPageControls {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.logPageBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.logPageBtn:hover:not(:disabled) {
+    border-color: var(--color-sage);
+    color: var(--color-sage);
+    background: var(--bg-hover);
+}
+
+.logPageBtn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* Inline Header Upgrade styles */
+.upgradeBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid #F59E0B;
+    background: rgba(245, 158, 11, 0.08);
+    color: #FBBF24;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.upgradeBtn:hover:not(:disabled) {
+    background: #F59E0B;
+    color: #1C1917;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.3);
+}
+
+.upgradeBtn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Donut Chart legend styling */
+.chartLegendGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.chartLegendLabel {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.chartLegendDot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+/* Donut center metrics styling */
+.donutTotalNum {
+    fill: var(--text-primary);
+    font-size: 20px;
+    font-weight: 700;
+    font-family: var(--font-data);
+}
+
+.donutTotalLabel {
+    fill: var(--text-muted);
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Custom tooltips */
+.customTooltip {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-secondary);
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    min-width: 140px;
+}
+
+.customTooltipTitle {
+    font-size: 11px;
+    font-weight: 700;
+    margin-bottom: 2px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.customTooltipValue {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-sage);
+}
+
+/* Log explorer interactive table row accordion */
+.logTableRow {
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+}
+
+.logTableRow:hover {
+    background-color: var(--bg-hover) !important;
+}
+
+.logExpandedRow {
+    background-color: rgba(103, 192, 144, 0.015);
+}
+
+.expandedLogContent {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    margin-top: 4px;
+    overflow: hidden;
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.expandedLogHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border-secondary);
+    padding: 6px 12px;
+}
+
+.expandedLogTitle {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--color-teal);
+    letter-spacing: 0.05em;
+}
+
+.copyBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.copyBtn:hover {
+    background: var(--bg-hover);
+    border-color: var(--color-sage);
+    color: var(--color-sage);
+}
+
+.jsonBlock {
+    padding: 10px 14px;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    max-height: 220px;
+    overflow-y: auto;
+    background: var(--bg-secondary);
+    line-height: 1.5;
+}
+
+.jsonLine {
+    display: block;
+    word-break: break-all;
+    white-space: pre-wrap;
+}
+
+.jsonKey {
+    color: var(--color-teal);
+    font-weight: 600;
+}
+
+[data-theme='dark'] .jsonKey {
+    color: var(--color-sage);
+}
+
+.jsonStringVal {
+    color: #d97706; /* warm orange for strings */
+}
+
+.jsonNumberVal {
+    color: #2563eb; /* blue for numbers/booleans */
+}
+
+[data-theme='dark'] .jsonStringVal {
+    color: #fbbf24;
+}
+
+[data-theme='dark'] .jsonNumberVal {
+    color: #60a5fa;
+}
+
+/* Danger Zone Cards */
+.dangerZoneCard {
+    border-color: rgba(239, 68, 68, 0.25) !important;
+}
+
+.dangerZoneCard:hover {
+    border-color: rgba(239, 68, 68, 0.45) !important;
+    box-shadow: var(--shadow-md), 0 8px 25px rgba(239, 68, 68, 0.08) !important;
+}
+
+.dangerZoneTitle {
+    color: var(--status-critical) !important;
+}
+
+.dangerZoneTitle svg {
+    color: var(--status-critical) !important;
+}
+
+

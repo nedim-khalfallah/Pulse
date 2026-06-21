@@ -1,10 +1,11 @@
-import { Controller, Get, Param, Query, Post, Put, Delete, Body, Ip, NotFoundException, UseGuards, Request, Headers, UnauthorizedException, Logger, HttpCode, HttpStatus, Inject, forwardRef } from '@nestjs/common';
+import { Controller, Get, Param, Query, Post, Put, Delete, Body, Ip, NotFoundException, UseGuards, Request, Headers, UnauthorizedException, Logger, HttpCode, HttpStatus, Inject, forwardRef, Patch } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { SensorsService } from './sensors.service';
 import { HeartbeatMonitorService } from './heartbeat-monitor.service';
 import { RegisterSensorDto } from './dto/register-sensor.dto';
 import { AutoRegisterSensorDto } from './dto/auto-register-sensor.dto';
+import { PatchSensorDto } from './dto/patch-sensor.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -271,7 +272,30 @@ export class SensorsController {
             throw new NotFoundException(`Sensor with ID ${id} not found`);
         }
 
+        // Persist host isolation state in settings JSONB field
+        if (body.command === 'isolate') {
+            sensor.settings = { ...(sensor.settings || {}), isolated: true };
+            await this.sensorsService.updateSettings(sensor);
+        } else if (body.command === 'rejoin') {
+            sensor.settings = { ...(sensor.settings || {}), isolated: false };
+            await this.sensorsService.updateSettings(sensor);
+        }
+
         return this.agentsService.controlAgent(+id, body.command, body.params);
+    }
+
+    @Patch(':id')
+    @UseGuards(JwtAuthGuard, PermissionsGuard)
+    @RequirePermissions('sensors.write')
+    @ApiOperation({ summary: 'Patch sensor fields (e.g. endpoint_profile)' })
+    patchSensor(
+        @Request() req,
+        @Param('id') id: string,
+        @Body() dto: PatchSensorDto
+    ) {
+        const clientId = req.user.clientId;
+        const userId = req.user.sub;
+        return this.sensorsService.patch(+id, dto, clientId, +userId);
     }
 }
 

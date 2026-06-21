@@ -38,7 +38,7 @@ export interface ApiAlert {
     id: number;
     sensorId: number;
     severity: 'low' | 'medium' | 'high' | 'critical';
-    currentState: 'new' | 'acknowledged' | 'investigating' | 'resolved' | 'false_positive';
+    currentState: 'new' | 'needs_review' | 'acknowledged' | 'investigating' | 'resolved' | 'false_positive' | 'suppressed';
     title: string;
     description: string | null;
     context: any;
@@ -63,6 +63,7 @@ export interface SeverityCountsResponse {
 
 export interface StateCountsResponse {
     new: number;
+    needs_review: number;
     acknowledged: number;
     in_progress: number;
     resolved: number;
@@ -164,10 +165,12 @@ export function adaptAlert(apiAlert: ApiAlert): Alert {
     // Map backend state to frontend status
     const statusMap: Record<string, any> = {
         'new': 'new',
+        'needs_review': 'needs_review',
         'acknowledged': 'acknowledged',
         'investigating': 'in_progress',
         'resolved': 'resolved',
-        'false_positive': 'dismissed'
+        'false_positive': 'dismissed',
+        'suppressed': 'suppressed'
     };
 
     const ctx = apiAlert.context || {};

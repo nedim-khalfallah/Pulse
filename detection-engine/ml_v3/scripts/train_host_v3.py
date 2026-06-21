@@ -32,7 +32,7 @@ _SCRIPT_DIR  = pathlib.Path(__file__).resolve().parent
 _ML_V3_ROOT  = _SCRIPT_DIR.parent
 _ENGINE_ROOT = _ML_V3_ROOT.parent
 
-for _p in [str(_ENGINE_ROOT), str(_ML_V3_ROOT / "network"), str(_ML_V3_ROOT / "host")]:
+for _p in [str(_ENGINE_ROOT), str(_ML_V3_ROOT), str(_ML_V3_ROOT / "network"), str(_ML_V3_ROOT / "host")]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -47,6 +47,7 @@ from host.src.calibration import PlattCalibrator
 from host.src.threshold   import (
     find_binary_threshold, find_per_class_thresholds, apply_thresholds,
 )
+from host.src.evaluation import full_evaluation
 
 
 def main():
@@ -154,18 +155,18 @@ def main():
 
     if mal_test_mask.sum() > 0:
         X_test_mal   = X_test.values[mal_test_mask]
-        s2_proba_cal = s2_cal.predict_proba(s2.predict_proba(X_test_mal))
+        s2_proba_cal = s2_cal.predict_proba(X_test_mal)
         s2_pred_local = apply_thresholds(s2_proba_cal, thresholds, stage2_class_names)
         s2_pred_full  = np.array([
             le_mc.transform([stage2_class_names[p]])[0] for p in s2_pred_local
         ])
         y_pred_full[mal_test_mask] = s2_pred_full
 
-    evaluate_host(
+    full_evaluation(
         y_true=y_test_mc,
         y_pred=y_pred_full,
-        label_encoder=le_mc,
-        out_dir=models_dir,
+        class_names=le_mc.classes_,
+        out_dir=_ML_V3_ROOT / "outputs" / "host",
     )
 
     logger.info("=" * 60)

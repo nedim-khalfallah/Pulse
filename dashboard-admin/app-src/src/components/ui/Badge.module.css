@@ -90,3 +90,9 @@
     border-color: rgba(100, 116, 139, 0.2);
     color: #64748b;
 }
+
+.needs_review {
+    background: rgba(245, 158, 11, 0.1);
+    border-color: rgba(245, 158, 11, 0.3);
+    color: #f59e0b;
+}

@@ -2,6 +2,8 @@ mqtt:
   broker_host: localhost
   broker_port: 1883
   client_id: pulse_detection_engine
+  username: engine
+  password: engine-dev-password
   topics:
     - pulse/telemetry/host
     - pulse/telemetry/network
@@ -25,9 +27,9 @@ mqtt:
 database:
   host: localhost
   port: 5432
-  database: pulse
+  database: vetraguard
   user: postgres
-  password: changeme
+  password: vetraguard_dev_2026
   pool_size: 10
   sensor_cache_ttl: 3600  # Sensor-client mapping cache (1 hour)
 

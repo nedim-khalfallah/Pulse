@@ -51,6 +51,16 @@ V3_NETWORK_FEATURE_NAMES: List[str] = [
     "proto_other",
     "flag_urg",
     "proto_icmp",
+    "is_browser",
+    "is_system_proc",
+    "is_dev_tool",
+    "is_signed_trusted",
+    "proc_category",
+    "dst_is_rfc1918",
+    "dst_is_multicast",
+    "dst_port_low",
+    "flow_symmetry",
+    "conn_state_complete",
 ]
 
 
@@ -156,30 +166,112 @@ def build_network_feature_vector_v3(
     flag_rst = int(bool(flags.get("rst", 0)))
     flag_urg = int(bool(flags.get("urg", 0)))
 
+    # ── Process context & flow metadata features ──────────────────────────────
+    import ipaddress
+    
+    _BROWSER_NAMES = {"chrome.exe", "firefox.exe", "msedge.exe", "iexplore.exe", "opera.exe", "brave.exe"}
+    _SYSTEM_PROCS = {"lsass.exe", "winlogon.exe", "services.exe", "svchost.exe", "csrss.exe", "smss.exe", "spoolsv.exe", "taskhostw.exe", "explorer.exe", "system"}
+    _DEV_TOOLS = {"python.exe", "node.exe", "git.exe", "devenv.exe", "java.exe", "powershell.exe", "cmd.exe", "bash.exe", "wscript.exe", "cscript.exe"}
+    _ADMIN_REMOTE = {"psexec.exe", "wmic.exe", "net.exe", "sc.exe", "mstsc.exe", "teamviewer.exe", "anydesk.exe"}
+    _SHELLS = {"cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "bash.exe", "sh.exe"}
+
+    proc_name = str(event.get("process_name") or "").lower().strip()
+    
+    # 1. is_browser
+    is_browser = float(proc_name in _BROWSER_NAMES)
+    
+    # 2. is_system_proc
+    is_system_proc = float(proc_name in _SYSTEM_PROCS)
+    
+    # 3. is_dev_tool
+    is_dev_tool = float(proc_name in _DEV_TOOLS)
+    
+    # 4. is_signed_trusted
+    is_signed = bool(event.get("process_signature_valid", False))
+    is_known_trusted = proc_name in (_BROWSER_NAMES | _SYSTEM_PROCS)
+    is_signed_trusted = float(is_signed or is_known_trusted)
+    
+    # 5. proc_category
+    proc_category = 0.0
+    if proc_name in _BROWSER_NAMES:
+        proc_category = 1.0
+    elif proc_name in _SYSTEM_PROCS and proc_name != "explorer.exe":
+        proc_category = 2.0
+    elif proc_name == "explorer.exe":
+        proc_category = 3.0
+    elif proc_name in _DEV_TOOLS and proc_name not in _SHELLS:
+        proc_category = 4.0
+    elif proc_name in _ADMIN_REMOTE:
+        proc_category = 5.0
+    elif proc_name in _SHELLS:
+        proc_category = 6.0
+
+    # 6. dst_is_rfc1918
+    dst_ip_str = str(event.get("dst_ip") or event.get("destination_ip") or "").strip()
+    dst_is_rfc1918 = 0.0
+    if dst_ip_str and dst_ip_str not in ("0.0.0.0", "::", ""):
+        try:
+            dst_is_rfc1918 = float(ipaddress.ip_address(dst_ip_str).is_private)
+        except Exception:
+            pass
+            
+    # 7. dst_is_multicast
+    dst_is_multicast = 0.0
+    if dst_ip_str and dst_ip_str not in ("0.0.0.0", "::", ""):
+        try:
+            dst_is_multicast = float(ipaddress.ip_address(dst_ip_str).is_multicast)
+        except Exception:
+            pass
+
+    # 8. dst_port_low
+    dst_port = event.get("dst_port") or event.get("destination_port") or event.get("remote_port")
+    try:
+        dst_port_val = int(dst_port) if dst_port is not None else -1
+    except (ValueError, TypeError):
+        dst_port_val = -1
+    dst_port_low = float(0 <= dst_port_val < 1024)
+
+    # 9. flow_symmetry
+    flow_symmetry = (src_bytes - dst_bytes) / (src_bytes + dst_bytes + 1.0)
+
+    # 10. conn_state_complete
+    conn_state = str(event.get("connection_state") or event.get("state") or "").lower().strip()
+    conn_state_complete = float(conn_state == "established" or flag_ack == 1)
+
     # ── Assemble feature map ─────────────────────────────────────────────────
     feat_map: Dict[str, float] = {
-        "duration":      duration,
-        "payload_ratio": payload_ratio,
-        "src_bytes":     src_bytes,
-        "iat_mean":      iat_mean,
-        "byte_entropy":  byte_entropy,
-        "pkt_len_mean":  pkt_len_mean,
-        "pkt_len_std":   pkt_len_std,
-        "rate":          rate,
-        "dst_bytes":     dst_bytes,
-        "iat_std":       iat_std,
-        "src_pkts":      src_pkts,
-        "dst_pkts":      dst_pkts,
-        "flag_ack":      float(flag_ack),
-        "pkt_len_cv":    pkt_len_cv,
-        "flag_psh":      float(flag_psh),
-        "flag_syn":      float(flag_syn),
-        "proto_udp":     float(proto_udp),
-        "flag_rst":      float(flag_rst),
-        "proto_tcp":     float(proto_tcp),
-        "proto_other":   float(proto_other),
-        "flag_urg":      float(flag_urg),
-        "proto_icmp":    float(proto_icmp),
+        "duration":            duration,
+        "payload_ratio":       payload_ratio,
+        "src_bytes":           src_bytes,
+        "iat_mean":            iat_mean,
+        "byte_entropy":        byte_entropy,
+        "pkt_len_mean":        pkt_len_mean,
+        "pkt_len_std":         pkt_len_std,
+        "rate":                rate,
+        "dst_bytes":           dst_bytes,
+        "iat_std":             iat_std,
+        "src_pkts":            src_pkts,
+        "dst_pkts":            dst_pkts,
+        "flag_ack":            float(flag_ack),
+        "pkt_len_cv":          pkt_len_cv,
+        "flag_psh":            float(flag_psh),
+        "flag_syn":            float(flag_syn),
+        "proto_udp":           float(proto_udp),
+        "flag_rst":            float(flag_rst),
+        "proto_tcp":           float(proto_tcp),
+        "proto_other":         float(proto_other),
+        "flag_urg":            float(flag_urg),
+        "proto_icmp":          float(proto_icmp),
+        "is_browser":          is_browser,
+        "is_system_proc":      is_system_proc,
+        "is_dev_tool":         is_dev_tool,
+        "is_signed_trusted":   is_signed_trusted,
+        "proc_category":       proc_category,
+        "dst_is_rfc1918":      dst_is_rfc1918,
+        "dst_is_multicast":    dst_is_multicast,
+        "dst_port_low":        dst_port_low,
+        "flow_symmetry":       flow_symmetry,
+        "conn_state_complete": conn_state_complete,
     }
 
     return np.array(

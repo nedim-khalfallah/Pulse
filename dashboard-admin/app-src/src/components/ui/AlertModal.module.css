@@ -1039,3 +1039,237 @@
     border-color: rgba(239, 68, 68, 0.25);
     color: #ef4444;
 }
+
+/* ─── Analyst Feedback Loop Styles ───────────────────────────────────────── */
+.feedbackCard {
+    border: 1px solid rgba(245, 158, 11, 0.3) !important;
+}
+
+.feedbackButtons {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-top: 0.75rem;
+}
+
+.feedbackBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.625rem 1.125rem;
+    border-radius: var(--radius-md);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    color: var(--text-primary);
+}
+
+.feedbackBtn:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+}
+
+.confirmThreat {
+    border-color: rgba(239, 68, 68, 0.3);
+    color: #ef4444;
+}
+
+.confirmThreat:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.markFalsePositive {
+    border-color: rgba(16, 185, 129, 0.3);
+    color: #10b981;
+}
+
+.markFalsePositive:hover {
+    background: rgba(16, 185, 129, 0.1);
+}
+
+.escalate {
+    border-color: rgba(59, 130, 246, 0.3);
+    color: #3b82f6;
+}
+
+.escalate:hover {
+    background: rgba(59, 130, 246, 0.1);
+}
+
+.feedbackConfirmForm {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    background: var(--bg-tertiary);
+    padding: 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-secondary);
+    margin-top: 0.5rem;
+}
+
+.feedbackFormHeader {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+}
+
+.verdictTP {
+    font-weight: 700;
+    color: #ef4444;
+}
+
+.verdictFP {
+    font-weight: 700;
+    color: #10b981;
+}
+
+.verdictUncertain {
+    font-weight: 700;
+    color: #3b82f6;
+}
+
+.feedbackTextarea {
+    width: 100%;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-primary);
+    color: var(--text-primary);
+    border-radius: var(--radius-sm);
+    padding: 0.625rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    outline: none;
+    box-sizing: border-box;
+    resize: vertical;
+}
+
+.feedbackTextarea:focus {
+    border-color: var(--color-sage);
+}
+
+.feedbackConfirmActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.625rem;
+}
+
+.feedbackToast {
+    margin-top: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid transparent;
+}
+
+.toastSuccess {
+    background: rgba(16, 185, 129, 0.08);
+    border-color: rgba(16, 185, 129, 0.25);
+    color: #10b981;
+}
+
+.toastError {
+    background: rgba(239, 68, 68, 0.08);
+    border-color: rgba(239, 68, 68, 0.25);
+    color: #ef4444;
+}
+
+/* SHAP attribution bar chart force plot styling */
+.shapContainer {
+    margin-top: 2rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border-secondary);
+}
+
+.shapTitle {
+    font-family: var(--font-data);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 1.25rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.shapList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.shapRow {
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+}
+
+.shapLabel {
+    width: 30%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.shapBarWrapper {
+    width: 55%;
+    height: 18px;
+    position: relative;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 4px;
+    margin: 0 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.shapCenterLine {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.25);
+    z-index: 1;
+}
+
+.shapBar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 2px;
+    z-index: 2;
+    transition: width 0.3s ease;
+}
+
+.shapBarPositive {
+    left: 50%;
+    background: linear-gradient(90deg, #f59e0b, #ef4444);
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.shapBarNegative {
+    right: 50%;
+    background: linear-gradient(270deg, #10b981, #059669);
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.shapValue {
+    width: 15%;
+    text-align: right;
+    font-weight: 600;
+    font-family: var(--font-mono);
+}
+
+.shapValuePositive {
+    color: #ef4444;
+}
+
+.shapValueNegative {
+    color: #10b981;
+}

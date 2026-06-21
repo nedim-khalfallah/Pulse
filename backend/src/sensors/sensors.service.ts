@@ -5,6 +5,7 @@ import { Sensor } from './entities/sensor.entity';
 import { SensorMetadata } from './entities/sensor-metadata.entity';
 import { RegisterSensorDto } from './dto/register-sensor.dto';
 import { AutoRegisterSensorDto } from './dto/auto-register-sensor.dto';
+import { PatchSensorDto } from './dto/patch-sensor.dto';
 import { Client } from '../clients/entities/client.entity';
 import { TelemetryEvent } from '../telemetry/entities/telemetry.entity';
 import { AgentVersionConfig } from '../agents/entities/agent-version-config.entity';
@@ -377,6 +378,13 @@ export class SensorsService {
     }
 
     /**
+     * Update sensor settings - validates client ownership
+     */
+    async updateSettings(sensor: Sensor): Promise<Sensor> {
+        return this.sensorsRepository.save(sensor);
+    }
+
+    /**
      * Soft-delete a sensor - validates client ownership
      */
     async remove(clientId: string, id: number): Promise<void> {
@@ -423,6 +431,47 @@ export class SensorsService {
             page,
             limit,
         };
+    }
+
+    /**
+     * Patch sensor properties (e.g. endpointProfile)
+     */
+    async patch(id: number, dto: PatchSensorDto, clientId: string, userId?: number): Promise<Sensor> {
+        const sensor = await this.sensorsRepository.findOne({
+            where: { id, clientId, deletedAt: IsNull() },
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor ${id} not found`);
+        }
+
+        if (dto.endpointProfile !== undefined) {
+            sensor.endpointProfile = dto.endpointProfile;
+        }
+
+        const savedSensor = await this.sensorsRepository.save(sensor);
+
+        // Audit log in database
+        try {
+            await this.dataSource.query(
+                `INSERT INTO audit_logs (client_id, user_id, action, resource, method, path, status_code, result, request_body)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+                [
+                    clientId ? +clientId : null,
+                    userId || null,
+                    'update_sensor_profile',
+                    'sensors',
+                    'PATCH',
+                    `/api/sensors/${id}`,
+                    200,
+                    'success',
+                    JSON.stringify(dto)
+                ]
+            );
+        } catch (e) {
+            this.logger.warn(`Failed to write manual audit log: ${e.message}`);
+        }
+
+        return savedSensor;
     }
 }
 

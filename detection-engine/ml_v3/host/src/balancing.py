@@ -21,6 +21,10 @@ _STAGE2_CLASS_TARGETS: dict[str, int] = {
     "Execution":         5_000,
     "DefenseEvasion":    5_000,
     "Persistence":       5_000,
+    "Ransomware":        5_000,
+    "PrivilegeEscalation": 5_000,
+    "DataStaging":       5_000,
+    "Exfiltration":      5_000,
 }
 
 

@@ -25,6 +25,16 @@ logger = logging.getLogger(__name__)
 _ML_V3_ROOT = pathlib.Path(__file__).resolve().parents[2]
 _MODELS_DIR = _ML_V3_ROOT / "models" / "host"
 
+_XGB_DEVICE = "cpu"
+try:
+    import xgboost as xgb
+    d = xgb.DMatrix([[1.0]], label=[1])
+    xgb.train({"device": "cuda"}, d, num_boost_round=1)
+    _XGB_DEVICE = "cuda"
+except Exception:
+    _XGB_DEVICE = "cpu"
+logger.info(f"XGBoost device configured: {_XGB_DEVICE}")
+
 
 # ── Stage 1: Binary classifier ────────────────────────────────────────────────
 
@@ -45,7 +55,7 @@ class HostStage1Model:
             eval_metric="logloss",
             early_stopping_rounds=30,
             use_label_encoder=False,
-            device="cuda",
+            device=_XGB_DEVICE,
             random_state=random_state,
             n_jobs=-1,
         )
@@ -98,7 +108,7 @@ class HostStage2Direct:
             eval_metric="mlogloss",
             early_stopping_rounds=50,
             use_label_encoder=False,
-            device="cuda",
+            device=_XGB_DEVICE,
             random_state=random_state,
             n_jobs=-1,
         )
@@ -146,7 +156,7 @@ class HostStage2XGBoost:
             n_estimators=500, learning_rate=0.05, max_depth=7,
             subsample=0.8, colsample_bytree=0.8,
             eval_metric="mlogloss", early_stopping_rounds=30,
-            use_label_encoder=False, device="cuda",
+            use_label_encoder=False, device=_XGB_DEVICE,
             random_state=random_state, n_jobs=-1,
         )
         self.classes_: Optional[np.ndarray] = None

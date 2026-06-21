@@ -19,8 +19,8 @@ interface ConditionRow {
 }
 
 interface Sensor {
-    id: number;
-    name: string;
+    id: string | number;
+    name?: string;
     hostname?: string;
 }
 
@@ -486,7 +486,7 @@ export default function CreateExclusionModal({ isOpen, onClose, onSuccess }: Cre
                     <button
                         type="button"
                         onClick={handleSave}
-                        disabled={submitting || (validation && !validation.valid)}
+                        disabled={submitting || validation?.valid === false}
                         className={`${styles.btn} ${styles.btnPrimary}`}
                     >
                         {submitting ? 'Saving...' : 'Deploy Exclusion Rule'}

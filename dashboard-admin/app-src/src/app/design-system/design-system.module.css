@@ -1,0 +1,333 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   VetraGuard Design System Documentation Component Styles
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.container {
+    padding: var(--space-6);
+    max-width: var(--page-max-width);
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    animation: docFadeIn 0.4s var(--transition-smooth) both;
+}
+
+@keyframes docFadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ─── Header ─────────────────────────────────────────────────────────── */
+.header {
+    border-bottom: 1px solid var(--border-primary);
+    padding-bottom: var(--space-4);
+}
+
+.title {
+    font-family: var(--font-display);
+    font-size: 2.5rem;
+    color: var(--color-teal);
+}
+
+[data-theme='dark'] .title {
+    color: var(--color-mint);
+}
+
+.subtitle {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--text-tertiary);
+    margin-top: 4px;
+}
+
+/* ─── Layout Section ─────────────────────────────────────────────────── */
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.sectionTitle {
+    font-family: var(--font-data);
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--text-primary);
+    border-bottom: 1px solid var(--border-secondary);
+    padding-bottom: var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: var(--space-4);
+}
+
+/* ─── Colors swatches ────────────────────────────────────────────────── */
+.swatchCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+}
+
+.swatchColor {
+    height: 100px;
+    width: 100%;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: var(--space-2);
+}
+
+.copyBadge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}
+
+.swatchColor:hover .copyBadge {
+    opacity: 1;
+}
+
+.swatchDetails {
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.swatchName {
+    font-family: var(--font-data);
+    font-weight: 500;
+    font-size: 15px;
+    color: var(--text-primary);
+}
+
+.swatchToken {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.swatchHex {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 700;
+}
+
+.swatchDesc {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-tertiary);
+    margin-top: var(--space-1);
+    line-height: 1.4;
+}
+
+/* ─── Typography table ───────────────────────────────────────────────── */
+.tableCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    box-shadow: var(--shadow-sm);
+    overflow-x: auto;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.table th {
+    padding: 12px;
+    font-family: var(--font-data);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border-primary);
+}
+
+.table td {
+    padding: 16px 12px;
+    border-bottom: 1px solid var(--border-secondary);
+    vertical-align: middle;
+}
+
+.table tr:last-child td {
+    border-bottom: none;
+}
+
+.fontName {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.fontToken {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.fontSize {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.previewText {
+    color: var(--text-primary);
+}
+
+/* ─── Spacing scale visualizer ────────────────────────────────────────── */
+.spacingRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
+    box-shadow: var(--shadow-sm);
+}
+
+.spacingBarContainer {
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
+.spacingBar {
+    height: 16px;
+    background: var(--color-sage);
+    border-radius: var(--radius-sm);
+    transition: transform var(--transition-fast);
+}
+
+.spacingRow:hover .spacingBar {
+    transform: scaleX(1.02);
+}
+
+/* ─── Card Design visualizer ──────────────────────────────────────────── */
+.cardShowcase {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.codeBlock {
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow-x: auto;
+}
+
+/* ─── Interactive component playpen ───────────────────────────────────── */
+.componentShowcase {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    padding: var(--space-6);
+    box-shadow: var(--shadow-sm);
+}
+
+.compRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    align-items: center;
+}
+
+.compLabel {
+    min-width: 120px;
+    font-family: var(--font-data);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+/* ─── Checklist / Rules table ────────────────────────────────────────── */
+.doDontGrid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+    .doDontGrid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+.doCard, .dontCard {
+    background: var(--bg-secondary);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--border-primary);
+}
+
+.doCard {
+    border-left: 4px solid var(--status-healthy);
+}
+
+.dontCard {
+    border-left: 4px solid var(--status-critical);
+}
+
+.doTitle, .dontTitle {
+    font-family: var(--font-data);
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: var(--space-3);
+}
+
+.doTitle { color: var(--status-healthy); }
+.dontTitle { color: var(--status-critical); }
+
+.list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.listItem {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--text-primary);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    line-height: 1.4;
+}
+
+.checkIcon { color: var(--status-healthy); flex-shrink: 0; margin-top: 2px; }
+.crossIcon { color: var(--status-critical); flex-shrink: 0; margin-top: 2px; }

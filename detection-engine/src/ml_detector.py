@@ -51,6 +51,9 @@ _V3_HOST_S2_DIR = _ML_V3_ROOT / "models" / "host" / "stage2"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
+if str(_ML_V3_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ML_V3_ROOT))
+
 # V3 training-time src modules must be on sys.path so joblib can
 # deserialise the custom classes embedded in the .joblib files.
 # The pickles reference e.g. src.calibration.PlattCalibrator, meaning
@@ -64,7 +67,37 @@ for _v3_parent in [
         sys.path.insert(0, _v3_str)
 
 
+# ── Endpoint profile configuration ──────────────────────────────────────────
+PROFILE_CONFIG: dict = {
+    "standard":              {"mult": {"_all": 1.0},  "suppress": {}},
+    "developer_workstation": {"mult": {"_all": 1.5, "Infiltration": 2.0, "Fuzzing": 2.0},
+                              "suppress": {"network": {"Infiltration","Fuzzing","Botnet"}}},
+    "server":                {"mult": {"_all": 0.85}, "suppress": {}},
+    "domain_controller":     {"mult": {"_all": 0.75}, "suppress": {}},
+    "jump_host":             {"mult": {"_all": 1.3},  "suppress": {}},
+    "iot_device":            {"mult": {"_all": 1.2},
+                              "suppress": {"network": {"WebAttack","SQLInjection"},
+                                           "host":    {"*"}}},
+    "kiosk":                 {"mult": {"_all": 1.8},
+                              "suppress": {"network": {"DoS","Fuzzing"},
+                                           "host":    {"DefenseEvasion","Execution"}}},
+}
 
+# ── Trusted software publishers (lowercase) ──────────────────────────────────
+TRUSTED_PUBLISHERS: frozenset = frozenset({
+    "microsoft corporation", "microsoft windows", "google llc",
+    "mozilla corporation", "jetbrains s.r.o.", "apple inc.",
+    "slack technologies, inc.", "zoom video communications, inc.",
+    "adobe inc.", "dropbox, inc.", "amazon web services",
+    "vmware, inc.", "oracle corporation",
+})
+
+# ── System binary paths (lowercase, Windows) ─────────────────────────────────
+SYSTEM_PATHS: frozenset = frozenset({
+    "c:\\windows\\system32\\", "c:\\windows\\syswow64\\",
+    "c:\\program files\\",     "c:\\program files (x86)\\",
+    "c:\\windows\\winsxs\\",
+})
 
 
 class MLDetector:
@@ -102,6 +135,7 @@ class MLDetector:
         self.enabled = enabled
         self._network_loaded = False
         self._host_loaded    = False
+        self.database        = None
 
         # Network artifacts
         self._net_rf         = None
@@ -121,6 +155,9 @@ class MLDetector:
         self._host_s2_calibrator: Any = None
         self._host_s2_thresholds: Dict[str, float] = {}
         self._host_s2_classes:    List[str] = []
+        self._host_metadata:      Dict[str, Any] = {}
+
+        self._shap_explainer = None
 
     # ── Startup loading ────────────────────────────────────────────────────────
 
@@ -136,14 +173,14 @@ class MLDetector:
         if self._network_loaded:
             meta = self._net_metadata
             logger.info(
-                f"[ml-v3] Network model loaded  version={meta.get('pipeline_version', '?')} "
+                f"[ml-v3] Network model loaded  version={meta.get('model_version', '3.0.0')} "
                 f"macro-F1={meta.get('macro_f1', '?')} "
                 f"features={len(meta.get('feature_names', []))} "
                 f"classes={len(meta.get('label_encoder_classes', []))}"
             )
         if self._host_loaded:
             logger.info(
-                f"[ml-v3] Host model loaded     version=v3  macro-F1=0.6556 "
+                f"[ml-v3] Host model loaded     version={self._host_metadata.get('model_version', '3.0.0')}  macro-F1=0.6556 "
                 f"stage1-threshold={self._host_s1_threshold:.4f} "
                 f"classes={self._host_s2_classes}"
             )
@@ -174,6 +211,14 @@ class MLDetector:
             with open(self.NETWORK_MODEL_PATHS["thresholds"]) as fh:
                 self._net_thresholds = json.load(fh)
 
+            # Initialize SHAP TreeExplainer on RandomForest
+            try:
+                import shap
+                self._shap_explainer = shap.TreeExplainer(self._net_rf)
+            except Exception as e:
+                logger.warning(f"[ml-v3] Failed to initialize SHAP TreeExplainer: {e}")
+                self._shap_explainer = None
+
             self._network_loaded = True
 
         except Exception as exc:
@@ -201,6 +246,14 @@ class MLDetector:
                 self._host_s2_thresholds = json.load(fh)
             with open(self.HOST_STAGE2_PATHS["classes"]) as fh:
                 self._host_s2_classes = json.load(fh)
+
+            # Load Host Metadata
+            host_meta_path = _ML_V3_ROOT / "models" / "host" / "host_metadata.json"
+            if host_meta_path.exists():
+                with open(host_meta_path) as fh:
+                    self._host_metadata = json.load(fh)
+            else:
+                self._host_metadata = {"model_version": "3.0.0"}
 
             self._host_loaded = True
 
@@ -245,6 +298,7 @@ class MLDetector:
     def host_metadata(self) -> Dict[str, Any]:
         return {
             "version": "v3",
+            "model_version": self._host_metadata.get("model_version", "3.0.0"),
             "pipeline": "host",
             "macro_f1_test": 0.6556,
             "classes": self._host_s2_classes,
@@ -337,10 +391,42 @@ class MLDetector:
             top_cls  = classes[top_idx]
             top_prob = float(proba_vec[top_idx])
 
-            class_threshold = self._net_thresholds.get(top_cls, 0.5)
             attack_conf     = 1.0 - float(proba_vec[benign_idx])
 
-            if top_prob < class_threshold:
+            # ── 1. Process-context confidence multiplier ─────────────────────────────
+            pub  = str(event.get("process_publisher") or "").lower().strip()
+            sig  = bool(event.get("process_signature_valid", False))
+            path = str(event.get("process_image") or "").lower().replace("/", "\\")
+
+            is_trusted = sig and pub in TRUSTED_PUBLISHERS
+            is_system  = any(path.startswith(p) for p in SYSTEM_PATHS)
+
+            if   is_trusted and is_system: mult = 0.30
+            elif is_trusted:                mult = 0.50
+            elif sig:                       mult = 0.70
+            else:                           mult = 1.0
+
+            attack_conf = attack_conf * mult
+            logger.debug(f"[PROC-CTX] pub={pub!r} sig={sig} sys={is_system} → ×{mult:.2f} conf={attack_conf:.3f}")
+
+            # ── 2. Endpoint profile gate ─────────────────────────────────────────────
+            profile = event.get("endpoint_profile", "standard")
+            cfg     = PROFILE_CONFIG.get(profile, PROFILE_CONFIG["standard"])
+
+            if top_cls in cfg["suppress"].get("network", set()):
+                logger.debug(f"[PROFILE] {top_cls} suppressed by profile={profile}")
+                return None
+            # ── 3. Profile-adjusted threshold ────────────────────────────────────────
+            raw_thresh   = self._net_thresholds.get(top_cls, 0.65)
+            client_id = event.get("client_id")
+            if client_id and self.database:
+                db_thresholds = self.database.get_ml_thresholds("network", client_id)
+                if db_thresholds and top_cls in db_thresholds:
+                    raw_thresh = db_thresholds[top_cls]
+            class_mult   = cfg["mult"].get(top_cls, cfg["mult"]["_all"])
+            adj_threshold = min(0.97, raw_thresh * class_mult)
+
+            if top_prob < adj_threshold:
                 return None  # Below per-class threshold → treat as benign
 
             # Top-3 non-benign probabilities
@@ -350,6 +436,29 @@ class MLDetector:
 
             _net_ms = (time.perf_counter() - _t0_net) * 1000  # [QA-06]
             logger.debug("[qa-06] network inference %.2f ms", _net_ms)
+
+            # Calculate SHAP values
+            ml_explanation = None
+            if self._shap_explainer is not None:
+                try:
+                    shap_vals = self._shap_explainer.shap_values(x)
+                    # shap_vals shape is (1, 39, 11) - we want top_idx class attributions
+                    if hasattr(shap_vals, "shape") and len(shap_vals.shape) == 3:
+                        instance_shap = shap_vals[0, :, top_idx]
+                    else:
+                        instance_shap = shap_vals[top_idx][0] if isinstance(shap_vals, list) else shap_vals[0]
+
+                    # Pair feature names with their shap values
+                    feature_attributions = []
+                    for name, val in zip(feature_names, instance_shap):
+                        feature_attributions.append((name, float(val)))
+                    
+                    # Sort by absolute contribution descending, select top 5
+                    top_5_shap = sorted(feature_attributions, key=lambda pair: abs(pair[1]), reverse=True)[:5]
+                    ml_explanation = [{"feature": pair[0], "shap_value": pair[1]} for pair in top_5_shap]
+                except Exception as shap_exc:
+                    logger.warning(f"[ml-v3] SHAP calculation failed: {shap_exc}")
+
             return {
                 "ml_class":             top_cls,
                 "ml_confidence":        round(top_prob, 4),
@@ -357,6 +466,8 @@ class MLDetector:
                 "ml_probabilities":     ml_probabilities,
                 "sensor_type":          "network",
                 "detection_source":     "ml",
+                "feature_vector":       x[0].tolist(),
+                "ml_explanation":       ml_explanation,
                 "_infer_ms":            round(_net_ms, 2),  # [QA-06]
             }
 
@@ -421,11 +532,29 @@ class MLDetector:
             top_cls  = classes[top_idx]
             top_prob = float(s2_proba_vec[top_idx])
 
-            class_threshold = self._host_s2_thresholds.get(top_cls, 0.25)
-            if top_prob < class_threshold:
+            # ── 1. Endpoint profile gate ─────────────────────────────────────────────
+            profile = event.get("endpoint_profile", "standard")
+            cfg     = PROFILE_CONFIG.get(profile, PROFILE_CONFIG["standard"])
+            host_suppressed = cfg["suppress"].get("host", set())
+
+            if "*" in host_suppressed or top_cls in host_suppressed:
+                logger.debug(f"[PROFILE-HOST] {top_cls} suppressed by profile={profile}")
+                return None
+
+            # ── 2. Profile-adjusted threshold ────────────────────────────────────────
+            raw_thresh    = self._host_s2_thresholds.get(top_cls, 0.70)
+            client_id = event.get("client_id")
+            if client_id and self.database:
+                db_thresholds = self.database.get_ml_thresholds("host", client_id)
+                if db_thresholds and top_cls in db_thresholds:
+                    raw_thresh = db_thresholds[top_cls]
+            class_mult    = cfg["mult"].get(top_cls, cfg["mult"]["_all"])
+            adj_threshold = min(0.97, raw_thresh * class_mult)
+
+            if top_prob < adj_threshold:
                 return None  # Below per-class stage-2 threshold
 
-            top3_idx = sorted(range(len(classes)), key=lambda i: s2_proba_vec[i], reverse=True)[:3]
+            top3_idx = sorted(range(len(s2_proba_vec)), key=lambda i: s2_proba_vec[i], reverse=True)[:3]
             ml_probabilities = {classes[i]: round(float(s2_proba_vec[i]), 4) for i in top3_idx}
 
             _host_ms = (time.perf_counter() - _t0_host) * 1000  # [QA-06]
@@ -437,6 +566,7 @@ class MLDetector:
                 "ml_probabilities":     ml_probabilities,
                 "sensor_type":          "host",
                 "detection_source":     "ml",
+                "feature_vector":       x[0].tolist(),
                 "_infer_ms":            round(_host_ms, 2),  # [QA-06]
             }
 

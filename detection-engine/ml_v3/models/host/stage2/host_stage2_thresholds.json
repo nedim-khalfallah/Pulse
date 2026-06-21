@@ -1,9 +1,11 @@
 {
-  "CredentialDumping": 0.7235778570175171,
-  "DefenseEvasion": 0.7059648633003235,
-  "Execution": 0.65,
-  "LateralMovement": 0.80,
-  "Persistence": 0.75,
-  "ProcessInjection": 0.37405499815940857,
-  "Exfiltration": 0.60
+  "CredentialDumping": 0.33801001372647804,
+  "DataStaging": 0.6017771355509931,
+  "DefenseEvasion": 0.2680620250174583,
+  "Execution": 0.7545795922617698,
+  "LateralMovement": 0.25,
+  "Persistence": 0.36248377374969865,
+  "PrivilegeEscalation": 0.31106523933100866,
+  "ProcessInjection": 0.3451758694915886,
+  "Ransomware": 0.36981262359918354
 }

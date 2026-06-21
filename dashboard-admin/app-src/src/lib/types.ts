@@ -5,7 +5,7 @@
 // ============================================
 
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low';
-export type AlertStatus = 'new' | 'acknowledged' | 'dismissed';
+export type AlertStatus = 'new' | 'needs_review' | 'acknowledged' | 'in_progress' | 'resolved' | 'dismissed' | 'suppressed';
 
 export interface MatchedEvent {
     eventType: string;

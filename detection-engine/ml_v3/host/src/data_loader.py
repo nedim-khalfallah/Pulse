@@ -79,6 +79,10 @@ TACTIC_LABEL_MAP: dict[str, str] = {
     "execution":         "Execution",
     "defense_evasion":   "DefenseEvasion",
     "process_injection": "ProcessInjection",
+    "impact":            "Ransomware",
+    "privilege_escalation": "PrivilegeEscalation",
+    "collection":         "DataStaging",
+    "exfiltration":       "Exfiltration",
 }
 
 BENIGN_LABEL     = "Benign"
@@ -117,6 +121,13 @@ _MITRE_MAP: dict[str, str] = {
     "T1021": "LateralMovement",
     "T1562": "DefenseEvasion",
     "T1070": "DefenseEvasion",
+    "T1486": "Ransomware",
+    "T1548": "PrivilegeEscalation",
+    "T1134": "PrivilegeEscalation",
+    "T1560": "DataStaging",
+    "T1074": "DataStaging",
+    "T1048": "Exfiltration",
+    "T1041": "Exfiltration",
 }
 
 

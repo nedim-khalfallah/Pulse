@@ -799,6 +799,23 @@ export default function SensorsPage() {
 
                                 <div className={styles.sensorBody}>
                                     <h3 className={styles.sensorName}>{sensor.hostname}</h3>
+                                    <div style={{ marginTop: '2px', marginBottom: '6px' }}>
+                                        <span style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            fontSize: '9px',
+                                            fontWeight: 700,
+                                            textTransform: 'uppercase',
+                                            padding: '1px 5px',
+                                            borderRadius: '3px',
+                                            background: 'rgba(59, 130, 246, 0.1)',
+                                            color: '#60a5fa',
+                                            border: '1px solid rgba(59, 130, 246, 0.2)',
+                                            letterSpacing: '0.3px'
+                                        }}>
+                                            Profile: {(sensor.endpointProfile || 'standard').replace('_', ' ')}
+                                        </span>
+                                    </div>
                                     <div className={styles.sensorId}>{sensor.id}</div>
                                     <div className={styles.sensorOS}>{sensor.os}</div>
                                     {/* T4.1 + T4.2 — version + update badge */}
@@ -880,6 +897,10 @@ export default function SensorsPage() {
                                         <span>ID: {sensor.id}</span>
                                         <span className={styles.separator}>•</span>
                                         <span>{sensor.os}</span>
+                                        <span className={styles.separator}>•</span>
+                                        <span style={{ textTransform: 'capitalize', color: 'var(--color-teal)', fontWeight: 'bold' }}>
+                                            Profile: {(sensor.endpointProfile || 'standard').replace('_', ' ')}
+                                        </span>
                                     </div>
                                 </div>
 

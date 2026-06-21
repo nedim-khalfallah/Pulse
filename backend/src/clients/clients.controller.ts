@@ -1,6 +1,7 @@
 import {
     Controller, Get, Post, Patch, Delete, Put,
     Param, Body, Query, UseGuards, ParseIntPipe, HttpCode, HttpStatus,
+    Req, ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { ClientsService } from './clients.service';
@@ -125,5 +126,18 @@ export class PublicClientsController {
     @ApiOperation({ summary: 'Get client features resolved by overrides and plans' })
     getResolvedFeatures(@Param('id', ParseIntPipe) id: number) {
         return this.clientsService.getResolvedFeatures(id);
+    }
+
+    @Patch(':id/settings')
+    @ApiOperation({ summary: 'Update client settings (expected countries)' })
+    updateSettings(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() body: { expectedCountries?: string[] },
+        @Req() req: any
+    ) {
+        if (+req.user.clientId !== id) {
+            throw new ForbiddenException('You can only update your own organization settings.');
+        }
+        return this.clientsService.updateSettings(id, body);
     }
 }

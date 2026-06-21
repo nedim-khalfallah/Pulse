@@ -183,6 +183,8 @@ class AlertGenerator:
             alert["ml_confidence"] = ml_prediction.get("ml_confidence")
             alert["ml_probabilities"] = ml_prediction.get("ml_probabilities", {})
             alert["ml_attack_confidence"] = ml_prediction.get("ml_attack_confidence")
+            alert["feature_vector"] = ml_prediction.get("feature_vector")
+            alert["ml_explanation"] = ml_prediction.get("ml_explanation")
 
         # Add rule-specific fields
         if "mitre_attack" in rule:
@@ -268,6 +270,100 @@ class AlertGenerator:
 
         return alert
 
+    # ── Expected country set ─────────────────────────────────────────────────────
+    _EXPECTED_COUNTRIES: frozenset = frozenset({
+        "GB", "US", "DE", "NL", "IE", "FR", "AU", "CA", "SE", "NO", "DK", "FI"
+    })
+
+    def _is_foreign_country(self, event: dict) -> bool:
+        """True if source or destination country is geographically unexpected."""
+        expected_countries = self._EXPECTED_COUNTRIES
+        client_id = event.get("client_id")
+        if not client_id and self.database and event.get("sensor_id"):
+            try:
+                _, client_id, _, _ = self.database._get_sensor_info(event.get("sensor_id"))
+            except Exception:
+                pass
+        
+        if client_id and self.database:
+            try:
+                client_settings = self.database.get_client_settings(client_id)
+                if client_settings and "expected_countries" in client_settings:
+                    custom_countries = client_settings["expected_countries"]
+                    if isinstance(custom_countries, list) and len(custom_countries) > 0:
+                        expected_countries = set(c.upper() for c in custom_countries)
+            except Exception as e:
+                logger.debug(f"Failed to get expected countries settings for client {client_id}: {e}")
+
+        dst = str(event.get("destination_country_code") or "").upper()
+        src = str(event.get("source_country_code") or "").upper()
+        if dst and dst not in expected_countries:
+            return True
+        if src and src not in expected_countries:
+            return True
+        return False
+
+    def _second_ml_fired_recently(self, event: dict, window_minutes: int = 5) -> bool:
+        """
+        True if another ML alert for the same process+sensor fired in the window.
+        Used as secondary corroboration to escalate needs_review → new.
+        """
+        if not self.database:
+            return False
+        try:
+            sensor_serial = event.get("sensor_id")
+            process_name  = (
+                event.get("process_name")
+                or str(event.get("Image", "")).rsplit("\\", 1)[-1]
+            ).strip()
+            if not process_name:
+                return False
+            sensor_id, _, _, _ = self.database._get_sensor_info(sensor_serial)
+            if sensor_id is None:
+                return False
+            with self.database.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute("""
+                        SELECT COUNT(*) FROM alerts
+                        WHERE sensor_id = %s
+                          AND context->>'detection_source' = 'ml'
+                          AND context->'raw_event'->>'process_name' = %s
+                          AND detected_at > NOW() - (%s * INTERVAL '1 minute')
+                    """, (sensor_id, process_name, window_minutes))
+                    return cursor.fetchone()[0] > 0
+        except Exception as e:
+            logger.debug(f"_second_ml_fired_recently: {e}")
+            return False
+
+    def _compute_alert_status(
+        self, attack_conf: float, ml_class: str, event: dict, sensor_type: str
+    ) -> str:
+        """
+        Three-tier alert status based on ML confidence and secondary evidence.
+
+        Tier 1 — new          : conf ≥ 0.80 + corroboration (IoC, foreign IP, repeated hit)
+        Tier 2 — needs_review : conf 0.55–0.79 OR high conf with no corroboration
+        Tier 3 — suppressed   : conf < 0.55 (stored in DB for audit; hidden in UI)
+        """
+        # High-fidelity event types bypass confidence check entirely
+        HIGH_FIDELITY = {"RansomwareCanary", "HoneyToken", "Tamper", "DNSTunneling"}
+        if ml_class in HIGH_FIDELITY:
+            return "new"
+
+        if attack_conf < 0.55:
+            return "suppressed"
+
+        secondary = (
+            bool(event.get("is_known_ioc"))
+            or bool(event.get("is_known_ioc_hash"))
+            or self._is_foreign_country(event)
+            or self._second_ml_fired_recently(event)
+        )
+
+        if attack_conf >= 0.80 and secondary:
+            return "new"
+        return "needs_review"   # covers: [0.80+ no corroboration] and [0.55–0.79]
+
     def generate_ml_alert(self, ml_prediction: Dict[str, Any], event: Dict[str, Any],
                           learning_mode: bool = False) -> Optional[Dict[str, Any]]:
         """
@@ -325,13 +421,15 @@ class AlertGenerator:
             "destination_ip": event.get("dst_ip") or event.get("destination_ip"),
             "raw_event": event.get("raw_event", event),
             "recommended_actions": THREAT_ACTIONS.get(ml_class, []),
-            "status": "new",
+            "status": self._compute_alert_status(attack_conf, ml_class, event, sensor_type),
             "tags": ["ml-detection", sensor_type, ml_class.lower()],
             "detection_source": "ml",
             "ml_class": ml_class,
             "ml_confidence": confidence,
             "ml_probabilities": ml_prediction.get("ml_probabilities", {}),
             "ml_attack_confidence": ml_prediction.get("ml_attack_confidence"),
+            "feature_vector": ml_prediction.get("feature_vector"),
+            "ml_explanation": ml_prediction.get("ml_explanation"),
             # Geo-IP enrichment fields
             "source_country": event.get("source_country"),
             "source_country_code": event.get("source_country_code"),
@@ -393,22 +491,11 @@ class AlertGenerator:
         else:
             logger.info(f"[EDR MANUAL APPROVAL] Confidence {confidence_score}% < 92%. Routing to Guarded Manual Approval.")
 
-        if confidence_score < 50:
-            alert["status"] = "suppressed"
-
         # ── 1. Contextual Suppression ──
         if self._is_contextually_suppressed(alert):
             return None
 
-        # ── 2. Confidence × Rule Escalation Gating ──
-        # Bypass old gating check to allow Guarded Manual Approval (50-91%) and Silent Logs (<50%)
-        # Previously we returned None for confidence < self.ml_only_min_confidence. Now we insert them if confidence_score >= 50 or status == 'suppressed'.
-        if 50 <= confidence_score < (self.ml_only_min_confidence * 100):
-            logger.info(f"ML-only alert routed to Guarded Manual Approval (confidence {confidence_score}% between 50% and {self.ml_only_min_confidence*100}%)")
-        elif confidence_score < 50:
-            logger.info(f"ML-only alert routed to Silent Logs / Suppressed (confidence {confidence_score}% < 50%)")
-
-        # ── 3. Learning Mode Suppression ──
+        # ── 2. Learning Mode Suppression ──
         if learning_mode:
             alert["status"] = "suppressed"
             alert.setdefault("context", {})["learning_mode"] = True
@@ -665,6 +752,69 @@ class AlertGenerator:
         """Check if alert is a duplicate within the deduplication window."""
         current_time = datetime.now().timestamp()
         
+        # 0. 24-Hour Deduplication for ML Alerts
+        if alert.get("detection_source") == "ml" or str(alert.get("rule_name")).startswith("[ML]"):
+            raw_event = alert.get("raw_event", {})
+            process_name = None
+            if raw_event:
+                process_name = raw_event.get("process_name") or raw_event.get("Image", "").replace("/", "\\").split("\\")[-1] or raw_event.get("executable_path", "").replace("/", "\\").split("\\")[-1]
+            if not process_name:
+                process_name = alert.get("process_name")
+            
+            if process_name and self.database:
+                try:
+                    sensor_serial = alert.get("sensor_id")
+                    sensor_id, _, _, _ = self.database._get_sensor_info(sensor_serial)
+                    if sensor_id is not None:
+                        with self.database.connection() as conn:
+                            with conn.cursor() as cursor:
+                                cursor.execute(
+                                    """
+                                    SELECT id, context FROM alerts
+                                    WHERE title = %s AND sensor_id = %s
+                                      AND (context->'raw_event'->>'process_name' = %s 
+                                           OR context->'raw_event'->>'Image' LIKE %s)
+                                      AND detected_at > NOW() - INTERVAL '24 hours'
+                                      AND current_state = 'new'
+                                    LIMIT 1
+                                    """,
+                                    (alert.get("rule_name"), sensor_id, process_name, f"%\\\\{process_name}")
+                                )
+                                row = cursor.fetchone()
+                                if row:
+                                    parent_alert_id = row[0]
+                                    context = row[1] or {}
+                                    
+                                    # Update hit count in context
+                                    if not isinstance(context, dict):
+                                        context = {}
+                                    hit_count = int(context.get("hit_count") or 1) + 1
+                                    context["hit_count"] = hit_count
+                                    
+                                    # Append supporting evidence
+                                    evidence = context.get("supporting_evidence", [])
+                                    evidence.append({
+                                        "timestamp": alert.get("timestamp"),
+                                        "rule_name": alert.get("rule_name"),
+                                        "ml_class": alert.get("ml_class"),
+                                        "ml_confidence": alert.get("ml_confidence"),
+                                        "description": alert.get("description"),
+                                        "raw_event": raw_event
+                                    })
+                                    context["supporting_evidence"] = evidence
+                                    
+                                    cursor.execute(
+                                        "UPDATE alerts SET context = %s WHERE id = %s",
+                                        (Json(context), parent_alert_id)
+                                    )
+                                    conn.commit()
+                                    
+                                    logger.info(f"Deduplicated ML alert {alert.get('rule_name')} (process: {process_name}) into existing alert {parent_alert_id} (hit_count: {hit_count})")
+                                    self._write_to_suppressed_audit_log(alert, "ml_24h_deduplication")
+                                    return True
+                except Exception as e:
+                    logger.error(f"Error in 24-hour ML alert deduplication: {e}")
+
         # 1. Try Process Tree Deduplication
         dedup_key = self._get_dedup_key(alert)
         if dedup_key in self.active_incidents:

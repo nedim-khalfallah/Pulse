@@ -33,8 +33,8 @@ import numpy as np
 V3_HOST_FEATURE_NAMES: List[str] = [
     # 1. Raw numerics
     "event_id", "granted_access", "is_lsass_target",
-    # 2. Basename hashes
-    "process_name_hash", "parent_name_hash", "target_name_hash",
+    # 2. Basename hashes / category
+    "process_category", "parent_name_hash", "target_name_hash",
     # 3. Full-path hashes
     "process_image_hash", "cmdline_hash",
     "parent_image_hash", "target_image_hash",
@@ -57,6 +57,10 @@ V3_HOST_FEATURE_NAMES: List[str] = [
     "parent_is_cmd", "parent_is_shell", "parent_child_mismatch", "ancestry_depth",
     # 11. Tier 3.3: LateralMovement features
     "has_remote_ip_in_cmdline", "is_remote_tool",
+    # 12. Sprint 5 additions
+    "is_system_account", "is_local_admin", "is_network_svc",
+    "reg_category",
+    "is_exec_ext", "is_archive_ext", "is_ransom_ext",
 ]
 
 # ── Constants ──────────────────────────────────────────────────────────────────
@@ -144,7 +148,64 @@ def build_host_feature_vector_v3(
     )
 
     # ── Hashes ────────────────────────────────────────────────────────────────
-    process_name_hash  = _basename_md5(process_image)
+    # ── process_category ──────────────────────────────────────────────────────
+    proc_base = _basename(process_image)
+    if proc_base in _BROWSER_NAMES:
+        process_category = 1
+    elif proc_base in {"lsass.exe", "winlogon.exe", "services.exe", "svchost.exe", "csrss.exe", "smss.exe", "wininit.exe", "lsm.exe"}:
+        process_category = 2
+    elif proc_base in {"explorer.exe", "taskmgr.exe", "control.exe"}:
+        process_category = 3
+    elif proc_base in {"language_server.exe", "python.exe", "git.exe", "node.exe", "devenv.exe"}:
+        process_category = 4
+    elif proc_base in _REMOTE_TOOLS:
+        process_category = 5
+    elif proc_base in _SHELL_NAMES:
+        process_category = 6
+    else:
+        process_category = 0
+
+    # ── user_privilege features ──────────────────────────────────────────────
+    s_sid = user_sid.lower()
+    is_system_account = int("s-1-5-18" in s_sid or "system" in s_sid)
+    is_network_svc    = int("s-1-5-20" in s_sid or "network service" in s_sid)
+    is_local_admin    = int(s_sid.endswith("-500") or "-500" in s_sid or "administrator" in s_sid or "s-1-5-32-544" in s_sid)
+
+    # ── reg_category features ───────────────────────────────────────────────
+    tobj_s = str(event.get("target_object", event.get("TargetObject", "")) or "").lower()
+    if not tobj_s or tobj_s in ("none", "nan", "-"):
+        reg_category = 0
+    elif "\\run\\" in tobj_s or "\\runonce\\" in tobj_s:
+        reg_category = 1
+    elif "currentcontrolset\\services\\" in tobj_s:
+        reg_category = 2
+    elif "\\lsa\\" in tobj_s or "\\sam\\" in tobj_s:
+        reg_category = 3
+    elif "\\policies\\" in tobj_s:
+        reg_category = 4
+    elif "\\winlogon\\" in tobj_s:
+        reg_category = 5
+    else:
+        reg_category = 0
+
+    # ── file_extension features ──────────────────────────────────────────────
+    tfn_s = str(event.get("target_filename", event.get("TargetFilename", "")) or "").lower()
+    _EXEC_EXTS   = {".exe", ".dll", ".sys", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".scr", ".msi", ".pif", ".hta", ".cpl"}
+    _ARCHIVE_EXTS = {".zip", ".rar", ".7z", ".tar", ".gz", ".cab", ".bz2"}
+    _RANSOM_EXTS  = {".locked", ".crypt", ".crypto", ".enc", ".lock", ".ryuk", ".wanacry", ".mamba"}
+    
+    if not tfn_s or tfn_s in ("none", "nan", "-"):
+        is_exec_ext = 0
+        is_archive_ext = 0
+        is_ransom_ext = 0
+    else:
+        dot_idx = tfn_s.rfind(".")
+        ext = tfn_s[dot_idx:] if dot_idx != -1 else ""
+        is_exec_ext    = int(ext in _EXEC_EXTS)
+        is_archive_ext = int(ext in _ARCHIVE_EXTS)
+        is_ransom_ext  = int(ext in _RANSOM_EXTS)
+
+    # ── Hashes ────────────────────────────────────────────────────────────────
     parent_name_hash   = _basename_md5(parent_image)
     target_name_hash   = _basename_md5(target_image)
     process_image_hash = _md5_int(process_image)
@@ -177,8 +238,6 @@ def build_host_feature_vector_v3(
     ga_bits = {f"ga_bit_{b}": int((granted_access >> b) & 1) for b in range(16)}
 
     ga_vm_read       = int((granted_access & 0x0010) != 0)
-    # Windows Vista+: PROCESS_ALL_ACCESS = 0x1FFFFF
-    # Windows XP:     PROCESS_ALL_ACCESS = 0x1F0FFF
     ga_all_access    = int((granted_access & 0x1FFFFF) == 0x1FFFFF)
     ga_query_limited = int((granted_access & 0x1000) != 0)
 
@@ -195,7 +254,6 @@ def build_host_feature_vector_v3(
     parent_is_cmd = int(parent_base == "cmd.exe")
     parent_is_shell = is_shell
     
-    proc_base = _basename(process_image)
     parent_child_mismatch = int(
         is_shell == 1 and is_lsass_target == 1 and proc_base != "lsass.exe"
     )
@@ -218,7 +276,7 @@ def build_host_feature_vector_v3(
         "event_id":            float(event_id),
         "granted_access":      float(granted_access),
         "is_lsass_target":     float(is_lsass_target),
-        "process_name_hash":   float(process_name_hash),
+        "process_category":    float(process_category),
         "parent_name_hash":    float(parent_name_hash),
         "target_name_hash":    float(target_name_hash),
         "process_image_hash":  float(process_image_hash),
@@ -249,6 +307,13 @@ def build_host_feature_vector_v3(
         "ancestry_depth":           float(ancestry_depth),
         "has_remote_ip_in_cmdline": float(has_remote_ip_in_cmdline),
         "is_remote_tool":           float(is_remote_tool),
+        "is_system_account":        float(is_system_account),
+        "is_local_admin":           float(is_local_admin),
+        "is_network_svc":           float(is_network_svc),
+        "reg_category":             float(reg_category),
+        "is_exec_ext":              float(is_exec_ext),
+        "is_archive_ext":           float(is_archive_ext),
+        "is_ransom_ext":            float(is_ransom_ext),
     }
 
     return np.array([feat_map.get(f, 0.0) for f in feature_names], dtype=np.float32)

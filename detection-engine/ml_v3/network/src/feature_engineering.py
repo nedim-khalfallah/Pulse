@@ -253,6 +253,91 @@ def add_proxy_payload_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+_BROWSER_NAMES = {"chrome.exe", "firefox.exe", "msedge.exe", "iexplore.exe", "opera.exe", "brave.exe"}
+_SYSTEM_PROCS = {"lsass.exe", "winlogon.exe", "services.exe", "svchost.exe", "csrss.exe", "smss.exe", "spoolsv.exe", "taskhostw.exe", "explorer.exe", "system"}
+_DEV_TOOLS = {"python.exe", "node.exe", "git.exe", "devenv.exe", "java.exe", "powershell.exe", "cmd.exe", "bash.exe", "wscript.exe", "cscript.exe"}
+_ADMIN_REMOTE = {"psexec.exe", "wmic.exe", "net.exe", "sc.exe", "mstsc.exe", "teamviewer.exe", "anydesk.exe"}
+_SHELLS = {"cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "bash.exe", "sh.exe"}
+
+def add_10_context_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Tier 3 (Sprint 6): Extract process context and flow metadata features.
+    Handles NetFlow (fills missing with 0/NaN defaults) and real host-associated flows.
+    """
+    import ipaddress
+    df = df.copy()
+    
+    # Ensure helper columns exist for derivation
+    for col in ["process_name", "dst_ip", "dst_port", "connection_state", "process_signature_valid"]:
+        if col not in df.columns:
+            df[col] = np.nan
+
+    # 1. is_browser
+    proc_lower = df["process_name"].astype(str).str.lower().str.strip()
+    df["is_browser"] = proc_lower.isin(_BROWSER_NAMES).astype(np.float32)
+    
+    # 2. is_system_proc
+    df["is_system_proc"] = proc_lower.isin(_SYSTEM_PROCS).astype(np.float32)
+    
+    # 3. is_dev_tool
+    df["is_dev_tool"] = proc_lower.isin(_DEV_TOOLS).astype(np.float32)
+    
+    # 4. is_signed_trusted
+    is_signed = df["process_signature_valid"].fillna(False).astype(bool)
+    is_known_trusted = proc_lower.isin(_BROWSER_NAMES | _SYSTEM_PROCS)
+    df["is_signed_trusted"] = (is_signed | is_known_trusted).astype(np.float32)
+    
+    # 5. proc_category
+    cat = pd.Series(0.0, index=df.index)
+    cat[proc_lower.isin(_BROWSER_NAMES)] = 1.0
+    cat[proc_lower.isin(_SYSTEM_PROCS - {"explorer.exe"})] = 2.0
+    cat[proc_lower == "explorer.exe"] = 3.0
+    cat[proc_lower.isin(_DEV_TOOLS - _SHELLS)] = 4.0
+    cat[proc_lower.isin(_ADMIN_REMOTE)] = 5.0
+    cat[proc_lower.isin(_SHELLS)] = 6.0
+    df["proc_category"] = cat.astype(np.float32)
+
+    # 6. dst_is_rfc1918
+    def is_private_ip(ip_str):
+        if not ip_str or pd.isna(ip_str) or str(ip_str).strip() in ("0.0.0.0", "::", ""):
+            return 0.0
+        try:
+            return float(ipaddress.ip_address(str(ip_str).strip()).is_private)
+        except Exception:
+            return 0.0
+    df["dst_is_rfc1918"] = df["dst_ip"].apply(is_private_ip).astype(np.float32)
+
+    # 7. dst_is_multicast
+    def is_multicast_ip(ip_str):
+        if not ip_str or pd.isna(ip_str) or str(ip_str).strip() in ("0.0.0.0", "::", ""):
+            return 0.0
+        try:
+            return float(ipaddress.ip_address(str(ip_str).strip()).is_multicast)
+        except Exception:
+            return 0.0
+    df["dst_is_multicast"] = df["dst_ip"].apply(is_multicast_ip).astype(np.float32)
+
+    # 8. dst_port_low
+    ports = pd.to_numeric(df["dst_port"], errors="coerce").fillna(-1)
+    df["dst_port_low"] = ((ports >= 0) & (ports < 1024)).astype(np.float32)
+
+    # 9. flow_symmetry
+    sb = pd.to_numeric(df.get("src_bytes", 0), errors="coerce").fillna(0.0)
+    db = pd.to_numeric(df.get("dst_bytes", 0), errors="coerce").fillna(0.0)
+    df["flow_symmetry"] = ((sb - db) / (sb + db + 1.0)).astype(np.float32)
+
+    # 10. conn_state_complete
+    state_lower = df["connection_state"].astype(str).str.lower().str.strip()
+    is_est = (state_lower == "established") | (df.get("flag_ack", 0) == 1.0)
+    df["conn_state_complete"] = is_est.astype(np.float32)
+
+    # Drop non-numeric helper columns
+    df.drop(columns=["process_name", "dst_ip", "dst_port", "connection_state", "process_signature_valid"],
+            errors="ignore", inplace=True)
+            
+    return df
+
+
 # ── Main orchestrator ─────────────────────────────────────────────────────────
 
 def build_feature_matrix(
@@ -309,6 +394,7 @@ def build_feature_matrix(
 
     # ── 4. Proxy payload features ────────────────────────────────────────────
     X = add_proxy_payload_features(X)
+    X = add_10_context_features(X)
     # NOTE: add_flow_entropy_features() reverted — caused regression (SQLInjection 0.22→0.14)
 
     # ── 5. Train / val / test split ──────────────────────────────────────────

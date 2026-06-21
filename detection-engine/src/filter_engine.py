@@ -279,6 +279,22 @@ class FilterEngine:
                 event_value = event.get("destination_ip")
             elif field == "destination_ip":
                 event_value = event.get("dst_ip")
+        if event_value is None and isinstance(event.get("raw_event"), dict):
+            raw = event["raw_event"]
+            event_value = raw.get(field)
+            if event_value is None:
+                if field == "command_line":
+                    event_value = raw.get("cmdline") or raw.get("CommandLine")
+                elif field == "cmdline":
+                    event_value = raw.get("command_line") or raw.get("CommandLine")
+                elif field == "src_ip":
+                    event_value = raw.get("source_ip")
+                elif field == "source_ip":
+                    event_value = raw.get("src_ip")
+                elif field == "dst_ip":
+                    event_value = raw.get("destination_ip")
+                elif field == "destination_ip":
+                    event_value = raw.get("dst_ip")
 
         # Operator: exists
         operator = operator.lower()
@@ -446,11 +462,17 @@ class FilterEngine:
                 event_sensor_id = event.get("sensor_id")
                 if event_sensor_id is None:
                     continue
+                # Resolve serial number to database integer ID
+                event_sensor_db_id = event_sensor_id
+                if self._database and isinstance(event_sensor_id, str):
+                    db_id, _, _, _ = self._database._get_sensor_info(event_sensor_id)
+                    if db_id is not None:
+                        event_sensor_db_id = db_id
                 try:
-                    if int(event_sensor_id) != int(excl_sensor_id):
+                    if int(event_sensor_db_id) != int(excl_sensor_id):
                         continue
                 except (ValueError, TypeError):
-                    if str(event_sensor_id) != str(excl_sensor_id):
+                    if str(event_sensor_db_id) != str(excl_sensor_id):
                         continue
 
             # Skip if auto-enriched and global kill switch is OFF

@@ -16,36 +16,53 @@ interface TableProps<T> {
     columns: Column<T>[];
     onRowClick?: (item: T) => void;
     actions?: (item: T) => React.ReactNode;
+    sortBy?: string;
+    sortOrder?: 'ASC' | 'DESC';
+    onSort?: (key: string, order: 'ASC' | 'DESC') => void;
 }
 
 export default function Table<T extends Record<string, any>>({
     data,
     columns,
     onRowClick,
-    actions
+    actions,
+    sortBy,
+    sortOrder,
+    onSort
 }: TableProps<T>) {
-    const [sortKey, setSortKey] = useState<string>('');
-    const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+    const [localSortKey, setLocalSortKey] = useState<string>('');
+    const [localSortDirection, setLocalSortDirection] = useState<'asc' | 'desc'>('asc');
 
     const handleSort = (key: string) => {
-        if (sortKey === key) {
-            setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+        if (onSort) {
+            const nextOrder = sortBy === key && sortOrder === 'ASC' ? 'DESC' : 'ASC';
+            onSort(key, nextOrder);
         } else {
-            setSortKey(key);
-            setSortDirection('asc');
+            if (localSortKey === key) {
+                setLocalSortDirection(localSortDirection === 'asc' ? 'desc' : 'asc');
+            } else {
+                setLocalSortKey(key);
+                setLocalSortDirection('asc');
+            }
         }
     };
 
-    const sortedData = [...data].sort((a, b) => {
-        if (!sortKey) return 0;
+    const isExternalSort = sortBy !== undefined && sortOrder !== undefined;
+    const currentSortKey = isExternalSort ? sortBy : localSortKey;
+    const currentSortDir = isExternalSort ? (sortOrder === 'ASC' ? 'asc' : 'desc') : localSortDirection;
 
-        const aVal = a[sortKey];
-        const bVal = b[sortKey];
+    const sortedData = isExternalSort 
+        ? data 
+        : [...data].sort((a, b) => {
+            if (!localSortKey) return 0;
 
-        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
-        return 0;
-    });
+            const aVal = a[localSortKey];
+            const bVal = b[localSortKey];
+
+            if (aVal < bVal) return localSortDirection === 'asc' ? -1 : 1;
+            if (aVal > bVal) return localSortDirection === 'asc' ? 1 : -1;
+            return 0;
+        });
 
     return (
         <div className={styles.tableWrapper}>
@@ -60,9 +77,9 @@ export default function Table<T extends Record<string, any>>({
                             >
                                 <div className={styles.headerContent}>
                                     {column.label}
-                                    {column.sortable && sortKey === column.key && (
+                                    {column.sortable && currentSortKey === column.key && (
                                         <span className={styles.sortIcon}>
-                                            {sortDirection === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                            {currentSortDir === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                                         </span>
                                     )}
                                 </div>

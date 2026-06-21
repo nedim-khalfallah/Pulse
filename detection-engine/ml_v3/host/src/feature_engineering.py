@@ -265,10 +265,100 @@ def add_user_sid_hash(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def add_process_category(df: pd.DataFrame) -> pd.DataFrame:
+    """Replace process_name_hash with process_category ordinal."""
+    def _get_category(image):
+        if not image or str(image).lower() in ("", "none", "nan", "-"):
+            return 0
+        base = str(image).replace("\\", "/").split("/")[-1].lower()
+        if base in _BROWSER_NAMES:
+            return 1
+        if base in {"lsass.exe", "winlogon.exe", "services.exe", "svchost.exe", "csrss.exe", "smss.exe", "wininit.exe", "lsm.exe"}:
+            return 2
+        if base in {"explorer.exe", "taskmgr.exe", "control.exe"}:
+            return 3
+        if base in {"language_server.exe", "python.exe", "git.exe", "node.exe", "devenv.exe"}:
+            return 4
+        if base in _REMOTE_TOOLS:
+            return 5
+        if base in _SHELL_NAMES:
+            return 6
+        return 0
+    df["process_category"] = df["process_image"].apply(_get_category).astype(np.uint8)
+    return df
+
+
+def add_user_privilege_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Add user privilege context features: is_system_account, is_local_admin, is_network_svc."""
+    def _priv_vec(sid):
+        s = str(sid).lower() if sid else ""
+        is_system = int("s-1-5-18" in s or "system" in s)
+        is_network = int("s-1-5-20" in s or "network service" in s)
+        is_admin = int(s.endswith("-500") or "-500" in s or "administrator" in s or "s-1-5-32-544" in s)
+        return is_system, is_admin, is_network
+
+    vecs = df["user_sid"].apply(_priv_vec)
+    df["is_system_account"] = vecs.apply(lambda x: x[0]).astype(np.uint8)
+    df["is_local_admin"]     = vecs.apply(lambda x: x[1]).astype(np.uint8)
+    df["is_network_svc"]     = vecs.apply(lambda x: x[2]).astype(np.uint8)
+    return df
+
+
+def add_registry_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Add registry key semantic category ordinal reg_category."""
+    _RUN_RE      = re.compile(r"\\run\\|\\runonce\\", re.IGNORECASE)
+    _SERVICES_RE = re.compile(r"currentcontrolset\\services\\", re.IGNORECASE)
+    _LSA_SAM_RE  = re.compile(r"\\lsa\\|\\sam\\", re.IGNORECASE)
+    _POLICIES_RE = re.compile(r"\\policies\\", re.IGNORECASE)
+    _WINLOGON_RE = re.compile(r"\\winlogon\\", re.IGNORECASE)
+
+    def _get_reg_cat(obj):
+        s = str(obj).lower() if obj else ""
+        if not s or s in ("none", "nan", "-"):
+            return 0
+        if _RUN_RE.search(s):
+            return 1
+        if _SERVICES_RE.search(s):
+            return 2
+        if _LSA_SAM_RE.search(s):
+            return 3
+        if _POLICIES_RE.search(s):
+            return 4
+        if _WINLOGON_RE.search(s):
+            return 5
+        return 0
+
+    df["reg_category"] = df["target_object"].apply(_get_reg_cat).astype(np.uint8)
+    return df
+
+
+def add_file_extension_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Add file creation extension features: is_exec_ext, is_archive_ext, is_ransom_ext."""
+    _EXEC_EXTS   = {".exe", ".dll", ".sys", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".scr", ".msi", ".pif", ".hta", ".cpl"}
+    _ARCHIVE_EXTS = {".zip", ".rar", ".7z", ".tar", ".gz", ".cab", ".bz2"}
+    _RANSOM_EXTS  = {".locked", ".crypt", ".crypto", ".enc", ".lock", ".ryuk", ".wanacry", ".mamba"}
+
+    def _ext_vec(filename):
+        s = str(filename).lower() if filename else ""
+        if not s or s in ("none", "nan", "-"):
+            return 0, 0, 0
+        ext = pathlib.Path(s).suffix
+        is_exec    = int(ext in _EXEC_EXTS)
+        is_archive = int(ext in _ARCHIVE_EXTS)
+        is_ransom  = int(ext in _RANSOM_EXTS)
+        return is_exec, is_archive, is_ransom
+
+    vecs = df["target_filename"].apply(_ext_vec)
+    df["is_exec_ext"]    = vecs.apply(lambda x: x[0]).astype(np.uint8)
+    df["is_archive_ext"] = vecs.apply(lambda x: x[1]).astype(np.uint8)
+    df["is_ransom_ext"]  = vecs.apply(lambda x: x[2]).astype(np.uint8)
+    return df
+
+
 def build_numeric_frame(df: pd.DataFrame) -> pd.DataFrame:
     """
     Apply ALL feature builders and return a purely numeric DataFrame.
-    Now includes 47+ features (up from 32) with semantic signal.
+    Now includes 61 features with semantic signal.
     """
     df = df.copy()
 
@@ -286,12 +376,17 @@ def build_numeric_frame(df: pd.DataFrame) -> pd.DataFrame:
     df = add_parent_shell_features(df)    # Tier 3.2: CredentialDumping
     df = add_ancestry_depth(df)           # Tier 3.2: CredentialDumping
     df = add_lateral_movement_features(df) # Tier 3.3: LateralMovement
+    # Sprint 5 additions
+    df = add_process_category(df)
+    df = add_user_privilege_features(df)
+    df = add_registry_features(df)
+    df = add_file_extension_features(df)
 
     NUMERIC_FEATURES = [
         # ── Raw numerics ────────────────────────────────────────────
         "event_id", "granted_access", "is_lsass_target",
-        # ── Fix 1: Basename-level semantic hashes ────────────────────
-        "process_name_hash", "parent_name_hash", "target_name_hash",
+        # ── Fix 1: Basename-level semantic hashes / category ────────
+        "process_category", "parent_name_hash", "target_name_hash",
         # ── Original full-path hashes (kept for cardinality signal) ──
         "process_image_hash", "cmdline_hash",
         "parent_image_hash", "target_image_hash",
@@ -313,6 +408,10 @@ def build_numeric_frame(df: pd.DataFrame) -> pd.DataFrame:
         "ancestry_depth",
         # ── Tier 3.3: LateralMovement features ──────────────────────────────
         "has_remote_ip_in_cmdline", "is_remote_tool",
+        # ── Sprint 5 additions ──────────────────────────────────────
+        "is_system_account", "is_local_admin", "is_network_svc",
+        "reg_category",
+        "is_exec_ext", "is_archive_ext", "is_ransom_ext",
     ]
 
     out = pd.DataFrame(index=df.index)

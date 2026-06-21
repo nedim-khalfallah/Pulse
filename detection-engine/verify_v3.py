@@ -5,7 +5,7 @@ sys.path.insert(0, 'src')
 from host_features_v3 import build_host_feature_vector_v3, V3_HOST_FEATURE_NAMES
 
 print(f'[host_features_v3] Feature count : {len(V3_HOST_FEATURE_NAMES)}')
-assert len(V3_HOST_FEATURE_NAMES) == 49, f"Expected 49, got {len(V3_HOST_FEATURE_NAMES)}"
+assert len(V3_HOST_FEATURE_NAMES) == 62, f"Expected 62, got {len(V3_HOST_FEATURE_NAMES)}"
 
 test_event = {
     'sensor_type':    'host',

@@ -151,6 +151,7 @@ class DetectionEngine:
         ml_config = self.config.get("ml", {})
         ml_enabled = ml_config.get("enabled", True)
         self.ml_detector = MLDetector(enabled=ml_enabled)
+        self.ml_detector.database = self.database
         self.ml_detector.load()
 
         # Initialize MQTT subscriber
@@ -218,7 +219,7 @@ class DetectionEngine:
             )
             return
 
-        model_files = sorted(models_dir.glob("*"))
+        model_files = sorted(models_dir.rglob("*"))
         model_files = [f for f in model_files if f.is_file()]
 
         if not model_files:
@@ -328,10 +329,17 @@ class DetectionEngine:
             for event in events:
                 event["sensor_id"] = sensor_id  # Ensure sensor_id is in event for correlation
 
-                # Enrich with sensor's IP address if src_ip/source_ip is missing or N/A
-                if self.database and (not event.get("src_ip") or event.get("src_ip") in ("N/A", "")):
-                    _, _, sensor_ip = self.database._get_sensor_info(sensor_id)
-                    if sensor_ip:
+                # Fetch sensor mapping details (including endpoint profile)
+                endpoint_profile = "standard"
+                client_id = None
+                if self.database:
+                    _, client_id, sensor_ip, endpoint_profile = self.database._get_sensor_info(sensor_id)
+                    event["endpoint_profile"] = endpoint_profile
+                    event["client_id"] = client_id
+
+
+                    # Enrich with sensor's IP address if src_ip/source_ip is missing or N/A
+                    if (not event.get("src_ip") or event.get("src_ip") in ("N/A", "")) and sensor_ip:
                         event["src_ip"] = sensor_ip
                         event["source_ip"] = sensor_ip
                         if isinstance(event.get("raw_event"), dict):
@@ -352,11 +360,10 @@ class DetectionEngine:
                     event = self.threat_intel_enricher.enrich(event)
 
                 # ── Pre-detection filtering and auto-enrichment ────────
-                client_id = None
                 sensor_in_learning = False
                 if self.database:
-                    client_id = self.database.get_client_id_for_sensor(sensor_id)
                     sensor_in_learning = self.database.is_sensor_in_learning_mode(sensor_id)
+
 
                 # Enqueue process hash for auto-enrichment (non-blocking)
                 if self.exclusion_enricher and event.get("process_hash"):

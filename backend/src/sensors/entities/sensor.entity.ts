@@ -56,6 +56,9 @@ export class Sensor {
     @UpdateDateColumn({ name: 'updated_at' })
     updatedAt: Date;
 
+    @Column({ name: 'endpoint_profile', type: 'varchar', length: 50, default: 'standard' })
+    endpointProfile: string;
+
     @Column({ type: 'jsonb', nullable: true })
     settings: any;
 

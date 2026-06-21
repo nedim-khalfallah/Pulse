@@ -32,7 +32,8 @@
         "helpAbout": "Help & About",
         "logout": "Logout",
         "signOut": "Sign Out",
-        "main": "Main"
+        "main": "Main",
+        "designSystem": "Design System"
     },
     "header": {
         "systemOperational": "All Systems Operational",
@@ -178,6 +179,7 @@
         },
         "status": {
             "new": "New",
+            "needs_review": "Needs Review",
             "acknowledged": "Acknowledged",
             "dismissed": "Dismissed"
         },

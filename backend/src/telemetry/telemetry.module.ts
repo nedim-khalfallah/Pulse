@@ -9,9 +9,10 @@ import { Client } from '../clients/entities/client.entity';
 import { ApiKeyGuard } from '../auth/guards/api-key.guard';
 import { Sensor } from '../sensors/entities/sensor.entity';
 import { Alert } from '../alerts/entities/alert.entity';
+import { ClientExclusion } from '../exclusions/entities/exclusion.entity';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([TelemetryEvent, TelemetryBatch, Client, Sensor, Alert])],
+    imports: [TypeOrmModule.forFeature([TelemetryEvent, TelemetryBatch, Client, Sensor, Alert, ClientExclusion])],
     controllers: [TelemetryController],
     providers: [TelemetryService, ApiKeyGuard, TelemetryGateway],
 })

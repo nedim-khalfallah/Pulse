@@ -6,7 +6,7 @@ import styles from './AlertModal.module.css';
 import { Alert, Sensor } from '@/lib/types';
 import Badge from './Badge';
 import GeoIpBadge from './GeoIpBadge';
-import { sensorsService } from '@/lib/api-services';
+import { sensorsService, alertsService } from '@/lib/api-services';
 import ExclusionDraftModal from './ExclusionDraftModal';
 
 interface AlertModalProps {
@@ -24,6 +24,42 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [sensorData, setSensorData] = useState<Sensor | null>(null);
     const [showExclusionModal, setShowExclusionModal] = useState(false);
+
+    // ML Analyst Feedback state
+    const [feedbackLabel, setFeedbackLabel] = useState<'true_positive' | 'false_positive' | 'uncertain' | null>(null);
+    const [feedbackNotes, setFeedbackNotes] = useState('');
+    const [isFeedbackSubmitting, setIsFeedbackSubmitting] = useState(false);
+    const [feedbackResult, setFeedbackResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+    const handleFeedbackSubmit = async () => {
+        if (!feedbackLabel) return;
+        setIsFeedbackSubmitting(true);
+        setFeedbackResult(null);
+        try {
+            await alertsService.submitMlFeedback(alert.id, feedbackLabel, feedbackNotes);
+            setFeedbackResult({
+                type: 'success',
+                message: 'Verdict submitted successfully! The model will be retrained using this data.'
+            });
+            setTimeout(() => {
+                onClose();
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('refresh_alerts'));
+                }
+                // Reset form state
+                setFeedbackLabel(null);
+                setFeedbackNotes('');
+                setFeedbackResult(null);
+            }, 2000);
+        } catch (err: any) {
+            console.error('Failed to submit feedback:', err);
+            setFeedbackResult({
+                type: 'error',
+                message: err.message || 'Failed to submit analyst feedback. Please try again.'
+            });
+            setIsFeedbackSubmitting(false);
+        }
+    };
     const [edrStatus, setEdrStatus] = useState<{
         isolate?: 'pending' | 'success' | 'failed';
         quarantine?: 'pending' | 'success' | 'failed';
@@ -498,8 +534,136 @@ export default function AlertModal({ alert, isOpen, onClose, onAcknowledge, onDi
                                                 </span>
                                             </div>
                                         </div>
+
+                                        {/* SHAP Explainability force plot */}
+                                        {ctx.ml_explanation && Array.isArray(ctx.ml_explanation) && ctx.ml_explanation.length > 0 && (
+                                            <div className={styles.shapContainer}>
+                                                <h4 className={styles.shapTitle}>🔬 AI Feature Attribution (SHAP Top 5)</h4>
+                                                <div className={styles.shapList}>
+                                                    {ctx.ml_explanation.map((item: any, idx: number) => {
+                                                        const val = item.shap_value || 0;
+                                                        const isPositive = val >= 0;
+                                                        const absVal = Math.abs(val);
+                                                        
+                                                        // Assume max value for styling scale is either 0.5 or max in explanation to avoid tiny bars
+                                                        const maxVal = Math.max(...ctx.ml_explanation.map((i: any) => Math.abs(i.shap_value || 0)), 0.1);
+                                                        const widthPercent = Math.min(50, (absVal / maxVal) * 50);
+                                                        
+                                                        return (
+                                                            <div key={idx} className={styles.shapRow}>
+                                                                <span className={styles.shapLabel} title={item.feature}>{item.feature}</span>
+                                                                <div className={styles.shapBarWrapper}>
+                                                                    <div className={styles.shapCenterLine} />
+                                                                    <div 
+                                                                        className={`${styles.shapBar} ${isPositive ? styles.shapBarPositive : styles.shapBarNegative}`}
+                                                                        style={{ 
+                                                                            width: `${widthPercent}%`,
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <span className={`${styles.shapValue} ${isPositive ? styles.shapValuePositive : styles.shapValueNegative}`}>
+                                                                    {isPositive ? '+' : ''}{val.toFixed(4)}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
+
+                                {/* Analyst ML Feedback Section */}
+                                {ctx.detection_source === 'ml' && alert.status === 'needs_review' && (
+                                    <div className={`${styles.card} ${styles.feedbackCard}`}>
+                                        <div className={styles.cardHeader}>
+                                            <Cpu className={styles.cardIconTeal} size={18} />
+                                            <h3 className={styles.cardTitle}>🔬 ML Analyst Feedback Loop</h3>
+                                            <span className={styles.confidenceBadge} style={{ color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.3)' }}>Triage Queue</span>
+                                        </div>
+                                        <div className={styles.cardBody}>
+                                            <p className={styles.guideIntro} style={{ marginBottom: '12px' }}>
+                                                As an analyst, your feedback directly trains and refines the ML detection model. Select a verdict to submit this event to the active learning dataset:
+                                            </p>
+
+                                            {feedbackLabel === null ? (
+                                                <div className={styles.feedbackButtons}>
+                                                    <button 
+                                                        className={`${styles.feedbackBtn} ${styles.confirmThreat}`}
+                                                        onClick={() => setFeedbackLabel('true_positive')}
+                                                    >
+                                                        🔴 Confirm Threat
+                                                    </button>
+                                                    <button 
+                                                        className={`${styles.feedbackBtn} ${styles.markFalsePositive}`}
+                                                        onClick={() => setFeedbackLabel('false_positive')}
+                                                    >
+                                                        ✅ Mark False Positive
+                                                    </button>
+                                                    <button 
+                                                        className={`${styles.feedbackBtn} ${styles.escalate}`}
+                                                        onClick={() => setFeedbackLabel('uncertain')}
+                                                    >
+                                                        ❓ Escalate / Uncertain
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <div className={styles.feedbackConfirmForm}>
+                                                    <div className={styles.feedbackFormHeader}>
+                                                        <strong>Confirm Verdict: </strong>
+                                                        <span className={
+                                                            feedbackLabel === 'true_positive' ? styles.verdictTP 
+                                                            : feedbackLabel === 'false_positive' ? styles.verdictFP 
+                                                            : styles.verdictUncertain
+                                                        }>
+                                                            {feedbackLabel === 'true_positive' ? '🔴 True Positive' 
+                                                             : feedbackLabel === 'false_positive' ? '✅ False Positive' 
+                                                             : '❓ Uncertain / Escalate'}
+                                                        </span>
+                                                    </div>
+                                                    
+                                                    <textarea
+                                                        className={styles.feedbackTextarea}
+                                                        placeholder="Provide analyst notes (optional) - why did you choose this verdict?"
+                                                        value={feedbackNotes}
+                                                        onChange={(e) => setFeedbackNotes(e.target.value)}
+                                                        rows={3}
+                                                    />
+                                                    
+                                                    <div className={styles.feedbackConfirmActions}>
+                                                        <button 
+                                                            className="btn btn-secondary" 
+                                                            onClick={() => { setFeedbackLabel(null); setFeedbackNotes(''); }}
+                                                            disabled={isFeedbackSubmitting}
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                        <button 
+                                                            className={`btn ${
+                                                                feedbackLabel === 'true_positive' ? 'btn-danger' 
+                                                                : feedbackLabel === 'false_positive' ? 'btn-success' 
+                                                                : 'btn-primary'
+                                                            }`}
+                                                            onClick={handleFeedbackSubmit}
+                                                            disabled={isFeedbackSubmitting}
+                                                        >
+                                                            {isFeedbackSubmitting ? 'Submitting...' : 'Submit Verdict'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {feedbackResult && (
+                                                <div className={`${styles.feedbackToast} ${
+                                                    feedbackResult.type === 'success' ? styles.toastSuccess : styles.toastError
+                                                }`}>
+                                                    {feedbackResult.type === 'success' ? '✓ ' : '✗ '}
+                                                    {feedbackResult.message}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Guided Action Plan */}
                                 <div className={styles.card}>

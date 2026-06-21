@@ -13,28 +13,66 @@ export class AlertsService {
     ) { }
 
     /**
-     * Find all alerts for a specific client
+     * Find all alerts for a specific client with pagination, sorting, and filtering
      */
-    async findAll(clientId: string, filters?: { severity?: string; state?: string; sensorId?: number }): Promise<Alert[]> {
-        const where: any = { clientId };
+    async findAll(
+        clientId: string,
+        filters?: {
+            severity?: string;
+            state?: string;
+            sensorId?: number;
+            page?: number;
+            limit?: number;
+            sortBy?: string;
+            sortOrder?: 'ASC' | 'DESC';
+            search?: string;
+            startDate?: string;
+            endDate?: string;
+        }
+    ): Promise<{ alerts: Alert[]; total: number }> {
+        const page = filters?.page ? Math.max(1, filters.page) : 1;
+        const limit = filters?.limit ? Math.max(1, filters.limit) : 25;
+        const skip = (page - 1) * limit;
+
+        const query = this.alertsRepository.createQueryBuilder('alert')
+            .where('alert.clientId = :clientId', { clientId });
 
         if (filters?.severity) {
-            where.severity = filters.severity;
+            query.andWhere('alert.severity = :severity', { severity: filters.severity });
         }
         if (filters?.state) {
-            where.currentState = filters.state;
+            query.andWhere('alert.currentState = :state', { state: filters.state });
         } else {
-            where.currentState = Not('suppressed');
+            query.andWhere('alert.currentState != :state', { state: 'suppressed' });
         }
         if (filters?.sensorId) {
-            where.sensorId = filters.sensorId;
+            query.andWhere('alert.sensorId = :sensorId', { sensorId: filters.sensorId });
         }
 
-        return this.alertsRepository.find({
-            where,
-            order: { detectedAt: 'DESC' },
-            take: 100,
-        });
+        if (filters?.startDate) {
+            query.andWhere('alert.detectedAt >= :startDate', { startDate: new Date(filters.startDate) });
+        }
+        if (filters?.endDate) {
+            query.andWhere('alert.detectedAt <= :endDate', { endDate: new Date(filters.endDate) });
+        }
+
+        if (filters?.search) {
+            query.andWhere(
+                '(alert.title ILIKE :search OR alert.description ILIKE :search OR CAST(alert.sensorId AS VARCHAR) ILIKE :search OR CAST(alert.context AS VARCHAR) ILIKE :search)',
+                { search: `%${filters.search}%` }
+            );
+        }
+
+        // Sorting
+        const validSortFields = ['detectedAt', 'severity', 'currentState', 'title', 'id'];
+        const sortBy = filters?.sortBy && validSortFields.includes(filters.sortBy) ? filters.sortBy : 'detectedAt';
+        const sortOrder = filters?.sortOrder === 'ASC' ? 'ASC' : 'DESC';
+
+        query.orderBy(`alert.${sortBy}`, sortOrder);
+        query.skip(skip).take(limit);
+
+        const [alerts, total] = await query.getManyAndCount();
+        return { alerts, total };
     }
 
     /**
@@ -84,6 +122,7 @@ export class AlertsService {
         const alerts = await this.alertsRepository.find({ where: { clientId } });
         return {
             new: alerts.filter(a => a.currentState === 'new').length,
+            needs_review: alerts.filter(a => a.currentState === 'needs_review').length,
             acknowledged: alerts.filter(a => a.currentState === 'acknowledged').length,
             investigating: alerts.filter(a => a.currentState === 'investigating').length,
             resolved: alerts.filter(a => a.currentState === 'resolved').length,
@@ -126,11 +165,12 @@ export class AlertsService {
         const alert = await this.findOne(clientId, id);
         alert.assignedTo = userId;
         alert.assignedAt = new Date();
-        if (alert.currentState === 'new') {
+        if (alert.currentState === 'new' || alert.currentState === 'needs_review') {
+            const oldState = alert.currentState;
             alert.currentState = 'acknowledged';
             const transition = this.transitionsRepository.create({
                 alertId: id,
-                fromState: 'new',
+                fromState: oldState,
                 toState: 'acknowledged',
                 changedBy: userId,
                 changeReason: 'Auto-transition on assignment',
@@ -400,5 +440,51 @@ export class AlertsService {
             stats.total += cnt;
         }
         return stats;
+    }
+
+    /**
+     * Submit analyst ML feedback for active learning
+     */
+    async submitFeedback(
+        clientId: string,
+        alertId: number,
+        label: string,
+        notes: string | undefined,
+        userId: number,
+    ): Promise<void> {
+        const alert = await this.findOne(clientId, alertId);
+        const ctx = (alert.context as any) || {};
+
+        await this.alertsRepository.manager.query(`
+            INSERT INTO ml_feedback
+                (alert_id, client_id, sensor_id, analyst_label, analyst_id,
+                 analyst_notes, ml_pipeline, ml_class, ml_confidence,
+                 ml_probabilities, endpoint_profile, feature_vector)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        `, [
+            alertId,
+            clientId ? +clientId : null,
+            alert.sensorId,
+            label,
+            userId,
+            notes ?? null,
+            ctx.sensor_type === 'host' ? 'host' : 'network',
+            ctx.ml_class ?? 'Unknown',
+            ctx.ml_confidence ?? 0,
+            JSON.stringify(ctx.ml_probabilities ?? {}),
+            ctx.endpoint_profile ?? 'standard',
+            ctx.feature_vector ? JSON.stringify(ctx.feature_vector) : null,
+        ]);
+
+        // Auto-transition alert state
+        const transitions: Record<string, string> = {
+            true_positive: 'new',
+            false_positive: 'false_positive',
+            uncertain: 'investigating',
+        };
+        if (transitions[label]) {
+            await this.updateStatus(clientId, alertId, transitions[label], userId,
+                `${label} verdict via ML feedback`);
+        }
     }
 }

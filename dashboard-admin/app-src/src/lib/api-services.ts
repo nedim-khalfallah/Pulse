@@ -97,17 +97,52 @@ export const alertsService = {
         sensorId?: string;
         page?: number;
         pageSize?: number;
+        limit?: number;
+        sortBy?: string;
+        sortOrder?: 'ASC' | 'DESC';
+        search?: string;
+        startDate?: string;
+        endDate?: string;
     }): Promise<{ alerts: Alert[]; total: number }> {
-        const response = await apiClient.get<ApiAlert[]>('/alerts', { params });
+        const backendParams: any = { ...params };
+        if (params?.pageSize && !params.limit) {
+            backendParams.limit = params.pageSize;
+        }
+        if (params?.state) {
+            const stateMap: Record<string, string> = {
+                'in_progress': 'investigating',
+                'dismissed': 'false_positive'
+            };
+            backendParams.state = stateMap[params.state] || params.state;
+        }
+        if (params?.sortBy) {
+            const sortByMap: Record<string, string> = {
+                'timestamp': 'detectedAt',
+                'ruleName': 'title',
+                'status': 'currentState'
+            };
+            backendParams.sortBy = sortByMap[params.sortBy] || params.sortBy;
+        }
 
-        // Backend returns array directly, not wrapped
+        const response = await apiClient.get<any>('/alerts', { params: backendParams });
+
+        // Defensive mapping for { alerts: ApiAlert[], total: number } vs ApiAlert[]
+        if (response.data && typeof response.data === 'object' && Array.isArray(response.data.alerts)) {
+            const apiAlerts = response.data.alerts as ApiAlert[];
+            const total = typeof response.data.total === 'number' ? response.data.total : apiAlerts.length;
+            return {
+                alerts: apiAlerts.map(adaptAlert),
+                total,
+            };
+        }
+
         const alerts = Array.isArray(response.data)
-            ? response.data.map(adaptAlert)
+            ? (response.data as ApiAlert[]).map(adaptAlert)
             : [];
 
         return {
             alerts,
-            total: alerts.length, // Backend doesn't return total count yet
+            total: alerts.length,
         };
     },
 
@@ -135,6 +170,7 @@ export const alertsService = {
         const data = response.data;
         return {
             new: data.new || 0,
+            needs_review: data.needs_review || 0,
             acknowledged: data.acknowledged || 0,
             in_progress: data.investigating || 0, // Map backend 'investigating' to frontend 'in_progress'
             resolved: data.resolved || 0,
@@ -157,6 +193,20 @@ export const alertsService = {
             userId,
         });
         return adaptAlert(response.data);
+    },
+
+    /**
+     * Submit ML feedback
+     */
+    async submitMlFeedback(
+        id: string | number,
+        analystLabel: 'true_positive' | 'false_positive' | 'uncertain',
+        notes?: string
+    ): Promise<void> {
+        await apiClient.post(`/alerts/${id}/feedback`, {
+            analystLabel,
+            notes,
+        });
     },
 
     /**
@@ -264,6 +314,14 @@ export const sensorsService = {
      */
     async deleteSensor(id: string | number): Promise<void> {
         await apiClient.delete(`/sensors/${id}`);
+    },
+
+    /**
+     * Patch sensor fields (e.g. endpointProfile)
+     */
+    async patchSensor(id: string | number, dto: { endpointProfile?: string }): Promise<any> {
+        const response = await apiClient.patch(`/sensors/${id}`, dto);
+        return response.data;
     },
 
     /**
@@ -667,6 +725,14 @@ export const subscriptionService = {
      */
     async getClientSubscription(clientId: string | number): Promise<any> {
         const response = await apiClient.get(`/clients/${clientId}`);
+        return response.data;
+    },
+
+    /**
+     * Update client settings (expected countries)
+     */
+    async updateClientSettings(clientId: string | number, settings: { expectedCountries?: string[] }): Promise<any> {
+        const response = await apiClient.patch(`/clients/${clientId}/settings`, settings);
         return response.data;
     },
 };

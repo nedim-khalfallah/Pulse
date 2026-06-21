@@ -33,7 +33,7 @@ _SCRIPT_DIR  = pathlib.Path(__file__).resolve().parent
 _ML_V3_ROOT  = _SCRIPT_DIR.parent
 _ENGINE_ROOT = _ML_V3_ROOT.parent
 
-for _p in [str(_ENGINE_ROOT), str(_ML_V3_ROOT / "network"), str(_ML_V3_ROOT / "host")]:
+for _p in [str(_ENGINE_ROOT), str(_ML_V3_ROOT), str(_ML_V3_ROOT / "network"), str(_ML_V3_ROOT / "host")]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -44,8 +44,8 @@ from network.src.models              import (
     NetworkMetaLearner, generate_meta_features, save_all_models,
 )
 from network.src.calibration         import PlattCalibrator
-from network.src.threshold           import tune_thresholds
-from network.src.evaluation          import evaluate_network
+from network.src.threshold           import find_per_class_thresholds
+from network.src.evaluation          import evaluate_network, save_metadata
 
 
 def main():
@@ -63,6 +63,7 @@ def main():
     X_train, X_val, X_test, y_train, y_val, y_test, features = build_feature_matrix(
         out_dir=data_dir,
         top_k=40,
+        var_threshold=0.0001,
     )
     logger.info("      Feature eng done in %.0fs  features=%d  train=%d  val=%d  test=%d",
                 time.perf_counter()-t0, len(features), len(X_train), len(X_val), len(X_test))
@@ -73,7 +74,9 @@ def main():
     # ── 2. Class balancing ────────────────────────────────────────────────────
     logger.info("[2/7] SMOTE-Tomek balancing (cap=30000)...")
     t0 = time.perf_counter()
-    balancer = SmoteTomekBalancer(majority_cap=30_000)
+    import joblib as jl
+    le = jl.load(data_dir / "network_label_encoder.joblib")
+    balancer = SmoteTomekBalancer(max_samples_per_class=30_000, label_encoder=le)
     X_bal, y_bal = balancer.fit_resample(X_train, y_train)
     logger.info("      Balanced shape: %s  (%.0fs)", X_bal.shape, time.perf_counter()-t0)
 
@@ -118,14 +121,20 @@ def main():
     # ── 6. Platt calibration ──────────────────────────────────────────────────
     logger.info("[6/7] Platt calibration on val set...")
     t0 = time.perf_counter()
-    cal = PlattCalibrator(n_classes=n_classes)
-    cal.fit(X_meta_val, y_val.values)
+    cal = PlattCalibrator()
+    cal.fit(meta, X_meta_val, y_val.values)
     logger.info("      Calibration done in %.1fs", time.perf_counter()-t0)
 
     # ── 7. Per-class threshold tuning ────────────────────────────────────────
     logger.info("[7/7] Tuning per-class thresholds on val set (PR-curve maximisation)...")
-    cal_val_proba = cal.predict_proba(X_meta_val)
-    thresholds = tune_thresholds(cal_val_proba, y_val.values, n_classes=n_classes)
+    import joblib as jl
+    le = jl.load(data_dir / "network_label_encoder.joblib")
+    thresholds = find_per_class_thresholds(
+        cal,
+        X_meta_val,
+        y_val.values,
+        class_names=list(le.classes_),
+    )
 
     # ── Save artefacts ────────────────────────────────────────────────────────
     logger.info("Saving artefacts to %s ...", models_dir)
@@ -150,11 +159,22 @@ def main():
     X_meta_test_arr = np.hstack(X_meta_test)
     cal_test_proba  = cal.predict_proba(X_meta_test_arr)
 
-    evaluate_network(
-        y_true=y_test.values,
-        y_proba=cal_test_proba,
+    report_dict, macro_f1, weighted_f1 = evaluate_network(
+        calibrator=cal,
         thresholds=thresholds,
-        label_encoder=le,
+        X_test_meta=X_meta_test_arr,
+        y_test=y_test.values,
+        class_names=list(le.classes_),
+        out_dir=models_dir,
+    )
+
+    save_metadata(
+        feature_names=features,
+        class_names=list(le.classes_),
+        thresholds=thresholds,
+        macro_f1=macro_f1,
+        weighted_f1=weighted_f1,
+        pipeline_version="v3",
         out_dir=models_dir,
     )
 

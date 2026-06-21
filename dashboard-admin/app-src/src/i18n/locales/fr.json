@@ -30,7 +30,8 @@
         "helpAbout": "Aide et À propos",
         "logout": "Déconnexion",
         "signOut": "Se déconnecter",
-        "main": "Principal"
+        "main": "Principal",
+        "designSystem": "Système de Design"
     },
     "header": {
         "systemOperational": "Tous les systèmes opérationnels",
@@ -176,6 +177,7 @@
         },
         "status": {
             "new": "Nouvelle",
+            "needs_review": "À réviser",
             "acknowledged": "Acquittée",
             "dismissed": "Rejetée"
         },

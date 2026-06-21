@@ -33,6 +33,7 @@ CANONICAL_COLS = [
     "rate", "pkt_len_mean", "pkt_len_std", "iat_mean", "iat_std",
     "flag_fin", "flag_syn", "flag_rst", "flag_psh", "flag_ack", "flag_urg",
     "http_method_enc", "uri_length", "query_string_entropy", "header_count",
+    "process_name", "dst_ip", "dst_port", "connection_state", "process_signature_valid",
     "label",
 ]
 
@@ -441,6 +442,16 @@ class CICIoT2023Loader:
         return _to_canonical(out)
 
 
+class BenignFlowsLoader:
+    def load(self, path: pathlib.Path = DATA_NET_V3 / "benign_flows.parquet") -> pd.DataFrame:
+        if not path.exists():
+            logger.warning("Benign flows parquet file not found at %s. Skipping.", path)
+            return pd.DataFrame(columns=CANONICAL_COLS)
+        df = pd.read_parquet(path)
+        logger.info("Benign flows database: %d rows", len(df))
+        return _to_canonical(df)
+
+
 # ── Unification ───────────────────────────────────────────────────────────────
 
 def unify_schema(frames: list[pd.DataFrame]) -> pd.DataFrame:
@@ -466,10 +477,12 @@ class NetworkDataLoader:
         include_unsw: bool = True,
         include_ctu13: bool = True,
         include_ciciot: bool = True,
+        include_benign_flows: bool = True,
     ):
         self.flags = dict(
             cic2017=include_cic2017, cic2018=include_cic2018,
             unsw=include_unsw, ctu13=include_ctu13, ciciot=include_ciciot,
+            benign_flows=include_benign_flows,
         )
 
     def load_all(self) -> pd.DataFrame:
@@ -479,6 +492,7 @@ class NetworkDataLoader:
             "unsw":    UNSWLoader,
             "ctu13":   CTU13Loader,
             "ciciot":  CICIoT2023Loader,
+            "benign_flows": BenignFlowsLoader,
         }
         frames = []
         for key, cls in loaders.items():

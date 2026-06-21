@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 
 export class UpdateFields {
     @IsOptional()
-    @IsEnum(['open', 'investigating', 'resolved', 'false_positive'])
+    @IsEnum(['new','needs_review','acknowledged','investigating','resolved','false_positive','suppressed'])
     currentState?: string;
 
     @IsOptional()

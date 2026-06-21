@@ -137,6 +137,52 @@ CORRELATION_PATTERNS = [
             "technique": "T1486 - Data Encrypted for Impact"
         },
     },
+    {
+        "id": "CORR-007",
+        "name": "Ransomware Pre-Attack Pattern",
+        "description": "Shadow copy deletion command followed by rapid file creations",
+        "severity": "critical",
+        "time_window_minutes": 10,
+        "sequence": [
+            {"event_type": "process_create", "process_name": "vssadmin.exe", "cmdline_pattern": r"delete\s+shadows", "min_count": 1},
+            {"event_type": "file_create", "min_count": 50},
+        ],
+        "mitre_attack": {
+            "tactic": "Impact",
+            "technique": "T1486 - Data Encrypted for Impact"
+        },
+    },
+    {
+        "id": "CORR-008",
+        "name": "Credential Harvest Chain",
+        "description": "LSASS process access followed by an external network connection and credential dump creation",
+        "severity": "critical",
+        "time_window_minutes": 15,
+        "sequence": [
+            {"event_type": "process_access", "target_process": "lsass.exe", "granted_access": "0x1010", "min_count": 1},
+            {"event_type": "network_connection", "dst_rfc1918": False, "min_count": 1},
+            {"event_type": "file_create", "file_ext": ".dmp", "min_count": 1},
+        ],
+        "mitre_attack": {
+            "tactic": "Credential Access",
+            "technique": "T1003 - OS Credential Dumping"
+        },
+    },
+    {
+        "id": "CORR-009",
+        "name": "Lateral Movement via Admin Tools",
+        "description": "Creation of remote administration process followed by internal RFC1918 network connection",
+        "severity": "high",
+        "time_window_minutes": 5,
+        "sequence": [
+            {"event_type": "process_create", "process_name_any": ["psexec.exe", "wmic.exe", "net.exe", "winrs.exe", "sc.exe"], "min_count": 1},
+            {"event_type": "network_connection", "dst_rfc1918": True, "min_count": 1},
+        ],
+        "mitre_attack": {
+            "tactic": "Lateral Movement",
+            "technique": "T1021 - Remote Services"
+        },
+    },
 ]
 
 
@@ -318,12 +364,30 @@ class CorrelationEngine:
             
             # Find matching events for this step
             step_matches = []
+            
+            # Map event types to be compatible (e.g. process_create / process_created)
+            event_type_aliases = {
+                "process_create": "process_created",
+                "process_created": "process_create",
+                "file_create": "file_created",
+                "file_created": "file_create",
+                "network_connection": "connection_established",
+                "network_connect": "connection_established",
+                "connection_established": "network_connection",
+            }
+            
             for event in recent_events:
                 # If we have a last_step_timestamp, this event must be strictly after it
                 if last_step_timestamp and event.timestamp <= last_step_timestamp:
                     continue
                 
-                if event.event_type == step_type:
+                is_type_match = (
+                    event.event_type == step_type or
+                    event_type_aliases.get(event.event_type) == step_type or
+                    event_type_aliases.get(step_type) == event.event_type
+                )
+                
+                if is_type_match:
                     # Check tags if required
                     if required_tags:
                         event_tags = event.data.get("tags", [])
@@ -336,6 +400,63 @@ class CorrelationEngine:
                         if required_cmdline.lower() not in event_cmdline:
                             continue
                     
+                    # Check cmdline_pattern if required (regex match)
+                    required_cmdline_pattern = step.get("cmdline_pattern")
+                    if required_cmdline_pattern:
+                        import re
+                        event_cmdline = str(event.data.get("command_line") or event.data.get("cmdline") or "")
+                        if not re.search(required_cmdline_pattern, event_cmdline, re.IGNORECASE):
+                            continue
+
+                    # Check process_name if required
+                    required_process_name = step.get("process_name")
+                    if required_process_name:
+                        event_proc = str(event.data.get("process_name") or event.data.get("raw_event", {}).get("process_name") or "").lower()
+                        if required_process_name.lower() != event_proc:
+                            continue
+
+                    # Check process_name_any if required
+                    required_process_name_any = step.get("process_name_any")
+                    if required_process_name_any:
+                        event_proc = str(event.data.get("process_name") or event.data.get("raw_event", {}).get("process_name") or "").lower()
+                        allowed = [p.lower() for p in required_process_name_any]
+                        if event_proc not in allowed:
+                            continue
+
+                    # Check target_process if required
+                    required_target_process = step.get("target_process")
+                    if required_target_process:
+                        event_target = str(event.data.get("target_process") or event.data.get("raw_event", {}).get("target_process") or "").lower()
+                        if required_target_process.lower() != event_target:
+                            continue
+
+                    # Check granted_access if required
+                    required_granted_access = step.get("granted_access")
+                    if required_granted_access:
+                        event_access = str(event.data.get("granted_access") or event.data.get("raw_event", {}).get("granted_access") or "").lower()
+                        if required_granted_access.lower() != event_access:
+                            continue
+
+                    # Check file_ext if required
+                    required_file_ext = step.get("file_ext")
+                    if required_file_ext:
+                        event_file = str(event.data.get("file_path") or event.data.get("target_file") or event.data.get("raw_event", {}).get("file_path") or "").lower()
+                        ext = event_file.rsplit(".", 1)[-1] if "." in event_file else ""
+                        if required_file_ext.lower().replace(".", "") != ext:
+                            continue
+
+                    # Check dst_rfc1918 if required
+                    required_dst_rfc1918 = step.get("dst_rfc1918")
+                    if required_dst_rfc1918 is not None:
+                        import ipaddress
+                        dst_ip = event.data.get("destination_ip") or event.data.get("dst_ip") or event.data.get("raw_event", {}).get("destination_ip") or event.data.get("raw_event", {}).get("dst_ip")
+                        try:
+                            is_private = ipaddress.ip_address(dst_ip).is_private if dst_ip else False
+                        except Exception:
+                            is_private = False
+                        if required_dst_rfc1918 != is_private:
+                            continue
+
                     step_matches.append(event)
             
             # Group events by group_by field if specified

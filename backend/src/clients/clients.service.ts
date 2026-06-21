@@ -386,6 +386,22 @@ export class ClientsService {
     }
 
     /**
+     * Update client settings (e.g. expected countries)
+     */
+    async updateSettings(id: number, body: { expectedCountries?: string[] }): Promise<Client> {
+        const client = await this.clientsRepository.findOne({ where: { id: id.toString() } });
+        if (!client) {
+            throw new NotFoundException(`Client with ID ${id} not found`);
+        }
+        const settings = client.settings || {};
+        if (body.expectedCountries) {
+            settings.expected_countries = body.expectedCountries;
+        }
+        client.settings = settings;
+        return this.clientsRepository.save(client);
+    }
+
+    /**
      * Generate a cryptographically secure API key
      */
     private _generateSecureApiKey(clientSlug: string): string {
