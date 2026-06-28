@@ -746,6 +746,14 @@ export const healthService = {
         const response = await apiClient.get('/health/detailed');
         return response.data;
     },
+
+    /**
+     * Get client security health score and pillars
+     */
+    async getSecurityHealthScore(): Promise<any> {
+        const response = await apiClient.get('/health/score');
+        return response.data;
+    },
 };
 
 // ============================================

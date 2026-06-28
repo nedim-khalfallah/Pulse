@@ -30,7 +30,7 @@ export default function SecurityHealthPage() {
     const fetchHealthData = async () => {
         try {
             setIsLoading(true);
-            const data = await healthService.getHealth();
+            const data = await healthService.getSecurityHealthScore();
             setHealthData(data);
             setError(null);
         } catch (err: any) {
