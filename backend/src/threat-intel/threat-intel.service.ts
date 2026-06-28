@@ -243,4 +243,25 @@ export class ThreatIntelService implements OnModuleInit {
     const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/;
     return ipv4Regex.test(ip) || ipv6Regex.test(ip);
   }
+
+  checkIndicator(indicator: string): boolean {
+    if (!this.filterBuffer) return false;
+    const cleaned = indicator.toLowerCase().trim();
+    if (this.isWhitelisted(cleaned)) return false;
+
+    const bitArray = this.filterBuffer.subarray(12);
+
+    for (let i = 0; i < HASH_FUNCTIONS_COUNT; i++) {
+      const hash = this.fnv1a(cleaned, FNV_SEEDS[i]);
+      const bitIndex = hash % BLOOM_FILTER_SIZE_BITS;
+      const byteIndex = Math.floor(bitIndex / 8);
+      const bitOffset = bitIndex % 8;
+
+      const byteValue = bitArray[byteIndex];
+      if ((byteValue & (1 << bitOffset)) === 0) {
+        return false;
+      }
+    }
+    return true;
+  }
 }

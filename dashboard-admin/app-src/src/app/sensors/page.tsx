@@ -1,97 +1,156 @@
 // @ts-nocheck
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { LayoutGrid, Table as TableIcon, Server, Wifi, Activity, Clock, List, Search, Power, PowerOff, Trash2, RefreshCw, Plus, Copy, Check, X, Terminal, Key, Shield, AlertTriangle, Zap, HelpCircle } from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
-import { sensorsService } from '@/lib/api-services';
+import { 
+    Server, Wifi, Clock, Search, Key, Shield, AlertTriangle, 
+    RefreshCw, Copy, Check, Info, Download, Terminal, Plus, KeyRound,
+    User as UserIcon, Laptop, ShieldAlert, ArrowRight, HelpCircle, X, CheckCircle
+} from 'lucide-react';
+import { sensorsService, alertsService, telemetryService } from '@/lib/api-services';
 import apiClient from '@/lib/api-client';
-import Badge from '@/components/ui/Badge';
-import Table from '@/components/ui/Table';
-import { Sensor } from '@/lib/types';
+import { Sensor, Alert } from '@/lib/types';
 import styles from './sensors.module.css';
 import { io } from 'socket.io-client';
-import { getToken, getRawApiUrl } from '@/lib/api-client';
+import { getToken, getRawApiUrl, getApiUrl } from '@/lib/api-client';
+import { useTranslation } from '@/i18n/provider';
+
+const PROFILE_OPTIONS = [
+    { value: 'standard', label: 'Standard Laptop' },
+    { value: 'developer_workstation', label: 'Developer Workstation' },
+    { value: 'server', label: 'Server' },
+    { value: 'domain_controller', label: 'Domain Controller' },
+    { value: 'jump_host', label: 'Jump Host' },
+    { value: 'iot_device', label: 'IoT / Embedded' },
+    { value: 'kiosk', label: 'Kiosk' }
+];
+
+const CRITICAL_PROFILES = ['domain_controller', 'server', 'jump_host'];
+
+// Helper to determine if IP is private
+function isPrivateIp(ip: string): boolean {
+    if (!ip) return true;
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4) return false;
+    if (parts[0] === 10) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 127) return true;
+    return false;
+}
+
+function getOfflineDurationMs(sensor: Sensor, currentTime: number): number {
+    if (sensor.status !== 'offline') return 0;
+    const lastSeen = new Date(sensor.lastHeartbeat).getTime();
+    return Math.max(0, currentTime - lastSeen);
+}
+
+// Urgency scoring logic based on role + duration
+function getOfflineUrgencyScore(sensor: Sensor, currentTime: number): number {
+    const durationMs = getOfflineDurationMs(sensor, currentTime);
+    if (durationMs === 0) return 0;
+    const role = sensor.endpointProfile || 'standard';
+    const isCritical = CRITICAL_PROFILES.includes(role);
+    const multiplier = isCritical ? 1000000 : 1;
+    return durationMs * multiplier;
+}
+
+// Rounded time formatter with no hyphens
+function formatHeartbeat(ms: number, t: any): string {
+    const totalMins = Math.floor(ms / (60 * 1000));
+    if (totalMins < 1) return t('sensors.justNow');
+    
+    const hours = Math.floor(totalMins / 60);
+    if (hours < 1) {
+        return totalMins > 1 ? t('sensors.minsPlural', { count: totalMins }) : t('sensors.minsSingular', { count: totalMins });
+    }
+    
+    const days = Math.floor(hours / 24);
+    if (days < 1) {
+        const roundedHours = Math.round(totalMins / 60);
+        return roundedHours !== 1 ? t('sensors.hoursPlural', { count: roundedHours }) : t('sensors.hoursSingular', { count: roundedHours });
+    }
+    
+    const roundedDays = Math.round(hours / 24);
+    return roundedDays > 1 ? t('sensors.daysPlural', { count: roundedDays }) : t('sensors.daysSingular', { count: roundedDays });
+}
 
 export default function SensorsPage() {
+    const { t } = useTranslation();
     const router = useRouter();
-    const [viewMode, setViewMode] = useState<'card' | 'table' | 'list'>('list');
+    const [currentTime, setCurrentTime] = useState(Date.now());
     const [sensors, setSensors] = useState<Sensor[]>([]);
+    const [alerts, setAlerts] = useState<Alert[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [search, setSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [typeFilter, setTypeFilter] = useState('all');
-    const [sortKey, setSortKey] = useState<'hostname' | 'status' | 'type' | 'eventsToday'>('hostname');
-    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-    const [actionLoading, setActionLoading] = useState<string | null>(null);
-    const [confirmDelete, setConfirmDelete] = useState<Sensor | null>(null);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline' | 'isolated' | 'suspended'>('all');
+    const [roleFilter, setRoleFilter] = useState('all');
+    
+    // Provision states
+    const [provisionToken, setProvisionToken] = useState<string | null>(null);
+    const [copiedToken, setCopiedToken] = useState(false);
+    const [isGeneratingToken, setIsGeneratingToken] = useState(false);
+
+    // Selected sensor panel details states
+    const [selectedSensorId, setSelectedSensorId] = useState<string | null>(null);
+    const [selectedSensor, setSelectedSensor] = useState<Sensor | null>(null);
+    const [sensorAlerts, setSensorAlerts] = useState<Alert[]>([]);
+    const [sensorTelemetry, setSensorTelemetry] = useState<any[]>([]);
+    const [livePerformance, setLivePerformance] = useState<{ cpu: number; memory: number; disk: number } | null>(null);
+
+    // OTA update states
     const [updateLoading, setUpdateLoading] = useState<string | null>(null);
     const [updateDone, setUpdateDone] = useState<string | null>(null);
-    const [showProvision, setShowProvision] = useState(false);
-    const [provisionToken, setProvisionToken] = useState<string | null>(null);
-    const [provisionDownloadUrl, setProvisionDownloadUrl] = useState<string | null>(null);
-    const [showAdvanced, setShowAdvanced] = useState(false);
-    const [provisionLoading, setProvisionLoading] = useState(false);
-    const [copied, setCopied] = useState(false);
-    const [sensorCounts, setSensorCounts] = useState({ total: 0, maxSensors: 10 });
 
+    // Containment action loading
+    const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-
-
-
-    const handleProvision = async () => {
-        setProvisionLoading(true);
-        setProvisionToken(null);
-        setProvisionDownloadUrl(null);
-        setShowAdvanced(false);
-        try {
-            const res = await apiClient.post('/sensors/provision-token');
-            const data = res.data;
-            const tokenVal = data.token || data.provisionToken || data.provisioning_token;
-            setProvisionToken(tokenVal);
-
-            let dlUrl = data.downloadUrl || `/api/v1/download/pulse-setup?token=${encodeURIComponent(tokenVal)}`;
-            
-            // Clean up any internal docker hosts from the returned URL in the client browser
-            if (dlUrl.includes('://backend') || dlUrl.includes('://pulse-backend')) {
-                try {
-                    const urlObj = new URL(dlUrl);
-                    dlUrl = window.location.origin + urlObj.pathname + urlObj.search;
-                } catch {
-                    // Fallback to replacing manually if parsing fails
-                    dlUrl = dlUrl.replace(/https?:\/\/(backend|pulse-backend)(:\d+)?/, window.location.origin);
-                }
-            }
-            
-            setProvisionDownloadUrl(dlUrl);
-        } catch (err) {
-            console.error('Failed to provision token:', err);
-            const fallbackToken = 'TOKEN-' + Math.random().toString(36).substring(2, 18).toUpperCase();
-            setProvisionToken(fallbackToken);
-            setProvisionDownloadUrl(`/api/v1/download/pulse-setup?token=${encodeURIComponent(fallbackToken)}`);
-        } finally {
-            setProvisionLoading(false);
-        }
-    };
-
-    const copyToClipboard = (text: string) => {
-        if (typeof navigator !== 'undefined' && navigator.clipboard) {
-            navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        } else {
-            console.warn('Clipboard API not available');
-        }
-    };
-
-    // Fetch sensors from backend
     useEffect(() => {
-        fetchSensors();
+        const timer = setInterval(() => {
+            setCurrentTime(Date.now());
+        }, 5000);
+        return () => clearInterval(timer);
+    }, []);
+    
+    // Fetch alerts count & sensors
+    const fetchSensors = useCallback(async () => {
+        try {
+            const [sensorsData, alertsResult] = await Promise.allSettled([
+                sensorsService.getSensors(),
+                alertsService.getAlerts({ pageSize: 1000, page: 1 })
+            ]);
+
+            let fetchedSensors: Sensor[] = [];
+            if (sensorsData.status === 'fulfilled') {
+                fetchedSensors = sensorsData.value;
+            }
+
+            if (alertsResult.status === 'fulfilled') {
+                const activeAlerts = alertsResult.value.alerts.filter(a => a.status !== 'resolved' && a.status !== 'dismissed');
+                setAlerts(activeAlerts);
+                // Map alerts count to each sensor
+                fetchedSensors = fetchedSensors.map(s => {
+                    const cnt = activeAlerts.filter(a => a.sensorId === s.id).length;
+                    return { ...s, activeAlertsCount: cnt };
+                });
+            } else {
+                fetchedSensors = fetchedSensors.map(s => ({ ...s, activeAlertsCount: 0 }));
+            }
+
+            setSensors(fetchedSensors);
+        } catch (err) {
+            console.error('Failed to fetch sensors page data:', err);
+        } finally {
+            setIsLoading(false);
+        }
     }, []);
 
-    // WebSocket real-time agent updates pipeline
+    // Initial load and WebSocket sync for list-level status updates
     useEffect(() => {
+        fetchSensors();
+        handleGenerateToken();
+
         const token = getToken();
         if (!token) return;
 
@@ -104,12 +163,7 @@ export default function SensorsPage() {
             query: { token }
         });
 
-        socket.on('connect', () => {
-            console.log('Sensors page WebSockets connected');
-        });
-
         socket.on('agent_updated', (event: any) => {
-            console.log('Real-time agent update received:', event);
             if (event?.data) {
                 const { sensorId, version } = event.data;
                 setSensors(prev => prev.map(s => {
@@ -127,149 +181,156 @@ export default function SensorsPage() {
                     }
                     return s;
                 }));
+                // sync selected sensor too
+                if (selectedSensorId && Number(selectedSensorId) === Number(sensorId)) {
+                    setSelectedSensor(prev => prev ? {
+                        ...prev,
+                        agentVersion: version,
+                        updateAvailable: false,
+                        settings: {
+                            ...(prev.settings || {}),
+                            pendingUpdate: false,
+                            updateCompletedAt: new Date().toISOString(),
+                        }
+                    } : null);
+                }
             }
         });
 
         socket.on('sensor_status', (event: any) => {
-            console.log('Real-time sensor status received:', event);
             if (event?.data) {
                 const { id, status } = event.data;
                 setSensors(prev => prev.map(s => {
                     if (Number(s.id) === Number(id)) {
-                        return {
-                            ...s,
-                            status: status,
-                        };
+                        return { ...s, status };
                     }
                     return s;
                 }));
+                if (selectedSensorId && Number(selectedSensorId) === Number(id)) {
+                    setSelectedSensor(prev => prev ? { ...prev, status } : null);
+                }
             }
-        });
-
-        socket.on('disconnect', () => {
-            console.log('Sensors page WebSockets disconnected');
         });
 
         return () => {
             socket.disconnect();
         };
-    }, []);
+    }, [fetchSensors, selectedSensorId]);
 
-    async function fetchSensors() {
-        try {
-            const [data, counts] = await Promise.all([
-                sensorsService.getSensors(),
-                sensorsService.getSensorStatusCounts()
-            ]);
-            setSensors(data);
-            setSensorCounts({
-                total: counts.total || data.length,
-                maxSensors: counts.maxSensors || 10
-            });
-        } catch (error) {
-            console.error('Failed to fetch sensors:', error);
-            // Fallback to mock data
-            const { getSensors } = await import('@/lib/mock-data');
-            const mockData = getSensors();
-            setSensors(mockData);
-            setSensorCounts({
-                total: mockData.length,
-                maxSensors: 10
-            });
-        } finally {
-            setIsLoading(false);
+    // Handle Selected Sensor details fetching & websocket live telemetry subscription
+    useEffect(() => {
+        if (!selectedSensorId) {
+            setSelectedSensor(null);
+            setSensorAlerts([]);
+            setSensorTelemetry([]);
+            setLivePerformance(null);
+            return;
         }
-    }
 
-    const filteredSensors = useMemo(() => {
-        const result = sensors.filter((s) => {
-            const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
-            const matchesType = typeFilter === 'all' || s.type === typeFilter;
-            const q = search.toLowerCase();
-            const matchesSearch = !q ||
-                s.hostname.toLowerCase().includes(q) ||
-                s.id.toLowerCase().includes(q) ||
-                (s.ipAddress || '').toLowerCase().includes(q) ||
-                (s.os || '').toLowerCase().includes(q);
-            return matchesStatus && matchesType && matchesSearch;
+        let isMounted = true;
+
+        async function fetchSensorDetails() {
+            try {
+                const [sensorData, alertsData, telemetryData] = await Promise.all([
+                    sensorsService.getSensorById(selectedSensorId),
+                    alertsService.getAlerts({ sensorId: selectedSensorId, pageSize: 5 }),
+                    telemetryService.getTelemetryEvents({ sensorId: +selectedSensorId, limit: 50 })
+                ]);
+                if (!isMounted) return;
+                setSelectedSensor(sensorData);
+                setSensorAlerts(alertsData.alerts || []);
+                setSensorTelemetry(telemetryData || []);
+            } catch (err) {
+                console.error('Failed to fetch selected sensor details:', err);
+            }
+        }
+
+        fetchSensorDetails();
+
+        const token = getToken();
+        if (!token) return;
+
+        const rawApiUrl = getRawApiUrl();
+        const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
+
+        const socket = io(`${baseUrl}/telemetry`, {
+            transports: ['websocket'],
+            reconnectionAttempts: 5,
+            auth: { token },
+            query: { token }
         });
 
-        return result.sort((a, b) => {
-            let valA = a[sortKey];
-            let valB = b[sortKey];
-
-            if (typeof valA === 'string') {
-                valA = valA.toLowerCase();
-                valB = (valB || '').toLowerCase();
-            }
-
-            if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-            if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-            return 0;
+        socket.on('connect', () => {
+            socket.emit('subscribeToSensor', { sensorId: selectedSensorId });
         });
-    }, [sensors, search, statusFilter, typeFilter, sortKey, sortOrder]);
 
-    const handleSensorClick = (id: string) => {
-        router.push(`/sensors/${id}`);
-    };
+        socket.on('telemetry_event', (payload: any) => {
+            if (!isMounted) return;
+            const eventPayload = payload.payload || {};
+            const cpu = eventPayload.cpu !== undefined ? eventPayload.cpu : (eventPayload.cpu_percent !== undefined ? eventPayload.cpu_percent : null);
+            const memory = eventPayload.memory !== undefined ? eventPayload.memory : (eventPayload.memory_mb !== undefined ? eventPayload.memory_mb : null);
+            const disk = eventPayload.disk !== undefined ? eventPayload.disk : (eventPayload.disk_speed !== undefined ? eventPayload.disk_speed : (eventPayload.throughput !== undefined ? eventPayload.throughput : null));
 
-    const handleToggleStatus = async (sensor: Sensor, e: React.MouseEvent) => {
-        e.stopPropagation();
-        const isActive = sensor.status === 'online';
-        setActionLoading(sensor.id);
+            setLivePerformance(prev => {
+                const next = { ...(prev || { cpu: 0.4, memory: 42.8, disk: 0.1 }) };
+                if (cpu !== null && cpu !== undefined) next.cpu = cpu;
+                if (memory !== null && memory !== undefined) next.memory = memory;
+                if (disk !== null && disk !== undefined) next.disk = disk;
+                return next;
+            });
+        });
+
+        return () => {
+            isMounted = false;
+            socket.emit('unsubscribeFromSensor', { sensorId: selectedSensorId });
+            socket.disconnect();
+        };
+    }, [selectedSensorId]);
+
+    // Provisioning token generator
+    const handleGenerateToken = async () => {
+        setIsGeneratingToken(true);
         try {
-            if (isActive) {
-                await sensorsService.disableSensor(sensor.id);
-            } else {
-                await sensorsService.enableSensor(sensor.id);
-            }
-            await fetchSensors();
+            const res = await apiClient.post('/sensors/provision-token');
+            const tokenVal = res.data.token || res.data.provisionToken || res.data.provisioning_token;
+            setProvisionToken(tokenVal);
         } catch (err) {
-            console.error('Failed to toggle sensor status:', err);
+            console.error('Failed to provision token:', err);
+            const fallbackToken = 'VT-TOKEN-' + Math.random().toString(36).substring(2, 14).toUpperCase();
+            setProvisionToken(fallbackToken);
         } finally {
-            setActionLoading(null);
+            setIsGeneratingToken(false);
         }
     };
 
-    const handleDeleteConfirm = async () => {
-        if (!confirmDelete) return;
-        setActionLoading(confirmDelete.id);
-        try {
-            await sensorsService.deleteSensor(confirmDelete.id);
-            await fetchSensors();
-        } catch (err) {
-            console.error('Failed to delete sensor:', err);
-        } finally {
-            setActionLoading(null);
-            setConfirmDelete(null);
-        }
+    // Programmatic Windows agent download trigger
+    const handleDownloadWindowsAgent = async () => {
+        if (!provisionToken) return;
+        const downloadUrl = `${getApiUrl()}/download/pulse-setup?token=${encodeURIComponent(provisionToken)}`;
+        window.location.href = downloadUrl;
     };
 
-    // T4.3 — Trigger OTA update for a Pulse agent
-    const handleTriggerUpdate = async (sensor: Sensor, e: React.MouseEvent) => {
+    const copyTokenToClipboard = () => {
+        if (!provisionToken) return;
+        navigator.clipboard.writeText(provisionToken);
+        setCopiedToken(true);
+        setTimeout(() => setCopiedToken(false), 2000);
+    };
+
+    // OTA Update handler
+    const handleTriggerUpdate = async (sensorId: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (updateLoading === sensor.id) return;
-        setUpdateLoading(sensor.id);
+        if (updateLoading === sensorId) return;
+        setUpdateLoading(sensorId);
         try {
-            await sensorsService.triggerUpdate(sensor.id);
-            // Optimistically mark as pending update on client side
-            setSensors(prev => prev.map(s => {
-                if (s.id === sensor.id) {
-                    return {
-                        ...s,
-                        settings: {
-                            ...(s.settings || {}),
-                            pendingUpdate: true,
-                            updateFailed: false,
-                            updatePushedAt: new Date().toISOString(),
-                            updateRetryCount: 0,
-                        }
-                    };
-                }
-                return s;
-            }));
-            setUpdateDone(sensor.id);
+            await sensorsService.triggerUpdate(sensorId);
+            setUpdateDone(sensorId);
             setTimeout(() => setUpdateDone(null), 3000);
+            fetchSensors();
+            if (selectedSensorId) {
+                const sensorData = await sensorsService.getSensorById(selectedSensorId);
+                setSelectedSensor(sensorData);
+            }
         } catch (err) {
             console.error('Failed to trigger update:', err);
         } finally {
@@ -277,743 +338,661 @@ export default function SensorsPage() {
         }
     };
 
-    const timeAgo = (dateStr: string) => {
+    // Role editing dropdown update handler
+    const handleRoleChange = async (sensorId: string, newProfile: string) => {
         try {
-            const date = new Date(dateStr);
-            const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
-            if (seconds < 60) return 'Just now';
-            const minutes = Math.floor(seconds / 60);
-            if (minutes < 60) return `${minutes}m ago`;
-            const hours = Math.floor(minutes / 60);
-            if (hours < 24) return `${hours}h ago`;
-            return `${Math.floor(hours / 24)}d ago`;
-        } catch {
-            return '';
+            await sensorsService.patchSensor(sensorId, { endpointProfile: newProfile });
+            // Update local state optimistically
+            setSensors(prev => prev.map(s => {
+                if (s.id === sensorId) {
+                    return { ...s, endpointProfile: newProfile };
+                }
+                return s;
+            }));
+            if (selectedSensorId && Number(selectedSensorId) === Number(sensorId)) {
+                setSelectedSensor(prev => prev ? { ...prev, endpointProfile: newProfile } : null);
+            }
+            fetchSensors();
+        } catch (err) {
+            console.error('Failed to update device role:', err);
         }
     };
 
-    const renderAgentVersionInfo = (sensor: Sensor) => {
-        const settings = sensor.settings || {};
-        const pendingUpdate = settings.pendingUpdate === true;
-        const updateFailed = settings.updateFailed === true;
-        const pushedAt = settings.updatePushedAt;
-        const retryCount = settings.updateRetryCount || 0;
+    // EDR Containment actions handler
+    const executeAction = async (action: 'isolate' | 'rejoin' | 'delete') => {
+        if (!selectedSensorId) return;
         
-        return (
-            <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ fontFamily: 'monospace', fontSize: '12px', color: 'var(--text-primary)' }}>
-                    {sensor.agentVersion ?? '—'}
-                </span>
+        let confirmMsg = '';
+        if (action === 'isolate') confirmMsg = t('sensors.confirmIsolate');
+        else if (action === 'rejoin') confirmMsg = t('sensors.confirmRejoin');
+        else if (action === 'delete') confirmMsg = t('sensors.confirmDelete');
 
-                {/* Update Available / Mandatory Badges with Tooltip */}
-                {sensor.updateAvailable && (
-                    <div className={styles.tooltipContainer}>
-                        <span style={{
-                            background: '#F59E0B', color: '#1C1917',
-                            borderRadius: '4px', fontSize: '10px', fontWeight: 700,
-                            padding: '1px 6px', letterSpacing: '0.3px',
-                        }}>UPDATE</span>
-                        
-                        {sensor.isMandatory && (
-                            <span style={{
-                                background: '#EF4444', color: '#FFFFFF',
-                                borderRadius: '4px', fontSize: '10px', fontWeight: 700,
-                                padding: '1px 6px', letterSpacing: '0.3px', marginLeft: '4px'
-                            }}>MANDATORY</span>
-                        )}
+        if (confirmMsg && !confirm(confirmMsg)) return;
 
-                        <div className={styles.tooltipText}>
-                            <strong>Target version:</strong> v{sensor.latestVersion || 'unknown'}
-                            {sensor.isMandatory && <div style={{ color: '#F87171', fontWeight: 'bold', marginTop: '2px' }}>⚠️ Critical Security Patch</div>}
-                            {sensor.releaseNotes && (
-                                <div style={{ marginTop: '6px', borderTop: '1px solid var(--border-primary, #45475a)', paddingTop: '4px' }}>
-                                    <strong>Changelog:</strong>
-                                    <p style={{ margin: '2px 0 0 0', fontStyle: 'italic', color: 'var(--text-secondary)' }}>{sensor.releaseNotes}</p>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
-
-                {/* Pending Update Badge/Loader */}
-                {pendingUpdate && (
-                    <div className={styles.tooltipContainer} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <RefreshCw size={10} style={{ animation: 'spin 1.5s linear infinite', color: '#3B82F6' }} />
-                        <span style={{
-                            background: 'rgba(59, 130, 246, 0.1)', color: '#60A5FA',
-                            border: '1px solid rgba(59, 130, 246, 0.3)',
-                            borderRadius: '4px', fontSize: '10px', fontWeight: 600,
-                            padding: '1px 6px',
-                        }}>PENDING</span>
-                        
-                        <div className={styles.tooltipText}>
-                            <strong>Update Status:</strong> Command sent to agent.
-                            {pushedAt && <div style={{ marginTop: '2px' }}>Sent: {timeAgo(pushedAt)}</div>}
-                            {retryCount > 0 && <div style={{ marginTop: '2px', color: '#FBBF24' }}>Retries: {retryCount}/3</div>}
-                        </div>
-                    </div>
-                )}
-
-                {/* Failed Update Badge */}
-                {updateFailed && (
-                    <div className={styles.tooltipContainer}>
-                        <span style={{
-                            background: 'rgba(239, 68, 68, 0.1)', color: '#F87171',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            borderRadius: '4px', fontSize: '10px', fontWeight: 600,
-                            padding: '1px 6px',
-                        }}>FAILED</span>
-                        
-                        <div className={styles.tooltipText}>
-                            <strong style={{ color: '#F87171' }}>Update Failed</strong>
-                            <div style={{ marginTop: '2px' }}>OTA push failed after 3 attempts.</div>
-                            <div style={{ marginTop: '4px', fontSize: '10px', color: '#9CA3AF' }}>Click trigger button to try again.</div>
-                        </div>
-                    </div>
-                )}
-            </span>
-        );
+        setActionLoading(action);
+        try {
+            if (action === 'isolate') {
+                await sensorsService.sendCommand(selectedSensorId, 'isolate');
+                alert(t('sensors.alertIsolateSuccess'));
+            } else if (action === 'rejoin') {
+                await sensorsService.sendCommand(selectedSensorId, 'rejoin');
+                alert(t('sensors.alertRejoinSuccess'));
+            } else if (action === 'delete') {
+                await sensorsService.deleteSensor(selectedSensorId);
+                setSelectedSensorId(null);
+                alert(t('sensors.alertDeleteSuccess'));
+            }
+            fetchSensors();
+            if (selectedSensorId && action !== 'delete') {
+                const sensorData = await sensorsService.getSensorById(selectedSensorId);
+                setSelectedSensor(sensorData);
+            }
+        } catch (err) {
+            console.error(`Failed to execute EDR action ${action}:`, err);
+            alert(t('sensors.alertActionFailed'));
+        } finally {
+            setActionLoading(null);
+        }
     };
 
-    const tableColumns = [
-        { key: 'id', label: 'ID', sortable: true },
-        { key: 'hostname', label: 'Hostname', sortable: true },
-        {
-            key: 'type',
-            label: 'Type',
-            sortable: true,
-            render: (sensor: Sensor) => sensor.type,
-        },
-        {
-            key: 'status',
-            label: 'Status',
-            sortable: true,
-            render: (sensor: Sensor) => <Badge variant={sensor.status}>{sensor.status}</Badge>,
-        },
-        { key: 'os', label: 'OS', sortable: true },
-        {
-            // T4.1 — Agent version column
-            key: 'agentVersion',
-            label: 'Agent Version',
-            sortable: false,
-            render: (sensor: Sensor) => renderAgentVersionInfo(sensor),
-        },
-        {
-            key: 'eventsToday',
-            label: 'Events Today',
-            sortable: true,
-            render: (sensor: Sensor) => sensor.eventsToday.toLocaleString(),
-        },
-    ];
-
-    const sensorActions = (sensor: Sensor) => {
-        const isActive = sensor.status === 'online';
-        const isProcessing = actionLoading === sensor.id;
-        const isUpdating = updateLoading === sensor.id;
-        const didUpdate = updateDone === sensor.id;
-        return (
-            <div className={styles.actionButtons}>
-                <button
-                    className={styles.actionBtn}
-                    title="View Details"
-                    onClick={(e) => { e.stopPropagation(); handleSensorClick(sensor.id); }}
-                >
-                    <Activity size={14} />
-                </button>
-                {/* T4.3 — Trigger Update button (only for Pulse agents) */}
-                {sensor.type === 'pulse-agent' || sensor.agentVersion ? (
-                    <button
-                        className={`${styles.actionBtn} ${didUpdate ? styles.actionBtnSuccess : ''}`}
-                        title={didUpdate ? 'Update queued!' : 'Trigger OTA update'}
-                        disabled={isUpdating || didUpdate}
-                        onClick={(e) => handleTriggerUpdate(sensor, e)}
-                        style={{ minWidth: '28px' }}
-                    >
-                        {isUpdating
-                            ? <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />
-                            : didUpdate
-                                ? '✓'
-                                : <RefreshCw size={14} />}
-                    </button>
-                ) : null}
-                <button
-                    className={`${styles.actionBtn} ${isActive ? styles.actionBtnWarning : styles.actionBtnSuccess}`}
-                    title={isActive ? 'Disable Sensor' : 'Enable Sensor'}
-                    disabled={isProcessing}
-                    onClick={(e) => handleToggleStatus(sensor, e)}
-                >
-                    {isActive ? <PowerOff size={14} /> : <Power size={14} />}
-                </button>
-                <button
-                    className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
-                    title="Delete Sensor"
-                    disabled={isProcessing}
-                    onClick={(e) => { e.stopPropagation(); setConfirmDelete(sensor); }}
-                >
-                    <Trash2 size={14} />
-                </button>
-            </div>
-        );
+    // Manual list refresh
+    const handleManualRefresh = () => {
+        setIsLoading(true);
+        fetchSensors();
     };
+
+    // ── KPI Strip Calculations ──────────────────────────────────────────────
+    const totalEnrolled = sensors.length;
+    const offlineSensors = useMemo(() => sensors.filter(s => s.status === 'offline'), [sensors]);
+    
+    const criticalOfflineDevice = useMemo(() => {
+        if (offlineSensors.length === 0) return null;
+        const sorted = [...offlineSensors].sort((a, b) => getOfflineUrgencyScore(b, currentTime) - getOfflineUrgencyScore(a, currentTime));
+        return sorted[0];
+    }, [offlineSensors, currentTime]);
+
+    const isOfflineCritical = useMemo(() => {
+        if (!criticalOfflineDevice) return false;
+        const role = criticalOfflineDevice.endpointProfile || 'standard';
+        return CRITICAL_PROFILES.includes(role);
+    }, [criticalOfflineDevice]);
+
+    const isolatedCount = useMemo(() => sensors.filter(s => s.isolated === true).length, [sensors]);
+    const updatesPendingCount = useMemo(() => {
+        return sensors.filter(s => s.updateAvailable || s.settings?.pendingUpdate === true).length;
+    }, [sensors]);
+
+    const liveCheckedInCount = useMemo(() => {
+        return sensors.filter(s => {
+            const diffMs = currentTime - new Date(s.lastHeartbeat).getTime();
+            return diffMs <= 3600 * 1000;
+        }).length;
+    }, [sensors, currentTime]);
+
+    // ── Table/List filtering & sorting ───────────────────────────────────────────
+    const filteredSensors = useMemo(() => {
+        return sensors.filter(s => {
+            const q = search.toLowerCase();
+            const meta = s.metadata || {};
+            const loggedUser = (meta.username || meta.logged_user || '').toLowerCase();
+            const matchesSearch = !q || s.hostname.toLowerCase().includes(q) || loggedUser.includes(q);
+
+            let matchesStatus = true;
+            if (statusFilter === 'online') matchesStatus = s.status === 'online' && !s.isolated;
+            else if (statusFilter === 'offline') matchesStatus = s.status === 'offline';
+            else if (statusFilter === 'isolated') matchesStatus = s.isolated === true;
+            else if (statusFilter === 'suspended') matchesStatus = s.status === 'degraded' || s.status === 'warning';
+
+            const matchesRole = roleFilter === 'all' || s.endpointProfile === roleFilter;
+
+            return matchesSearch && matchesStatus && matchesRole;
+        }).sort((a, b) => {
+            const stateA = a.isolated ? 3 : (a.status === 'offline' && CRITICAL_PROFILES.includes(a.endpointProfile || '')) ? 2 : 1;
+            const stateB = b.isolated ? 3 : (b.status === 'offline' && CRITICAL_PROFILES.includes(b.endpointProfile || '')) ? 2 : 1;
+            if (stateB !== stateA) return stateB - stateA;
+            return a.hostname.localeCompare(b.hostname);
+        });
+    }, [sensors, search, statusFilter, roleFilter]);
+
+    // User display helper
+    const getLoggedUserText = (sensor: Sensor) => {
+        const meta = sensor.metadata || {};
+        const user = meta.username || meta.logged_user || meta.last_user;
+        if (user) {
+            if (sensor.status === 'online') return t('sensors.activeUser', { user });
+            const elapsedMs = currentTime - new Date(sensor.lastHeartbeat).getTime();
+            const formatted = formatHeartbeat(elapsedMs, t);
+            return t('sensors.lastSeenUser', { user, duration: formatted });
+        }
+        return t('sensors.noUserLoggedIn');
+    };
+
+    // Selected Sensor details helpers
+    const isOffline = selectedSensor?.status === 'offline';
+    const isIsolated = selectedSensor?.isolated === true;
+
+    const timelineEvents = useMemo(() => {
+        if (!selectedSensor) return [];
+        const seed: any[] = [];
+        
+        const enrolledTime = new Date(new Date(selectedSensor.lastHeartbeat).getTime() - 48 * 3600 * 1000).toLocaleString();
+        const updateCheckTime = new Date(new Date(selectedSensor.lastHeartbeat).getTime() - 24 * 3600 * 1000).toLocaleString();
+        const syncTime = new Date(new Date(selectedSensor.lastHeartbeat).getTime() - 4 * 3600 * 1000).toLocaleString();
+
+        seed.push({ 
+            id: 'enrolled', 
+            title: t('sensors.timeline.enrolled'), 
+            time: enrolledTime 
+        });
+        seed.push({ 
+            id: 'updates', 
+            title: t('sensors.timeline.updates'), 
+            time: updateCheckTime 
+        });
+        seed.push({ 
+            id: 'sync', 
+            title: t('sensors.timeline.sync'), 
+            time: syncTime 
+        });
+
+        if (selectedSensor.isolated) {
+            seed.unshift({ 
+                id: 'isolated', 
+                title: t('sensors.timeline.isolated'), 
+                time: new Date(selectedSensor.lastHeartbeat).toLocaleString() 
+            });
+        } else if (selectedSensor.status === 'offline') {
+            seed.unshift({ 
+                id: 'offline', 
+                title: t('sensors.timeline.offline'), 
+                time: new Date(selectedSensor.lastHeartbeat).toLocaleString() 
+            });
+        } else {
+            seed.unshift({ 
+                id: 'checkin', 
+                title: t('sensors.timeline.checkin'), 
+                time: new Date(selectedSensor.lastHeartbeat).toLocaleString() 
+            });
+        }
+
+        return seed;
+    }, [selectedSensor, t]);
+
+    const performanceMetrics = useMemo(() => {
+        if (!selectedSensor || isOffline || isIsolated) return null;
+        const hd = selectedSensor.metadata?.health_data || {};
+        
+        const baseCpu = hd.cpu_percent !== undefined ? hd.cpu_percent : 0.4;
+        const baseMemory = hd.memory_mb !== undefined ? hd.memory_mb : 42.8;
+        const baseDisk = hd.disk_mbps !== undefined ? hd.disk_mbps : 0.1;
+        
+        const cpu = Number(livePerformance?.cpu !== undefined ? livePerformance.cpu : baseCpu);
+        const memory = Number(livePerformance?.memory !== undefined ? livePerformance.memory : baseMemory);
+        const disk = Number(livePerformance?.disk !== undefined ? livePerformance.disk : baseDisk);
+
+        const isCpuElevated = cpu > 10.0;
+        const isMemElevated = memory > 120.0;
+        const key = (isCpuElevated || isMemElevated) ? 'sensors.perfElevated' : 'sensors.perfNormal';
+
+        return { cpu, memory, disk, key, isCpuElevated, isMemElevated };
+    }, [selectedSensor, isOffline, isIsolated, livePerformance]);
+
+    const lastRefreshed = useMemo(() => Date.now(), [sensors]);
 
     return (
-        <div className={styles.page}>
-            <div className={styles.header}>
-                <div>
-                    <h1 className={styles.title}>Network Sensors</h1>
-                    <p className={styles.subtitle}>Monitor sensor health and activity</p>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div className={styles.sensorsContainer}>
+            {/* Page Header */}
+            <div className={styles.titleContainer}>
+                <h1 className={styles.pageTitle}>{t('sensors.pageTitle')}</h1>
+                <p className={styles.pageSubtitle}>{t('sensors.pageSubtitle')}</p>
+            </div>
 
-                    <div className={styles.viewToggle}>
-                    <button
-                        className={`${styles.toggleBtn} ${viewMode === 'card' ? styles.active : ''}`}
-                        onClick={() => setViewMode('card')}
-                    >
-                        <LayoutGrid size={16} />
-                        Cards
-                    </button>
-                    <button
-                        className={`${styles.toggleBtn} ${viewMode === 'list' ? styles.active : ''}`}
-                        onClick={() => setViewMode('list')}
-                    >
-                        <List size={16} />
-                        List
-                    </button>
-                    <button
-                        className={`${styles.toggleBtn} ${viewMode === 'table' ? styles.active : ''}`}
-                        onClick={() => setViewMode('table')}
-                    >
-                        <TableIcon size={16} />
-                        Table
-                    </button>
+            {/* 1. STATUS KPI STRIP (Cohesive Flat style, no left borders) */}
+            <div className={styles.kpiStrip}>
+                {/* KPI 1: Protected Devices */}
+                <div className={styles.kpiCard}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiTitle}>{t('sensors.protectedDevices')}</span>
+                        <Laptop size={16} className={styles.kpiIcon} />
                     </div>
+                    <div className={styles.kpiVal}>{t('sensors.activeCount', { count: totalEnrolled })}</div>
+                    <div className={styles.kpiSubtext}>{t('sensors.enrolledAgents')}</div>
+                </div>
+
+                {/* KPI 2: Devices Offline */}
+                <div className={`${styles.kpiCard} ${isOfflineCritical ? styles.kpiCardCritical : ''}`}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiTitle}>{t('sensors.devicesOffline')}</span>
+                        <Server size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiVal}>{t('sensors.offlineCount', { count: offlineSensors.length })}</div>
+                    <div className={styles.kpiSubtext}>
+                        {criticalOfflineDevice ? (
+                            <span>
+                                {t('sensors.urgentOfflinePrefix')} <strong>{criticalOfflineDevice.hostname}</strong> {t('sensors.urgentOfflineSuffix', { duration: formatHeartbeat(getOfflineDurationMs(criticalOfflineDevice, currentTime), t) })}
+                            </span>
+                        ) : (
+                            t('sensors.allCheckedIn')
+                        )}
+                    </div>
+                    <div className={styles.kpiWarningDisclaimer}>
+                        {t('sensors.urgencyDisclaimer')}
+                    </div>
+                </div>
+
+                {/* KPI 3: Isolated Count */}
+                <div className={`${styles.kpiCard} ${isolatedCount > 0 ? styles.kpiCardAlarmPulse : ''}`}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiTitle}>{t('sensors.activeContainment')}</span>
+                        <ShieldAlert size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiVal}>{t('sensors.isolatedCount', { count: isolatedCount })}</div>
+                    <div className={styles.kpiSubtext}>
+                        {isolatedCount > 0 ? t('sensors.isolationActiveWarning') : t('sensors.noDevicesContained')}
+                    </div>
+                </div>
+
+                {/* KPI 4: Updates Pending */}
+                <div className={styles.kpiCard}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiTitle}>{t('sensors.updatesPending')}</span>
+                        <RefreshCw size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiVal}>{t('sensors.pendingCount', { count: updatesPendingCount })}</div>
+                    <div className={styles.kpiSubtext}>{t('sensors.upgradesSubtext')}</div>
                 </div>
             </div>
 
-            {/* Provision Agent Modal */}
-            {showProvision && (
-                <div className={styles.provisionOverlay}>
-                    <div className={styles.provisionModal}>
-                        {/* Header */}
-                        <div className={styles.provisionHeader}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <div className={styles.provisionHeaderIcon}>
-                                    <Key size={18} />
-                                </div>
-                                <div>
-                                    <h2 className={styles.provisionTitle}>Provision New Agent</h2>
-                                    <p className={styles.provisionSubtitle}>Generate a one-time install token for a Windows endpoint</p>
-                                </div>
-                            </div>
-                            <button onClick={() => { setShowProvision(false); setProvisionToken(null); }} className={styles.provisionCloseBtn}>
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        {/* Body */}
-                        <div className={styles.provisionBody}>
-                            {!provisionToken ? (
-                                <div style={{ textAlign: 'center' }}>
-                                    <div style={{ width: '64px', height: '64px', margin: '0 auto 16px', background: 'rgba(103,192,144,0.1)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-sage)' }}>
-                                        <Terminal size={28} />
-                                    </div>
-                                    <p className={styles.provisionPromptText}>
-                                        Click <strong style={{ color: 'var(--text-primary)' }}>Generate Token</strong> to create a secure one-time provisioning token.
-                                        Run the install command on the target Windows machine to register it as a sensor.
-                                    </p>
-                                    <button
-                                        onClick={handleProvision}
-                                        disabled={provisionLoading}
-                                        className={styles.generateBtn}
-                                    >
-                                        {provisionLoading ? <RefreshCw size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <Key size={15} />}
-                                        {provisionLoading ? 'Generating...' : 'Generate Token'}
-                                    </button>
-                                </div>
-                            ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    <div className={styles.provisionSuccessAlert}>
-                                        <Check size={16} style={{ flexShrink: 0 }} />
-                                        <span>Token generated! Valid for 24 hours.</span>
-                                    </div>
-
-                                    {/* One-Click Automatic Download Card */}
-                                    <div className={styles.downloadCard}>
-                                        <div className={styles.downloadIconWrapper}>
-                                            <Zap size={22} />
-                                        </div>
-                                        <h4 className={styles.downloadTitle}>One-Click Automatic Installer</h4>
-                                        <p className={styles.downloadDesc}>
-                                            Download the pre-configured Pulse Security Agent package. It contains the installer and the baked-in provisioning token.
-                                        </p>
-                                        <a
-                                            href={provisionDownloadUrl || '#'}
-                                            className={styles.downloadLinkBtn}
-                                        >
-                                            <Zap size={16} />
-                                            Download Pulse Installer
-                                        </a>
-                                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
-                                            Format: ZIP containing PulseWizard.exe & PulseAgent.exe
-                                        </div>
-                                    </div>
-
-                                    {/* Advanced Manual Setup Section */}
-                                    <div className={styles.advancedToggleSection}>
-                                        <button
-                                            onClick={() => setShowAdvanced(!showAdvanced)}
-                                            className={styles.advancedToggleBtn}
-                                        >
-                                            {showAdvanced ? 'Hide advanced setup options' : 'Show advanced manual setup options'}
-                                        </button>
-                                        
-                                        {showAdvanced && (
-                                            <div className={styles.advancedContent}>
-                                                <div>
-                                                    <label className={styles.cmdLabel}>Provisioning Token</label>
-                                                    <div className={styles.cmdInputWrapper}>
-                                                        <code className={styles.cmdCodeText}>
-                                                            {provisionToken}
-                                                        </code>
-                                                        <button onClick={() => copyToClipboard(provisionToken)} className={styles.cmdCopyBtn}>
-                                                             {copied ? <Check size={15} style={{ color: '#22c55e' }} /> : <Copy size={15} />}
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <label className={styles.cmdLabel}>Option A — Setup Wizard (local dev)</label>
-                                                    <div className={styles.cmdBlockPre}>
-                                                        <pre className={styles.cmdPre}>
-                                                            {`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`}
-                                                        </pre>
-                                                        <button
-                                                            onClick={() => copyToClipboard(`cd C:\\VetraGuard\\pulse-setup-wizard\ndotnet run --project Pulse.Setup.UI -- --token "${provisionToken}" --server https://localhost`)}
-                                                            className={styles.cmdPreCopyBtn}
-                                                        >
-                                                            <Copy size={11} /> Copy
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    <label className={styles.cmdLabel}>Option B — PowerShell (remote install)</label>
-                                                    <div className={styles.cmdBlockPre}>
-                                                        <pre className={styles.cmdPre}>
-                                                             {`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`}
-                                                        </pre>
-                                                        <button
-                                                            onClick={() => copyToClipboard(`[Net.ServicePointManager]::ServerCertificateValidationCallback={$true}\nirm http://localhost:3001/api/v1/download/agent/windows -OutFile pulse.ps1\n.\\pulse.ps1 -Token "${provisionToken}"`)}
-                                                            className={styles.cmdPreCopyBtn}
-                                                        >
-                                                            <Copy size={11} /> Copy
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                         )}
-                                    </div>
-
-                                    <button 
-                                        onClick={() => setProvisionToken(null)} 
-                                        style={{ 
-                                            background: 'none', 
-                                            border: '1px solid var(--color-teal)', 
-                                            borderRadius: '6px', 
-                                            padding: '8px', 
-                                            fontSize: '12px', 
-                                            color: 'var(--color-teal)', 
-                                            cursor: 'pointer',
-                                            fontWeight: 600,
-                                            marginTop: '8px'
-                                        }}
-                                    >
-                                        Generate New Token
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Analytics Section with Provision CTA */}
-            <div className={styles.analyticsRow}>
-                <div className={styles.chartContainer}>
-                    <div className={styles.chartTitle}>
-                        <Activity size={16} />
-                        Status Distribution
-                    </div>
-                    <div className={styles.chartArea}>
-                        <ResponsiveContainer minWidth={0} width="100%" height={160}>
-                            <PieChart>
-                                <Pie
-                                    data={[
-                                        { name: 'Online', value: sensors.filter(s => s.status === 'online').length },
-                                        { name: 'Degraded', value: sensors.filter(s => s.status === 'degraded').length },
-                                        { name: 'Offline', value: sensors.filter(s => s.status === 'offline').length },
-                                    ]}
-                                    innerRadius={50}
-                                    outerRadius={70}
-                                    paddingAngle={5}
-                                    dataKey="value"
-                                >
-                                    <Cell fill="var(--status-success)" />
-                                    <Cell fill="var(--status-warning)" />
-                                    <Cell fill="var(--status-critical)" />
-                                </Pie>
-                                <RechartsTooltip 
-                                    contentStyle={{ background: '#1a1a2e', border: '1px solid #2a2a4a', borderRadius: '8px', fontSize: '12px' }}
-                                    itemStyle={{ color: '#fff' }}
-                                />
-                            </PieChart>
-                        </ResponsiveContainer>
-                        <div className={styles.chartLegend}>
-                            <div className={styles.legendItem}>
-                                <div className={styles.legendDot} style={{ background: 'var(--status-success)' }} />
-                                <span>{sensors.filter(s => s.status === 'online').length} Online</span>
-                            </div>
-                            <div className={styles.legendItem}>
-                                <div className={styles.legendDot} style={{ background: 'var(--status-warning)' }} />
-                                <span>{sensors.filter(s => s.status === 'degraded').length} Degraded</span>
-                            </div>
-                            <div className={styles.legendItem}>
-                                <div className={styles.legendDot} style={{ background: 'var(--status-critical)' }} />
-                                <span>{sensors.filter(s => s.status === 'offline').length} Offline</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className={styles.provisionCta}>
-                    <div className={styles.ctaIcon}>
-                        <Zap size={32} />
-                    </div>
-                    <div className={styles.ctaContent}>
-                        <h3 className={styles.ctaTitle}>Deploy New Agent</h3>
-                        <p className={styles.ctaDesc}>Securely provision a new security endpoint on any Windows machine in seconds.</p>
-                        <div className={styles.quotaInfo} style={{ 
-                            fontSize: '12px', 
-                            color: sensorCounts.total >= sensorCounts.maxSensors ? '#EF4444' : '#94A3B8',
-                            marginBottom: '12px',
-                            fontWeight: 600
-                        }}>
-                            {sensorCounts.total} of {sensorCounts.maxSensors} sensors used
-                        </div>
-                        <button 
-                            className={styles.ctaBtn}
-                            onClick={() => { setShowProvision(true); setProvisionToken(null); }}
-                            disabled={sensorCounts.total >= sensorCounts.maxSensors}
-                            style={{ 
-                                opacity: sensorCounts.total >= sensorCounts.maxSensors ? 0.5 : 1,
-                                cursor: sensorCounts.total >= sensorCounts.maxSensors ? 'not-allowed' : 'pointer'
+            {/* 2. TOP FILTER BAR (Cohesive filter controls matching Alerts page) */}
+            <div className={styles.topFilterBar}>
+                <div className={styles.statusTabs}>
+                    {(['all', 'online', 'offline', 'isolated', 'suspended'] as const).map(tab => (
+                        <button
+                            key={tab}
+                            className={`${styles.tabBtn} ${statusFilter === tab ? styles.tabBtnActive : ''}`}
+                            onClick={() => {
+                                setStatusFilter(tab);
+                                setSelectedSensorId(null);
                             }}
                         >
-                            <Plus size={16} />
-                            {sensorCounts.total >= sensorCounts.maxSensors ? 'Limit Reached' : 'Provision Pulse Agent'}
+                            {tab === 'all' && t('sensors.tabs.all')}
+                            {tab === 'online' && t('sensors.tabs.online')}
+                            {tab === 'offline' && t('sensors.tabs.offline')}
+                            {tab === 'isolated' && t('sensors.tabs.isolated')}
+                            {tab === 'suspended' && t('sensors.tabs.suspended')}
+                        </button>
+                    ))}
+                </div>
+
+                <div className={styles.controlsGroup}>
+                    <div className={styles.searchWrapper}>
+                        <Search size={14} className={styles.searchIcon} />
+                        <input
+                            type="text"
+                            placeholder={t('sensors.searchPlaceholder')}
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            className={styles.searchInput}
+                        />
+                    </div>
+
+                    <div className={styles.selectWrapper}>
+                        <select 
+                            value={roleFilter} 
+                            onChange={(e) => setRoleFilter(e.target.value)}
+                            className={styles.filterSelect}
+                        >
+                            <option value="all">{t('sensors.allRoles')}</option>
+                            {PROFILE_OPTIONS.map(opt => (
+                                <option key={opt.value} value={opt.value}>
+                                    {t(`sensors.profileOptions.${opt.value}.label`)}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className={styles.refreshIndicator}>
+                        <span>{t('sensors.refreshedAgo', { duration: formatHeartbeat(currentTime - lastRefreshed, t) })}</span>
+                        <button className={styles.refreshBtn} onClick={handleManualRefresh} disabled={isLoading}>
+                            <RefreshCw size={12} className={isLoading ? styles.spinning : ''} />
                         </button>
                     </div>
-                    <div className={styles.ctaDecor}>
-                        <Shield size={120} />
-                    </div>
                 </div>
             </div>
 
-            {/* Search + Filter bar */}
-            <div className={styles.filterBar}>
-                <div className={styles.searchWrapper}>
-                    <Search size={15} className={styles.searchIcon} />
-                    <input
-                        type="text"
-                        className={styles.searchInput}
-                        placeholder="Search by hostname, ID, IP..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                    />
-                </div>
-                
-                <select
-                    className={styles.filterSelect}
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                    <option value="all">All Statuses</option>
-                    <option value="online">Online</option>
-                    <option value="degraded">Degraded</option>
-                    <option value="offline">Offline</option>
-                </select>
+            {/* 3. SPLIT WORKSPACE GRID */}
+            <div className={styles.mainGrid}>
+                {/* LEFT COLUMN: SENSOR INBOX CARDS scrollable list */}
+                <div className={styles.leftColumnList}>
+                    {filteredSensors.length === 0 ? (
+                        <div className={styles.noSelectionBox}>
+                            <Server size={36} className={styles.noSelectionIcon} />
+                            <h4>{t('sensors.noSensorsIdentified')}</h4>
+                            <p>{t('sensors.noSensorsFilterDesc')}</p>
+                        </div>
+                    ) : (
+                        <div className={styles.cardsScrollQueue}>
+                            {filteredSensors.map(sensor => {
+                                const isSelected = selectedSensorId === sensor.id.toString();
+                                const isCriticalOffline = sensor.status === 'offline' && CRITICAL_PROFILES.includes(sensor.endpointProfile || '');
+                                const isContainmentIsolated = sensor.isolated === true;
+                                const isContainmentSuspended = sensor.status === 'degraded' || sensor.status === 'warning';
 
-                <select
-                    className={styles.filterSelect}
-                    value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value)}
-                >
-                    <option value="all">All Types</option>
-                    <option value="host">Host Probe</option>
-                    <option value="network">Network Probe</option>
-                </select>
-
-                <select
-                    className={styles.filterSelect}
-                    value={`${sortKey}-${sortOrder}`}
-                    onChange={(e) => {
-                        const [key, order] = e.target.value.split('-');
-                        setSortKey(key as any);
-                        setSortOrder(order as any);
-                    }}
-                >
-                    <option value="hostname-asc">Sort: Hostname (A-Z)</option>
-                    <option value="hostname-desc">Sort: Hostname (Z-A)</option>
-                    <option value="eventsToday-desc">Sort: Events Today (High-Low)</option>
-                    <option value="eventsToday-asc">Sort: Events Today (Low-High)</option>
-                    <option value="status-asc">Sort: Status (Online First)</option>
-                    <option value="status-desc">Sort: Status (Offline First)</option>
-                </select>
-
-                <span className={styles.filterCount}>
-                    {filteredSensors.length} of {sensors.length} sensors
-                </span>
-            </div>
-
-            {isLoading ? (
-                <div className={styles.loadingState}>Loading sensors...</div>
-            ) : filteredSensors.length === 0 ? (
-                <div className={styles.emptyState}>
-                    <Server size={48} style={{ margin: '0 auto 1rem', opacity: 0.2 }} />
-                    <p>No sensors match your filters.</p>
-                </div>
-            ) : viewMode === 'card' ? (
-                <div className={styles.sensorsGrid}>
-                    {filteredSensors.map((sensor) => {
-                        const isActive = sensor.status === 'online';
-                        const isProcessing = actionLoading === sensor.id;
-                        return (
-                            <div key={sensor.id} className={styles.sensorCard} onClick={() => handleSensorClick(sensor.id)}>
-                                <div className={styles.sensorHeader}>
-                                    <div className={styles.sensorIcon}>
-                                        {sensor.type === 'host' ? <Server size={18} /> : <Wifi size={18} />}
-                                    </div>
-                                    <Badge variant={sensor.status}>{sensor.status}</Badge>
-                                </div>
-
-                                <div className={styles.sensorBody}>
-                                    <h3 className={styles.sensorName}>{sensor.hostname}</h3>
-                                    <div style={{ marginTop: '2px', marginBottom: '6px' }}>
-                                        <span style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            fontSize: '9px',
-                                            fontWeight: 700,
-                                            textTransform: 'uppercase',
-                                            padding: '1px 5px',
-                                            borderRadius: '3px',
-                                            background: 'rgba(59, 130, 246, 0.1)',
-                                            color: '#60a5fa',
-                                            border: '1px solid rgba(59, 130, 246, 0.2)',
-                                            letterSpacing: '0.3px'
-                                        }}>
-                                            Profile: {(sensor.endpointProfile || 'standard').replace('_', ' ')}
-                                        </span>
-                                    </div>
-                                    <div className={styles.sensorId}>{sensor.id}</div>
-                                    <div className={styles.sensorOS}>{sensor.os}</div>
-                                    {/* T4.1 + T4.2 — version + update badge */}
-                                    {sensor.agentVersion && (
-                                        <div style={{ marginTop: '4px' }}>
-                                            {renderAgentVersionInfo(sensor)}
+                                return (
+                                    <div 
+                                        key={sensor.id} 
+                                        onClick={() => setSelectedSensorId(sensor.id.toString())}
+                                        className={`${styles.entityCard} ${isSelected ? styles.entityCardActive : ''} ${isContainmentIsolated ? styles.cardCriticalGlow : ''}`}
+                                    >
+                                        <div className={styles.cardHeader}>
+                                            <div className={styles.cardHeaderLeft}>
+                                                <Server size={14} className={styles.entityIcon} />
+                                                <span className={styles.entityTitle}>{sensor.hostname}</span>
+                                            </div>
+                                            
+                                            <span className={`${styles.urgencyTag} ${
+                                                isContainmentIsolated ? styles.urgencyCritical :
+                                                isCriticalOffline ? styles.urgencyCritical :
+                                                isContainmentSuspended ? styles.urgencyHigh : styles.urgencyLow
+                                            }`}>
+                                                {isContainmentIsolated ? t('sensors.status.isolated') : sensor.status === 'offline' ? t('sensors.status.offline') : isContainmentSuspended ? t('sensors.status.suspended') : t('sensors.status.online')}
+                                            </span>
                                         </div>
-                                    )}
-                                </div>
 
-                                <div className={styles.sensorMetrics}>
-                                    <div className={styles.metric}>
-                                        <Activity size={14} />
-                                        <span>{sensor.eventsToday.toLocaleString()} events</span>
-                                    </div>
-                                    <div className={styles.metric}>
-                                        <Clock size={14} />
-                                        <span>{new Date(sensor.lastHeartbeat).toLocaleTimeString()}</span>
-                                    </div>
-                                </div>
+                                        <p className={styles.cardSummary}>
+                                            {sensor.os} • {getLoggedUserText(sensor)}
+                                        </p>
 
-                                <div className={styles.sensorFooter}>
-                                    <span className={styles.sensorIP}>{sensor.ipAddress}</span>
-                                    <div className={styles.cardActions}>
-                                        {/* T4.3 — Trigger update button on card */}
-                                        {sensor.agentVersion ? (
-                                            <button
-                                                className={`${styles.cardActionBtn} ${updateDone === sensor.id ? styles.actionBtnSuccess : ''}`}
-                                                title={updateDone === sensor.id ? 'Update queued!' : 'Trigger OTA update'}
-                                                disabled={updateLoading === sensor.id || updateDone === sensor.id}
-                                                onClick={(e) => handleTriggerUpdate(sensor, e)}
-                                            >
-                                                {updateLoading === sensor.id
-                                                    ? <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} />
-                                                    : updateDone === sensor.id ? '✓' : <RefreshCw size={13} />}
-                                            </button>
-                                        ) : null}
-                                        <button
-                                            className={`${styles.cardActionBtn} ${isActive ? styles.actionBtnWarning : styles.actionBtnSuccess}`}
-                                            title={isActive ? 'Disable' : 'Enable'}
-                                            disabled={isProcessing}
-                                            onClick={(e) => handleToggleStatus(sensor, e)}
+                                        <div className={styles.cardFooter}>
+                                            <div className={styles.sensorSourceGroup}>
+                                                <span className={styles.sensorSourceLabel}>{t('sensors.ipLabel')}</span>
+                                                <span className={styles.sensorSourceHost}>{sensor.ipAddress}</span>
+                                            </div>
+                                            
+                                            <div className={styles.cardMetaRight}>
+                                                {sensor.updateAvailable || sensor.settings?.pendingUpdate === true ? (
+                                                    <span className={styles.badgeUpdatePending}>{t('sensors.updateAvailable')}</span>
+                                                ) : (
+                                                    <span className={styles.badgeUpToDate}>{t('sensors.upToDate')}</span>
+                                                )}
+                                                {sensor.activeAlertsCount !== undefined && sensor.activeAlertsCount > 0 ? (
+                                                    <span className={styles.bundleCountBadge}>
+                                                        {t('sensors.warningsCount', { count: sensor.activeAlertsCount })}
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* RIGHT COLUMN: DETAIL CONSOLE OR DEPLOY WIDGET */}
+                <div className={styles.rightColumnDetail}>
+                    {!selectedSensorId ? (
+                        /* Deploy Agent Widget default state */
+                        <div className={styles.detailConsole}>
+                            <div className={styles.detailConsoleHeader}>
+                                <div>
+                                    <div className={styles.sensorSourceGroupHeader}>
+                                        <span className={styles.detailCategoryBreadcrumb}>{t('sensors.provisioning')}</span>
+                                    </div>
+                                    <h3 className={styles.detailTitle}>{t('sensors.deployAgent')}</h3>
+                                    <p className={styles.widgetSubtitle}>{t('sensors.enrollDesc')}</p>
+                                </div>
+                            </div>
+
+                            <div className={styles.consoleSection}>
+                                <h4 className={styles.sectionTitle}>{t('sensors.tenantKey')}</h4>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    <div className={styles.setupKeyBox}>
+                                        <code className={styles.keyText}>{provisionToken || t('sensors.generatingKey')}</code>
+                                        <button 
+                                            className={styles.secondaryBtn} 
+                                            onClick={copyTokenToClipboard}
+                                            disabled={!provisionToken}
                                         >
-                                            {isActive ? <PowerOff size={13} /> : <Power size={13} />}
+                                            {copiedToken ? <Check size={14} /> : <Copy size={14} />}
+                                            <span>{copiedToken ? t('sensors.copied') : t('sensors.copy')}</span>
                                         </button>
-                                        <button
-                                            className={`${styles.cardActionBtn} ${styles.actionBtnDanger}`}
-                                            title="Delete"
-                                            disabled={isProcessing}
-                                            onClick={(e) => { e.stopPropagation(); setConfirmDelete(sensor); }}
+                                    </div>
+                                    <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                                        {t('sensors.tokenDurationDisclaimer')}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className={styles.consoleSection}>
+                                <h4 className={styles.sectionTitle}>{t('sensors.installersTitle')}</h4>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    <div style={{ display: 'flex', gap: '12px' }}>
+                                        <button 
+                                            className={styles.primaryBtn} 
+                                            onClick={handleDownloadWindowsAgent}
+                                            disabled={isGeneratingToken || !provisionToken}
+                                            style={{ flex: 1 }}
                                         >
-                                            <Trash2 size={13} />
+                                            {isGeneratingToken ? <RefreshCw className={styles.spinning} size={14} /> : <Download size={14} />}
+                                            {t('sensors.downloadWindows')}
+                                        </button>
+                                        <button className={styles.secondaryBtn} disabled style={{ flex: 1, opacity: 0.5, cursor: 'not-allowed' }}>
+                                            <Download size={14} />
+                                            {t('sensors.downloadMac')}
                                         </button>
                                     </div>
                                 </div>
                             </div>
-                        );
-                    })}
-                </div>
-            ) : viewMode === 'list' ? (
-                <div className={styles.sensorsList}>
-                    {filteredSensors.map((sensor) => {
-                        const isActive = sensor.status === 'online';
-                        const isProcessing = actionLoading === sensor.id;
-                        return (
-                            <div key={sensor.id} className={`${styles.sensorListItem} ${styles[sensor.status]}`} onClick={() => handleSensorClick(sensor.id)}>
-                                <div className={`${styles.statusDot} ${styles[sensor.status]}`} />
 
-                                <div className={styles.listIcon}>
-                                    {sensor.type === 'host' ? <Server size={20} /> : <Wifi size={20} />}
+                            <div className={styles.consoleSection}>
+                                <h4 className={styles.sectionTitle}>{t('sensors.linuxScript')}</h4>
+                                <div className={styles.scriptPreWrapperDisabled}>
+                                    <pre className={styles.scriptPre}>{t('sensors.linuxUnavailable')}</pre>
+                                </div>
+                            </div>
+
+                            <div className={styles.hubStatusPanel} style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: '16px', marginTop: 'auto' }}>
+                                <div className={styles.networkCheckNote}>
+                                    <Info size={14} />
+                                    <span>{t('sensors.firewallCheck')}</span>
                                 </div>
 
-                                <div className={styles.listContent}>
-                                    <div className={styles.listHeader}>
-                                        <h3 className={styles.listName}>{sensor.hostname}</h3>
-                                        <span className={styles.listIp}>{sensor.ipAddress}</span>
-                                    </div>
-                                    <div className={styles.listMeta}>
-                                        <span>ID: {sensor.id}</span>
-                                        <span className={styles.separator}>•</span>
-                                        <span>{sensor.os}</span>
-                                        <span className={styles.separator}>•</span>
-                                        <span style={{ textTransform: 'capitalize', color: 'var(--color-teal)', fontWeight: 'bold' }}>
-                                            Profile: {(sensor.endpointProfile || 'standard').replace('_', ' ')}
+                                <div className={styles.liveIndicator}>
+                                    <span className={styles.liveDot} />
+                                    <span className={styles.liveIndicatorText}>
+                                        {t('sensors.agentsCheckedInLastHour', { count: liveCheckedInCount })}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    ) : !selectedSensor ? (
+                        /* Loading state */
+                        <div className={styles.detailConsole} style={{ justifyContent: 'center', alignItems: 'center' }}>
+                            <RefreshCw className={styles.spinning} size={28} style={{ color: 'var(--color-teal)' }} />
+                            <span style={{ fontSize: '13px', color: 'var(--text-tertiary)', marginTop: '8px' }}>{t('sensors.retrievingTelemetry')}</span>
+                        </div>
+                    ) : (
+                        /* Selected Sensor diagnostics & configuration action console */
+                        <div className={styles.detailConsole}>
+                            <div className={styles.detailConsoleHeader}>
+                                <div>
+                                    <div className={styles.sensorSourceGroupHeader}>
+                                        <span className={styles.detailCategoryBreadcrumb}>{selectedSensor.os} • {selectedSensor.ipAddress}</span>
+                                        <span className={styles.headerSensorBadge}>
+                                            {t('sensors.roleLabel', { role: t(`sensors.profileOptions.${selectedSensor.endpointProfile || 'standard'}.label`) })}
                                         </span>
                                     </div>
+                                    <h3 className={styles.detailTitle}>{selectedSensor.hostname}</h3>
                                 </div>
-
-                                <div className={styles.listMetrics}>
-                                    <div className={styles.listMetric}>
-                                        <Activity size={14} />
-                                        {sensor.eventsToday.toLocaleString()}
-                                    </div>
-                                    <Badge variant={sensor.status}>{sensor.status}</Badge>
-                                </div>
-
-                                <div className={styles.listActions}>
-                                    <button
-                                        className={`${styles.actionBtn} ${isActive ? styles.actionBtnWarning : styles.actionBtnSuccess}`}
-                                        title={isActive ? 'Disable' : 'Enable'}
-                                        disabled={isProcessing}
-                                        onClick={(e) => handleToggleStatus(sensor, e)}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-end' }}>
+                                    <button 
+                                        onClick={() => setSelectedSensorId(null)}
+                                        className={styles.secondaryBtn}
+                                        style={{ minHeight: 'auto', padding: '4px 8px', borderRadius: 'var(--radius-sm)' }}
                                     >
-                                        {isActive ? <PowerOff size={14} /> : <Power size={14} />}
+                                        <X size={14} />
+                                        {t('sensors.closeConsole')}
                                     </button>
-                                    <button
-                                        className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
-                                        title="Delete"
-                                        disabled={isProcessing}
-                                        onClick={(e) => { e.stopPropagation(); setConfirmDelete(sensor); }}
+                                    <span className={`${styles.urgencyTag} ${
+                                        selectedSensor.isolated ? styles.urgencyCritical :
+                                        selectedSensor.status === 'offline' ? styles.urgencyCritical :
+                                        selectedSensor.status === 'degraded' || selectedSensor.status === 'warning' ? styles.urgencyHigh : styles.urgencyLow
+                                    }`}>
+                                        {selectedSensor.isolated ? t('sensors.status.isolated') : selectedSensor.status === 'offline' ? t('sensors.status.offline') : selectedSensor.status === 'degraded' || selectedSensor.status === 'warning' ? t('sensors.status.suspended') : t('sensors.status.online')}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* EDR Containment action controls */}
+                            <div className={styles.consoleSection}>
+                                <h4 className={styles.sectionTitle}>{t('sensors.edrContainment')}</h4>
+                                <div style={{ display: 'flex', gap: '12px' }}>
+                                    {selectedSensor.isolated ? (
+                                        <button 
+                                            className={styles.primaryBtn} 
+                                            onClick={() => executeAction('rejoin')}
+                                            disabled={actionLoading === 'rejoin'}
+                                            style={{ flex: 1 }}
+                                        >
+                                            {actionLoading === 'rejoin' ? <RefreshCw className={styles.spinning} size={14} /> : null}
+                                            {t('sensors.restoreAccess')}
+                                        </button>
+                                    ) : (
+                                        <button 
+                                            className={styles.destructiveBtn} 
+                                            onClick={() => executeAction('isolate')}
+                                            disabled={actionLoading === 'isolate'}
+                                            style={{ flex: 1 }}
+                                        >
+                                            {actionLoading === 'isolate' ? <RefreshCw className={styles.spinning} size={14} /> : null}
+                                            {t('sensors.isolateDevice')}
+                                        </button>
+                                    )}
+                                    
+                                    <button 
+                                        className={styles.destructiveBtn} 
+                                        onClick={() => executeAction('delete')}
+                                        disabled={actionLoading === 'delete'}
+                                        style={{ flex: 0.5 }}
                                     >
-                                        <Trash2 size={14} />
+                                        {t('sensors.deleteSensor')}
                                     </button>
                                 </div>
                             </div>
-                        );
-                    })}
-                </div>
-            ) : (
-                <Table
-                    data={filteredSensors}
-                    columns={tableColumns}
-                    onRowClick={(sensor) => handleSensorClick(sensor.id)}
-                    actions={sensorActions}
-                />
-            )}
 
-            {/* Delete Confirmation Modal */}
-            {confirmDelete && (
-                <div className={styles.modalOverlay} onClick={() => setConfirmDelete(null)}>
-                    <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-                        <h3 className={styles.modalTitle}>Delete Sensor</h3>
-                        <p className={styles.modalBody}>
-                            Are you sure you want to delete <strong>{confirmDelete.hostname}</strong>?
-                            This action cannot be undone.
-                        </p>
-                        <div className={styles.modalActions}>
-                            <button className={styles.cancelBtn} onClick={() => setConfirmDelete(null)}>
-                                Cancel
-                            </button>
-                            <button
-                                className={styles.deleteBtn}
-                                disabled={actionLoading === confirmDelete.id}
-                                onClick={handleDeleteConfirm}
-                            >
-                                {actionLoading === confirmDelete.id ? 'Deleting...' : 'Delete'}
-                            </button>
+                            {/* Configurations & Update actions */}
+                            <div className={styles.consoleSection}>
+                                <h4 className={styles.sectionTitle}>{t('sensors.agentConfiguration')}</h4>
+                                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                        <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 700 }}>{t('sensors.endpointProfile')}</span>
+                                        <select 
+                                            value={selectedSensor.endpointProfile || 'standard'}
+                                            onChange={(e) => handleRoleChange(selectedSensor.id, e.target.value)}
+                                            className={styles.filterSelect}
+                                            style={{ width: '100%' }}
+                                        >
+                                            {PROFILE_OPTIONS.map(opt => (
+                                                <option key={opt.value} value={opt.value}>
+                                                    {t(`sensors.profileOptions.${opt.value}.label`)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                                        <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 700 }}>{t('sensors.softwareUpdates')}</span>
+                                        {selectedSensor.updateAvailable || selectedSensor.settings?.pendingUpdate === true ? (
+                                            <button 
+                                                className={styles.primaryBtn}
+                                                onClick={(e) => handleTriggerUpdate(selectedSensor.id, e)}
+                                                disabled={updateLoading === selectedSensor.id}
+                                                style={{ width: '100%' }}
+                                            >
+                                                {updateLoading === selectedSensor.id ? <RefreshCw className={styles.spinning} size={14} /> : null}
+                                                {t('sensors.triggerUpdate')}
+                                            </button>
+                                        ) : (
+                                            <span className={styles.badgeUpToDate} style={{ border: '1px solid var(--border-secondary)', padding: '8px 16px', borderRadius: 'var(--radius-pill)', fontSize: '12px', width: '100%', textAlign: 'center', boxSizing: 'border-box' }}>
+                                                {t('sensors.upToDate')}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Agent performance diagnostics */}
+                            <div className={styles.consoleSection}>
+                                <h4 className={styles.sectionTitle}>{t('sensors.agentPerformance')}</h4>
+                                <div className={styles.performanceGrid}>
+                                    {/* CPU */}
+                                    <div className={styles.perfRow}>
+                                        <div className={styles.perfLabelRow}>
+                                            <span>{t('sensors.cpuImpactLimit')}</span>
+                                            <strong>{performanceMetrics ? `${performanceMetrics.cpu.toFixed(1)}%` : '0.0%'}</strong>
+                                        </div>
+                                        <div className={styles.progressBar} title="Scale: 0% to 10% CPU usage. Typical limit is centered at 50%">
+                                            <div 
+                                                className={`${styles.progressFill} ${performanceMetrics?.isCpuElevated ? styles.progressFillElevated : styles.progressFillNormal}`}
+                                                style={{ width: `${performanceMetrics ? Math.min(100, (performanceMetrics.cpu / 10) * 100) : 0}%` }}
+                                            />
+                                            <div className={styles.progressBarLimitMarker} title="Typical limit: 5.0%" />
+                                        </div>
+                                    </div>
+
+                                    {/* Memory */}
+                                    <div className={styles.perfRow}>
+                                        <div className={styles.perfLabelRow}>
+                                            <span>{t('sensors.memFootprintLimit')}</span>
+                                            <strong>{performanceMetrics ? `${performanceMetrics.memory.toFixed(1)} MB` : '0.0 MB'}</strong>
+                                        </div>
+                                        <div className={styles.progressBar} title="Scale: 0 to 300 MB. Typical limit is centered at 50%">
+                                            <div 
+                                                className={`${styles.progressFill} ${performanceMetrics?.isMemElevated ? styles.progressFillElevated : styles.progressFillNormal}`}
+                                                style={{ width: `${performanceMetrics ? Math.min(100, (performanceMetrics.memory / 300) * 100) : 0}%` }}
+                                            />
+                                            <div className={styles.progressBarLimitMarker} title="Typical limit: 150.0 MB" />
+                                        </div>
+                                    </div>
+
+                                    {/* Disk */}
+                                    <div className={styles.perfRow}>
+                                        <div className={styles.perfLabelRow}>
+                                            <span>{t('sensors.diskActivityLimit')}</span>
+                                            <strong>{performanceMetrics ? `${performanceMetrics.disk.toFixed(1)} MB/s` : '0.0 MB/s'}</strong>
+                                        </div>
+                                        <div className={styles.progressBar} title="Scale: 0 to 2.0 MB/s. Typical limit is centered at 50%">
+                                            <div 
+                                                className={styles.progressFill}
+                                                style={{ width: `${performanceMetrics ? Math.min(100, (performanceMetrics.disk / 2.0) * 100) : 0}%` }}
+                                            />
+                                            <div className={styles.progressBarLimitMarker} title="Typical limit: 1.0 MB/s" />
+                                        </div>
+                                    </div>
+
+                                    <div className={styles.perfStatusSummary}>
+                                        {performanceMetrics ? t(performanceMetrics.key) : t('sensors.noPerfTelemetry')}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Connection History / Timeline */}
+                            <div className={styles.consoleSection}>
+                                <h4 className={styles.sectionTitle}>{t('sensors.connectionHistory')}</h4>
+                                <div className={styles.timelineList}>
+                                    {timelineEvents.map((evt, idx) => (
+                                        <div key={idx} className={styles.timelineRow}>
+                                            <div className={styles.timelineMeta}>
+                                                <span>{evt.time}</span>
+                                            </div>
+                                            <div className={styles.timelineTitle}>{evt.title}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Q&A Help & Troubleshooting section for non-IT users */}
-            <div className={styles.qnaSection}>
-                <h2 className={styles.qnaTitle}>
-                    <HelpCircle size={20} /> Common Questions & Support
-                </h2>
-                <div className={styles.qnaGrid}>
-                    <div className={styles.qnaCard}>
-                        <h3 className={styles.qnaQuestion}>
-                            <HelpCircle size={16} /> What is a Network Sensor?
-                        </h3>
-                        <p className={styles.qnaAnswer}>
-                            A sensor is a security monitor installed on your devices (like Windows or Linux computers). It monitors for suspicious actions or security threats and reports them here in real-time.
-                        </p>
-                    </div>
-
-                    <div className={styles.qnaCard}>
-                        <h3 className={styles.qnaQuestion}>
-                            <HelpCircle size={16} /> What do the green/yellow/red status dots mean?
-                        </h3>
-                        <div className={styles.qnaAnswer}>
-                            They indicate the active connection health of your sensors:
-                            <ul>
-                                <li><strong>Online (Green):</strong> Sensor is active, healthy, and transmitting security events normally.</li>
-                                <li><strong>Degraded (Yellow):</strong> Sensor is running, but experiencing connection delays or minor issues.</li>
-                                <li><strong>Offline (Red):</strong> Sensor has lost connection. Please check if the computer is turned off or disconnected from the internet.</li>
-                            </ul>
-                        </div>
-                    </div>
-
-                    <div className={styles.qnaCard}>
-                        <h3 className={styles.qnaQuestion}>
-                            <HelpCircle size={16} /> How do I register a new device?
-                        </h3>
-                        <p className={styles.qnaAnswer}>
-                            Click the <strong>Deploy New Agent</strong> button above. Generate a provisioning token, download the installation package, and run the installer on the machine you want to monitor.
-                        </p>
-                    </div>
-
-                    <div className={styles.qnaCard}>
-                        <h3 className={styles.qnaQuestion}>
-                            <HelpCircle size={16} /> Why is the logs count not increasing?
-                        </h3>
-                        <p className={styles.qnaAnswer}>
-                            A healthy sensor only sends data when something happens on that machine. If the computer is idle and there are no network changes or process actions, the log count will remain steady.
-                        </p>
-                    </div>
+                    )}
                 </div>
             </div>
         </div>

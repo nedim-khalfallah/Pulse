@@ -8,8 +8,22 @@ namespace PulseTray
     {
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string AppName = "PulseTray";
-        // Always register the permanent install location, never the extraction/temp folder.
-        private const string PermanentInstallPath = @"C:\ProgramData\MediteraSec\Pulse\PulseTray.exe";
+        private static string GetPermanentInstallPath()
+        {
+            try
+            {
+                using (RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"Software\MediteraSec\Pulse"))
+                {
+                    string? dir = key?.GetValue("InstallDir") as string;
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        return System.IO.Path.Combine(dir, "PulseTray.exe");
+                    }
+                }
+            }
+            catch { }
+            return Application.ExecutablePath;
+        }
 
         public static void Register()
         {
@@ -19,10 +33,8 @@ namespace PulseTray
                 {
                     if (key != null)
                     {
-                        // Use the hardcoded permanent install path so the registry
-                        // key survives reboots regardless of where PulseTray was
-                        // first launched from (e.g. wizard extraction temp folder).
-                        key.SetValue(AppName, $"\"{PermanentInstallPath}\"");
+                        string installPath = GetPermanentInstallPath();
+                        key.SetValue(AppName, $"\"{installPath}\"");
                     }
                 }
             }

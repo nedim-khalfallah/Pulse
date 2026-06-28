@@ -10,11 +10,41 @@
 #include <winhttp.h>
 #include <restartmanager.h>
 #include <vector>
+#include <sddl.h>
+#include <aclapi.h>
 
 #pragma comment(lib, "winhttp.lib")
 #pragma comment(lib, "rstrtmgr.lib")
+#pragma comment(lib, "advapi32.lib")
 
 namespace pulse {
+
+static bool ProtectFileWithDacl(const std::string& path) {
+    const char* dacl_str = "D:P(A;;FA;;;SY)(A;;FA;;;BA)";
+    PSECURITY_DESCRIPTOR psd = nullptr;
+    ULONG sd_size = 0;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(dacl_str, SDDL_REVISION_1, &psd, &sd_size)) {
+        return false;
+    }
+
+    PACL pdacl = nullptr;
+    BOOL dacl_present = FALSE;
+    BOOL dacl_defaulted = FALSE;
+    if (!GetSecurityDescriptorDacl(psd, &dacl_present, &pdacl, &dacl_defaulted)) {
+        LocalFree(psd);
+        return false;
+    }
+
+    DWORD result = SetNamedSecurityInfoA(
+        const_cast<char*>(path.c_str()),
+        SE_FILE_OBJECT,
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, pdacl, nullptr
+    );
+
+    LocalFree(psd);
+    return (result == ERROR_SUCCESS);
+}
 
 static bool SendPostRequest(const std::string& url, const std::string& api_key, const std::string& json_payload) {
     std::wstring wurl(url.begin(), url.end());
@@ -86,6 +116,81 @@ DeceptionManager::~DeceptionManager() {
     Stop();
 }
 
+bool IsInteractiveUserProfile(const std::string& profile_path) {
+    // 1. Skip profiles matching known service account prefixes or locations
+    std::string path_lower = profile_path;
+    for (auto& c : path_lower) c = static_cast<char>(std::tolower(c));
+
+    // Skip if path contains typical service profiles folders
+    if (path_lower.find("serviceprofiles") != std::string::npos ||
+        path_lower.find("system32\\config\\systemprofile") != std::string::npos ||
+        path_lower.find("networkservice") != std::string::npos ||
+        path_lower.find("localservice") != std::string::npos ||
+        path_lower.find("iisapppool") != std::string::npos ||
+        path_lower.find("mssql$") != std::string::npos) {
+        return false;
+    }
+
+    // Extract the folder name to check for typical service user prefixes
+    size_t last_slash = profile_path.find_last_of("\\/");
+    if (last_slash != std::string::npos) {
+        std::string name = path_lower.substr(last_slash + 1);
+        if (name == "networkservice" || name == "localservice" || name == "systemprofile" ||
+            name.rfind("iis", 0) == 0 || name.rfind("mssql", 0) == 0 || name.rfind("sql", 0) == 0) {
+            return false;
+        }
+    }
+
+    // 2. Query registry ProfileList to verify ProfileFlags
+    HKEY hKeyParent = nullptr;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList", 0, KEY_READ, &hKeyParent) != ERROR_SUCCESS) {
+        return true; // Fallback to allowing if we cannot open the registry
+    }
+
+    bool matched = false;
+    bool is_interactive = false;
+
+    char subkey_name[256];
+    DWORD subkey_len = sizeof(subkey_name);
+    DWORD index = 0;
+
+    while (RegEnumKeyExA(hKeyParent, index++, subkey_name, &subkey_len, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS) {
+        subkey_len = sizeof(subkey_name);
+        HKEY hKeySub = nullptr;
+        if (RegOpenKeyExA(hKeyParent, subkey_name, 0, KEY_READ, &hKeySub) == ERROR_SUCCESS) {
+            char image_path[MAX_PATH]{};
+            DWORD image_path_len = sizeof(image_path);
+            DWORD type = 0;
+            if (RegQueryValueExA(hKeySub, "ProfileImagePath", nullptr, &type, reinterpret_cast<LPBYTE>(image_path), &image_path_len) == ERROR_SUCCESS) {
+                // Expand environment variables
+                char expanded_path[MAX_PATH]{};
+                ExpandEnvironmentStringsA(image_path, expanded_path, MAX_PATH);
+
+                std::string expanded_str = expanded_path;
+                for (auto& c : expanded_str) c = static_cast<char>(std::tolower(c));
+
+                // Compare with target profile path
+                if (expanded_str == path_lower) {
+                    matched = true;
+                    DWORD flags = 0;
+                    DWORD flags_len = sizeof(flags);
+                    if (RegQueryValueExA(hKeySub, "ProfileFlags", nullptr, nullptr, reinterpret_cast<LPBYTE>(&flags), &flags_len) == ERROR_SUCCESS) {
+                        is_interactive = (flags == 0);
+                    } else {
+                        is_interactive = true;
+                    }
+                    RegCloseKey(hKeySub);
+                    break;
+                }
+            }
+            RegCloseKey(hKeySub);
+        }
+    }
+
+    RegCloseKey(hKeyParent);
+    return matched ? is_interactive : false;
+}
+
 bool DeceptionManager::Deploy() {
     // 1. Canaries
     std::string public_docs = "C:\\Users\\Public\\Documents";
@@ -128,7 +233,10 @@ bool DeceptionManager::Deploy() {
             if (find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 std::string name = find_data.cFileName;
                 if (name != "." && name != ".." && name != "Public" && name != "Default" && name != "Default User" && name != "All Users") {
-                    target_dirs.push_back("C:\\Users\\" + name);
+                    std::string profile_path = "C:\\Users\\" + name;
+                    if (IsInteractiveUserProfile(profile_path)) {
+                        target_dirs.push_back(profile_path);
+                    }
                 }
             }
         } while (FindNextFileA(hFind, &find_data));
@@ -140,7 +248,10 @@ bool DeceptionManager::Deploy() {
         char user_profile[MAX_PATH]{};
         DWORD len = GetEnvironmentVariableA("USERPROFILE", user_profile, sizeof(user_profile));
         if (len > 0 && len < sizeof(user_profile)) {
-            target_dirs.push_back(std::string(user_profile));
+            std::string profile_path(user_profile);
+            if (IsInteractiveUserProfile(profile_path)) {
+                target_dirs.push_back(profile_path);
+            }
         }
     }
 
@@ -197,11 +308,16 @@ bool DeceptionManager::Deploy() {
         nlohmann::json manifest;
         manifest["canary_files"] = canary_paths_;
         manifest["honey_tokens"] = honey_token_paths_;
-        std::ofstream manifest_file("C:\\ProgramData\\MediteraSec\\Pulse\\deception_manifest.json");
+        std::string manifest_path = "C:\\ProgramData\\MediteraSec\\Pulse\\deception_manifest.json";
+        std::ofstream manifest_file(manifest_path);
         if (manifest_file.is_open()) {
             manifest_file << manifest.dump(4);
             manifest_file.close();
-            WindowsService::LogInfo("[DeceptionManager] Deception manifest written successfully.");
+            if (ProtectFileWithDacl(manifest_path)) {
+                WindowsService::LogInfo("[DeceptionManager] Deception manifest written and secured with DACL successfully.");
+            } else {
+                WindowsService::LogWarning("[DeceptionManager] Deception manifest written but failed to apply DACL. Error: " + std::to_string(GetLastError()));
+            }
         }
     } catch (const std::exception& e) {
         WindowsService::LogError("[DeceptionManager] Failed to write deception manifest: " + std::string(e.what()));
@@ -391,7 +507,17 @@ void DeceptionManager::WatchDirectory(const std::string& dir_path, const std::ve
                                         procName == "searchindexer.exe" ||
                                         procName == "pulseagent.exe" ||
                                         procName == "pulse-watchdog.exe" ||
-                                        procName == "system") {
+                                        procName == "system" ||
+                                        procName == "falcon-sensor.exe" ||
+                                        procName == "sentinelagent.exe" ||
+                                        procName == "sentinelmonitor.exe" ||
+                                        procName == "sophosfs.exe" ||
+                                        procName == "sophosclean.exe" ||
+                                        procName == "sophossps.exe" ||
+                                        procName == "sophoshealth.exe" ||
+                                        procName == "taniumclient.exe" ||
+                                        procName == "veeam.backup.shell.exe" ||
+                                        procName == "veeam.backup.service.exe") {
                                         ignore = true;
                                         WindowsService::LogInfo("[DeceptionManager] Ignoring decoy access from trusted/AV process: " + procName + " (PID: " + std::to_string(targetPid) + ")");
                                     }
@@ -405,7 +531,11 @@ void DeceptionManager::WatchDirectory(const std::string& dir_path, const std::ve
                         WindowsService::LogWarning("[DeceptionManager] Decoy file accessed: " + full_path + " by PID: " + std::to_string(targetPid));
                         ReportAlert(is_honey_token, targetPid, full_path);
                         if (targetPid != 0) {
-                            TerminateProcessId(targetPid, full_path);
+                            if (auto_respond_) {
+                                TerminateProcessId(targetPid, full_path);
+                            } else {
+                                WindowsService::LogInfo("[DeceptionManager] Auto-respond is disabled. PID " + std::to_string(targetPid) + " was not terminated.");
+                            }
                         }
                     }
                 }

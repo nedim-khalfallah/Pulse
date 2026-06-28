@@ -27,6 +27,7 @@ public:
     bool IsRunning() const { return running_; }
     size_t GetDeployedCount() const { return canary_paths_.size() + honey_token_paths_.size(); }
     void ReportAlert(bool is_honey_token, DWORD pid, const std::string& filepath);
+    void SetAutoRespond(bool enabled) { auto_respond_ = enabled; }
 
 private:
     void WatchDirectory(const std::string& dir_path, const std::vector<std::string>& files_to_monitor, bool is_honey_token);
@@ -37,6 +38,7 @@ private:
     std::string agent_id_;
     std::string api_key_;
     std::atomic<bool> running_{ false };
+    std::atomic<bool> auto_respond_{ false };
     std::vector<std::unique_ptr<std::thread>> watch_threads_;
     std::vector<HANDLE> dir_handles_;
     std::mutex handles_mutex_;

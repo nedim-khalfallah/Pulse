@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <optional>
 #include <nlohmann/json.hpp>
 
 namespace pulse {
@@ -104,15 +105,15 @@ struct TcpConnectionEvent {
     std::string protocol = "TCP";
 
     // ML flow features
-    double      duration = 0.0;
-    uint64_t    src_bytes = 0;
-    uint64_t    dst_bytes = 0;
-    uint64_t    src_pkts = 0;
-    uint64_t    dst_pkts = 0;
-    double      pkt_len_mean = 0.0;
-    double      pkt_len_std = 0.0;
-    double      iat_mean = 0.0;
-    double      iat_std = 0.0;
+    std::optional<double>   duration;
+    std::optional<uint64_t> src_bytes;
+    std::optional<uint64_t> dst_bytes;
+    std::optional<uint64_t> src_pkts;
+    std::optional<uint64_t> dst_pkts;
+    std::optional<double>   pkt_len_mean;
+    std::optional<double>   pkt_len_std;
+    std::optional<double>   iat_mean;
+    std::optional<double>   iat_std;
 
     nlohmann::json ToJson() const;
 };

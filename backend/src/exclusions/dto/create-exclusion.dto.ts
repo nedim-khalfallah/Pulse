@@ -33,4 +33,8 @@ export class CreateExclusionDto {
     @IsString()
     @IsOptional()
     source?: string;
+
+    @IsString()
+    @IsOptional()
+    expiresAt?: string | null;
 }

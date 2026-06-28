@@ -151,16 +151,8 @@ void TcpAnalyzer::SnapshotTcpConnections() {
 
             active_flows_[key] = stats;
 
-            // First time seeing it — use small non-zero defaults
-            ev.duration = 0.1;
-            ev.src_bytes = 100;
-            ev.dst_bytes = 100;
-            ev.src_pkts = 2;
-            ev.dst_pkts = 2;
-            ev.pkt_len_mean = 50.0;
-            ev.pkt_len_std = 10.0;
-            ev.iat_mean = 25.0;
-            ev.iat_std = 5.0;
+            // First time seeing it — initialize duration, other ML fields are nullopt
+            ev.duration = 0.0;
         } else {
             FlowStats& stats = it->second;
             stats.last_seen_ms = now_ms;
@@ -186,35 +178,32 @@ void TcpAnalyzer::SnapshotTcpConnections() {
                 uint32_t current_out_segs = rod.SegsOut;
                 uint32_t current_in_segs = rod.SegsIn;
 
+                uint64_t sb = 0;
+                uint64_t db = 0;
+                uint32_t sp = 0;
+                uint32_t dp = 0;
+
                 if (current_out_bytes >= stats.src_bytes_start)
-                    ev.src_bytes = current_out_bytes - stats.src_bytes_start;
+                    sb = current_out_bytes - stats.src_bytes_start;
                 if (current_in_bytes >= stats.dst_bytes_start)
-                    ev.dst_bytes = current_in_bytes - stats.dst_bytes_start;
+                    db = current_in_bytes - stats.dst_bytes_start;
                 if (current_out_segs >= stats.src_pkts_start)
-                    ev.src_pkts = current_out_segs - stats.src_pkts_start;
+                    sp = current_out_segs - stats.src_pkts_start;
                 if (current_in_segs >= stats.dst_pkts_start)
-                    ev.dst_pkts = current_in_segs - stats.dst_pkts_start;
-            } else {
-                // Fallback to estimated values
-                ev.src_bytes = static_cast<uint64_t>(duration * 50) + 100;
-                ev.dst_bytes = static_cast<uint64_t>(duration * 80) + 200;
-                ev.src_pkts = static_cast<uint32_t>(duration * 0.5) + 2;
-                ev.dst_pkts = static_cast<uint32_t>(duration * 0.8) + 2;
+                    dp = current_in_segs - stats.dst_pkts_start;
+
+                ev.src_bytes = sb;
+                ev.dst_bytes = db;
+                ev.src_pkts = sp;
+                ev.dst_pkts = dp;
+
+                uint64_t total_bytes = sb + db;
+                uint64_t total_pkts = sp + dp;
+                if (total_pkts > 0) {
+                    ev.pkt_len_mean = static_cast<double>(total_bytes) / total_pkts;
+                    ev.iat_mean = (duration * 1000.0) / total_pkts;
+                }
             }
-
-            // Ensure non-zero defaults to satisfy ML models
-            if (ev.src_bytes == 0) ev.src_bytes = 100;
-            if (ev.dst_bytes == 0) ev.dst_bytes = 100;
-            if (ev.src_pkts == 0) ev.src_pkts = 2;
-            if (ev.dst_pkts == 0) ev.dst_pkts = 2;
-
-            uint64_t total_bytes = ev.src_bytes + ev.dst_bytes;
-            uint64_t total_pkts = ev.src_pkts + ev.dst_pkts;
-
-            ev.pkt_len_mean = static_cast<double>(total_bytes) / total_pkts;
-            ev.pkt_len_std = 15.0;
-            ev.iat_mean = (duration * 1000.0) / total_pkts;
-            ev.iat_std = 5.0;
         }
 
         std::lock_guard<std::mutex> lk(events_mutex_);

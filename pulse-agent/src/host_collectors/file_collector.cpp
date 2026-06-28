@@ -9,10 +9,12 @@ FileCollector::FileCollector() = default;
 FileCollector::~FileCollector() { Stop(); }
 
 void FileCollector::Start(const std::vector<std::string>& dirs,
-                          const std::vector<std::string>& excludes) {
+                          const std::vector<std::string>& excludes,
+                          int max_pending_events) {
     if (running_) return;
     monitored_dirs_  = dirs;
     exclude_patterns_ = excludes;
+    max_pending_events_ = max_pending_events;
 
     std::string ex_str = "[FileCollector] Excludes loaded: ";
     for (const auto& e : exclude_patterns_) ex_str += e + ", ";
@@ -22,11 +24,10 @@ void FileCollector::Start(const std::vector<std::string>& dirs,
     // Default: monitor common sensitive paths if none specified
     if (monitored_dirs_.empty()) {
         monitored_dirs_ = {
-            "C:\\Windows\\System32",
-            "C:\\Windows\\SysWOW64",
-            "C:\\Program Files",
-            "C:\\Program Files (x86)",
-            "C:\\Users"
+            "C:\\Windows\\System32\\drivers",
+            "C:\\Windows\\System32\\config",
+            "C:\\ProgramData",
+            "C:\\Users\\Public"
         };
     }
 
@@ -191,6 +192,16 @@ void FileCollector::OnFileChange(const std::string& path, DWORD action, DWORD pi
     ev.process_id = pid;
 
     std::lock_guard<std::mutex> lk(events_mutex_);
+    if (pending_events_.size() >= static_cast<size_t>(max_pending_events_)) {
+        pending_events_.erase(pending_events_.begin());
+        static uint64_t last_log_time = 0;
+        uint64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (now - last_log_time >= 60) {
+            WindowsService::LogWarning("[FileCollector] Event queue full. Dropped oldest event.");
+            last_log_time = now;
+        }
+    }
     pending_events_.push_back(ev);
 }
 

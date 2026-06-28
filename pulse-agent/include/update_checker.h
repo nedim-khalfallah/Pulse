@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include <nlohmann/json.hpp>
+
 namespace pulse {
 
 /**
@@ -34,7 +36,12 @@ public:
     // { "command": "update", "version": "...", "download_url": "...", "checksum": "..." }
     bool ApplyCommandUpdate(const std::string& version,
                             const std::string& download_url,
-                            const std::string& checksum);
+                            const std::string& checksum,
+                            const std::string& signature);
+
+    bool ApplyMultiBinaryUpdate(const std::string& version,
+                                const nlohmann::json& binaries,
+                                const std::string& signature);
 
 private:
     std::string agent_id_;

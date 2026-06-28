@@ -200,7 +200,7 @@ namespace PulseTray
         {
             try
             {
-                string configPath = @"C:\ProgramData\MediteraSec\Pulse\agent_config.json";
+                string configPath = @"C:\ProgramData\MediteraSec\Pulse\tray_info.json";
                 if (File.Exists(configPath))
                 {
                     string json = File.ReadAllText(configPath);

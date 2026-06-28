@@ -12,30 +12,40 @@ import {
     Building, CreditCard, Users, Download, Plus, Trash, 
     Loader2, CheckCircle2, XCircle, AlertCircle, Key, RefreshCw,
     HelpCircle, Mail, MapPin, Phone, Shield, FileText, Check, X,
-    ChevronRight, ArrowUpRight
+    ChevronRight, ArrowUpRight, UserPlus, Edit2, Trash2
 } from 'lucide-react';
+import Badge from '@/components/ui/Badge';
+import { useTranslation } from '@/i18n/provider';
 import styles from './settings.module.css';
 
-type TabType = 'org' | 'billing' | 'team' | 'agents';
+type TabType = 'org' | 'billing' | 'users' | 'agents';
 
 export default function SettingsPage() {
     const { user } = useAuth();
+    const { t } = useTranslation();
     const [activeTab, setActiveTab] = useState<TabType>('org');
     
     // Core data states
     const [clientData, setClientData] = useState<any>(null);
     const [invoices, setInvoices] = useState<any[]>([]);
     const [usage, setUsage] = useState<any>(null);
+    const [users, setUsers] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     
-    // Action / Modal / Form states
-    const [inviteEmail, setInviteEmail] = useState('');
-    const [inviteName, setInviteName] = useState('');
-    const [inviteRole, setInviteRole] = useState('user');
-    const [inviteLoading, setInviteLoading] = useState(false);
-    const [inviteMessage, setInviteMessage] = useState({ type: '', text: '' });
+    // User management Modal / Form states
+    const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
+    const [editingUser, setEditingUser] = useState<any | null>(null);
+    const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+    const [actionLoading, setActionLoading] = useState(false);
     
+    const [formEmail, setFormEmail] = useState('');
+    const [formPassword, setFormPassword] = useState('');
+    const [formFullName, setFormFullName] = useState('');
+    const [formRole, setFormRole] = useState('admin');
+    const [formError, setFormError] = useState('');
+
+    // Upgrade/Cancel Modal / Form states
     const [upgradePlan, setUpgradePlan] = useState('business');
     const [upgradeNotes, setUpgradeNotes] = useState('');
     const [upgradeLoading, setUpgradeLoading] = useState(false);
@@ -61,11 +71,11 @@ export default function SettingsPage() {
         const code = newCountryCode.trim().toUpperCase();
         if (!code) return;
         if (code.length !== 2) {
-            alert('Country code must be exactly 2 characters (e.g. TN)');
+            alert(t('settings.geolocation.alerts.lengthError'));
             return;
         }
         if (expectedCountries.includes(code)) {
-            alert('Country code already exists in the list.');
+            alert(t('settings.geolocation.alerts.alreadyExists'));
             return;
         }
         setExpectedCountries([...expectedCountries, code]);
@@ -84,11 +94,11 @@ export default function SettingsPage() {
             await subscriptionService.updateClientSettings(user.clientId, {
                 expectedCountries
             });
-            setSettingsMessage({ type: 'success', text: 'Geolocation settings saved successfully.' });
+            setSettingsMessage({ type: 'success', text: t('settings.geolocation.alerts.saveSuccess') });
             setTimeout(() => setSettingsMessage({ type: '', text: '' }), 4000);
         } catch (err: any) {
-            console.error('Failed to save settings:', err);
-            setSettingsMessage({ type: 'error', text: err.message || 'Failed to save settings.' });
+            console.error(t('settings.errors.saveSettingsFailed'), err);
+            setSettingsMessage({ type: 'error', text: err.message || t('settings.geolocation.alerts.saveError') });
         } finally {
             setSettingsSaveLoading(false);
         }
@@ -108,9 +118,27 @@ export default function SettingsPage() {
             setInvoices(invoiceList);
             setUsage(usageStats);
             setExpectedCountries(client.settings?.expected_countries || ["GB", "US", "DE", "NL", "IE", "FR", "AU", "CA", "SE", "NO", "DK", "FI"]);
+            
+            // Fetch full users list defensively
+            try {
+                const usersList = await usersService.getUsers();
+                setUsers(usersList);
+            } catch (err) {
+                console.error(t('settings.errors.loadUsersFailed'), err);
+                if (client.users) {
+                    setUsers(client.users.map((u: any) => ({
+                        id: u.id,
+                        email: u.email,
+                        username: u.fullName || u.email.split('@')[0],
+                        role: u.role || 'user',
+                        createdAt: u.createdAt,
+                        lastLogin: u.lastLogin
+                    })));
+                }
+            }
         } catch (err: any) {
-            console.error('Failed to load settings data:', err);
-            setError(err?.message || 'Failed to load settings data. Please try again.');
+            console.error(t('settings.errors.loadSettingsFailed'), err);
+            setError(err?.message || t('settings.unexpectedErrorLoading'));
         } finally {
             setLoading(false);
         }
@@ -120,53 +148,91 @@ export default function SettingsPage() {
         fetchData();
     }, [user]);
 
-    // Invite User
-    const handleInviteUser = async (e: React.FormEvent) => {
+    // User management modal actions
+    const openCreate = () => {
+        setFormEmail('');
+        setFormPassword('');
+        setFormFullName('');
+        setFormRole('admin');
+        setFormError('');
+        setEditingUser(null);
+        setModalMode('create');
+    };
+
+    const openEdit = (u: any) => {
+        setFormEmail(u.email);
+        setFormPassword('');
+        setFormFullName(u.fullName || u.username || '');
+        setFormRole(u.role);
+        setFormError('');
+        setEditingUser(u);
+        setModalMode('edit');
+    };
+
+    const closeModal = () => {
+        setModalMode(null);
+        setEditingUser(null);
+        setFormError('');
+    };
+
+    const handleUserSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!inviteEmail) return;
-        setInviteLoading(true);
-        setInviteMessage({ type: '', text: '' });
+        setFormError('');
+        setActionLoading(true);
+
         try {
-            // Check quota
-            if (usage && usage.users_used >= usage.users_max) {
-                throw new Error('User seats quota exceeded. Please upgrade your plan.');
+            if (modalMode === 'create') {
+                if (!formEmail || !formPassword) {
+                    setFormError(t('settings.modals.user.emailPasswordRequired'));
+                    setActionLoading(false);
+                    return;
+                }
+                const newUser = await usersService.createUser({
+                    email: formEmail,
+                    password: formPassword,
+                    fullName: formFullName || undefined,
+                    role: formRole,
+                });
+                setUsers(prev => [newUser, ...prev]);
+            } else if (modalMode === 'edit' && editingUser) {
+                const updated = await usersService.updateUser(editingUser.id, {
+                    fullName: formFullName || undefined,
+                    role: formRole,
+                    email: formEmail !== editingUser.email ? formEmail : undefined,
+                });
+                setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
             }
-            await usersService.createUser({
-                email: inviteEmail,
-                password: 'TempPassword123!', // Temp password requirement
-                fullName: inviteName,
-                role: inviteRole
-            });
-            setInviteMessage({ type: 'success', text: `User ${inviteEmail} invited successfully.` });
-            setInviteEmail('');
-            setInviteName('');
-            await fetchData();
+            closeModal();
+            await fetchData(); // refresh seat quota usage
         } catch (err: any) {
-            setInviteMessage({ type: 'error', text: err?.message || 'Failed to invite user.' });
+            setFormError(err.response?.data?.message || err?.message || t('settings.modals.user.operationFailed'));
         } finally {
-            setInviteLoading(false);
+            setActionLoading(false);
         }
     };
 
-    // Revoke User
-    const handleRevokeUser = async (userId: string, email: string) => {
-        if (!window.confirm(`Are you sure you want to revoke access for ${email}?`)) return;
+    const handleUserDelete = async (userId: string) => {
+        setActionLoading(true);
         try {
             await usersService.deleteUser(userId);
-            await fetchData();
+            setUsers(prev => prev.filter(u => u.id !== userId));
+            setDeleteConfirm(null);
+            await fetchData(); // refresh seat quota usage
         } catch (err: any) {
-            alert(err?.message || 'Failed to revoke user access.');
+            alert(err.response?.data?.message || err?.message || t('settings.users.deleteFailed'));
+        } finally {
+            setActionLoading(false);
         }
     };
 
     // Remove Agent
     const handleRemoveAgent = async (sensorId: number, hostname: string) => {
-        if (!window.confirm(`Are you sure you want to remove the agent on ${hostname}? This will stop active telemetry sync.`)) return;
+        if (!window.confirm(t('settings.agents.decommissionConfirm', { hostname }))) return;
         try {
             await sensorsService.deleteSensor(sensorId);
             await fetchData();
         } catch (err: any) {
-            alert(err?.message || 'Failed to delete sensor.');
+            alert(err?.message || t('settings.agents.decommissionFailed'));
         }
     };
 
@@ -177,14 +243,14 @@ export default function SettingsPage() {
         setUpgradeMessage({ type: '', text: '' });
         try {
             await accountService.requestUpgrade(upgradePlan, upgradeNotes);
-            setUpgradeMessage({ type: 'success', text: 'Upgrade request submitted! Sales will contact you shortly.' });
+            setUpgradeMessage({ type: 'success', text: t('settings.modals.upgrade.successMessage') });
             setUpgradeNotes('');
             setTimeout(() => {
                 setShowUpgradeModal(false);
                 setUpgradeMessage({ type: '', text: '' });
             }, 3000);
         } catch (err: any) {
-            setUpgradeMessage({ type: 'error', text: err?.message || 'Failed to request upgrade.' });
+            setUpgradeMessage({ type: 'error', text: err?.message || t('settings.modals.upgrade.errorMessage') });
         } finally {
             setUpgradeLoading(false);
         }
@@ -197,14 +263,14 @@ export default function SettingsPage() {
         setCancelMessage({ type: '', text: '' });
         try {
             await accountService.requestCancellation(cancelReason);
-            setCancelMessage({ type: 'success', text: 'Cancellation request submitted. Support will contact you shortly.' });
+            setCancelMessage({ type: 'success', text: t('settings.modals.cancel.successMessage') });
             setCancelReason('');
             setTimeout(() => {
                 setShowCancelModal(false);
                 setCancelMessage({ type: '', text: '' });
             }, 3000);
         } catch (err: any) {
-            setCancelMessage({ type: 'error', text: err?.message || 'Failed to submit cancellation request.' });
+            setCancelMessage({ type: 'error', text: err?.message || t('settings.modals.cancel.errorMessage') });
         } finally {
             setCancelLoading(false);
         }
@@ -220,29 +286,35 @@ export default function SettingsPage() {
                 setInstallerExpiry(new Date(data.expiresAt).toLocaleString());
             }
         } catch (err: any) {
-            alert('Failed to generate installer link: ' + (err?.message || 'Unknown error'));
+            alert(t('settings.agents.generateFailed') + (err?.message || 'Unknown error'));
         } finally {
             setInstallerLoading(false);
         }
+    };
+
+    const getRoleBadgeVariant = (role: string) => {
+        if (role === 'superadmin') return 'critical';
+        if (role === 'admin') return 'high';
+        return 'default';
     };
 
     if (loading) {
         return (
             <div className={styles.loadingPage}>
                 <Loader2 className={styles.spinner} size={48} />
-                <p>Loading Workspace Settings...</p>
+                <p>{t('settings.loadingWorkspaceSettings')}</p>
             </div>
         );
     }
 
     if (error || !clientData) {
         return (
-            <div className={styles.page}>
+            <div className={styles.settingsContainer}>
                 <div className={styles.errorBanner}>
                     <AlertCircle size={24} />
                     <div>
-                        <h3>Failed to Load Settings</h3>
-                        <p>{error || 'An unexpected error occurred while loading settings.'}</p>
+                        <h3>{t('settings.failedToLoadSettings')}</h3>
+                        <p>{error || t('settings.unexpectedErrorLoading')}</p>
                     </div>
                 </div>
             </div>
@@ -255,548 +327,519 @@ export default function SettingsPage() {
     const maxSensors = overrides.maxSensors ?? clientData.maxSensors ?? plan.sensors ?? 10;
     const maxUsers = overrides.maxUsers ?? clientData.maxUsers ?? plan.users ?? 5;
     const activeSensors = clientData.sensors?.length || 0;
-    const activeUsers = clientData.users?.length || 0;
+    const activeUsers = users.length || clientData.users?.length || 0;
 
     return (
-        <div className={styles.page}>
+        <div className={styles.settingsContainer}>
             {/* Header */}
-            <div className={styles.header}>
-                <h1 className={styles.title}>Workspace Settings</h1>
-                <p className={styles.subtitle}>
-                    Manage your organization profile, team members, endpoint deployments, and subscription plans
+            <div className={styles.titleContainer}>
+                <h1 className={styles.pageTitle}>{t('settings.pageTitle')}</h1>
+                <p className={styles.pageSubtitle}>
+                    {t('settings.pageSubtitle')}
                 </p>
             </div>
 
-            {/* Main view grid */}
-            <div className={styles.mainLayout}>
-                {/* Sidebar Menu */}
-                <div className={styles.navMenu}>
-                    <button 
-                        className={`${styles.navBtn} ${activeTab === 'org' ? styles.navBtnActive : ''}`}
-                        onClick={() => setActiveTab('org')}
-                    >
-                        <Building size={18} />
-                        <span>Organization Profile</span>
-                    </button>
-                    <button 
-                        className={`${styles.navBtn} ${activeTab === 'billing' ? styles.navBtnActive : ''}`}
-                        onClick={() => setActiveTab('billing')}
-                    >
-                        <CreditCard size={18} />
-                        <span>Subscription & Billing</span>
-                    </button>
-                    <button 
-                        className={`${styles.navBtn} ${activeTab === 'team' ? styles.navBtnActive : ''}`}
-                        onClick={() => setActiveTab('team')}
-                    >
-                        <Users size={18} />
-                        <span>Team Management</span>
-                        {usage && (
-                            <span className={styles.navBadge}>{activeUsers}/{maxUsers}</span>
-                        )}
-                    </button>
-                    <button 
-                        className={`${styles.navBtn} ${activeTab === 'agents' ? styles.navBtnActive : ''}`}
-                        onClick={() => setActiveTab('agents')}
-                    >
-                        <Download size={18} />
-                        <span>Agent Deployment</span>
-                        {usage && (
-                            <span className={styles.navBadge}>{activeSensors}/{maxSensors}</span>
-                        )}
-                    </button>
+            {/* Horizontal Top Tabs */}
+            <div className={styles.topFilterBar}>
+                <div className={styles.statusTabs}>
+                    {(['org', 'billing', 'users', 'agents'] as const).map(tab => (
+                        <button
+                            key={tab}
+                            className={`${styles.tabBtn} ${activeTab === tab ? styles.tabBtnActive : ''}`}
+                            onClick={() => setActiveTab(tab)}
+                        >
+                            {tab === 'org' && t('settings.tabs.org')}
+                            {tab === 'billing' && t('settings.tabs.billing')}
+                            {tab === 'users' && t('settings.tabs.users')}
+                            {tab === 'agents' && t('settings.tabs.agents')}
+                        </button>
+                    ))}
                 </div>
+            </div>
 
-                {/* Tab content area */}
-                <div className={styles.tabContent}>
-                    {/* 1. ORG TAB */}
-                    {activeTab === 'org' && (
-                        <div className={styles.tabStack}>
-                            <div className={styles.card}>
-                                <h2 className={styles.cardTitle}>Organization Profile</h2>
-                                <p className={styles.cardSubtitle}>General organization details registered with VetraGuard</p>
-                                
-                                <div className={styles.orgGrid}>
-                                    <div className={styles.orgLogoSection}>
-                                        <div className={styles.avatarPlaceholder}>
-                                            {clientData.name.charAt(0).toUpperCase()}
-                                        </div>
-                                        <div>
-                                            <h3 className={styles.orgName}>{clientData.name}</h3>
-                                            <p className={styles.orgSlug}>Workspace Slug: <strong className={styles.monospace}>{clientData.slug}</strong></p>
-                                        </div>
+            {/* Tab content area */}
+            <div className={styles.tabContent}>
+                {/* 1. ORG TAB */}
+                {activeTab === 'org' && (
+                    <div className={styles.tabStack}>
+                        <div className={styles.card}>
+                            <h2 className={styles.cardTitle}>{t('settings.org.title')}</h2>
+                            <p className={styles.cardSubtitle}>{t('settings.org.subtitle')}</p>
+                            
+                            <div className={styles.orgGrid}>
+                                <div className={styles.orgLogoSection}>
+                                    <div className={styles.avatarPlaceholder}>
+                                        {clientData.name.charAt(0).toUpperCase()}
                                     </div>
-
-                                    <div className={styles.divider} />
-
-                                    <div className={styles.detailsList}>
-                                        <div className={styles.detailItem}>
-                                            <Mail className={styles.detailIcon} size={16} />
-                                            <div>
-                                                <span className={styles.detailLabel}>Primary Contact Email</span>
-                                                <span className={styles.detailValue}>{clientData.contactEmail || 'Not configured'}</span>
-                                            </div>
-                                        </div>
-                                        <div className={styles.detailItem}>
-                                            <Phone className={styles.detailIcon} size={16} />
-                                            <div>
-                                                <span className={styles.detailLabel}>Contact Phone</span>
-                                                <span className={styles.detailValue}>{clientData.contactPhone || 'Not configured'}</span>
-                                            </div>
-                                        </div>
-                                        <div className={styles.detailItem}>
-                                            <MapPin className={styles.detailIcon} size={16} />
-                                            <div>
-                                                <span className={styles.detailLabel}>Business Address</span>
-                                                <span className={styles.detailValue}>{clientData.address || 'Not configured'}</span>
-                                            </div>
-                                        </div>
-                                        <div className={styles.detailItem}>
-                                            <Key className={styles.detailIcon} size={16} />
-                                            <div>
-                                                <span className={styles.detailLabel}>API Registration Key</span>
-                                                <span className={`${styles.detailValue} ${styles.monospace}`}>{clientData.apiKey || 'None'}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Expected Geolocation Rules */}
-                            <div className={styles.card}>
-                                <h2 className={styles.cardTitle}>Expected Geolocation Rules</h2>
-                                <p className={styles.cardSubtitle}>
-                                    Configure expected 2-letter country codes (ISO 3166-1 alpha-2) for network telemetry. Detections or events to/from countries outside this list will trigger alerts or escalate ML threat scores.
-                                </p>
-                                
-                                <div className={styles.expectedCountriesWidget}>
-                                    <div className={styles.countryBadgesGrid}>
-                                        {expectedCountries.map((code) => (
-                                            <span key={code} className={styles.countryBadge}>
-                                                <span>{code}</span>
-                                                <button 
-                                                    type="button" 
-                                                    className={styles.countryBadgeRemove}
-                                                    onClick={() => handleRemoveCountry(code)}
-                                                >
-                                                    <X size={12} />
-                                                </button>
-                                            </span>
-                                        ))}
-                                    </div>
-
-                                    <div className={styles.addCountryForm}>
-                                        <div className={styles.addCountryInputWrapper}>
-                                            <label className={styles.label}>Add Country Code</label>
-                                            <div style={{ display: 'flex', gap: '8px' }}>
-                                                <input 
-                                                    type="text" 
-                                                    className={styles.input}
-                                                    placeholder="e.g. TN" 
-                                                    maxLength={2}
-                                                    value={newCountryCode}
-                                                    onChange={(e) => setNewCountryCode(e.target.value)}
-                                                />
-                                                <button 
-                                                    type="button" 
-                                                    className="btn btn-secondary"
-                                                    onClick={handleAddCountry}
-                                                    style={{ border: '1px solid var(--border-primary)', padding: '0 16px', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}
-                                                >
-                                                    Add
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {settingsMessage.text && (
-                                        <div className={`${styles.inlineAlert} ${
-                                            settingsMessage.type === 'success' ? styles.alertSuccess : styles.alertError
-                                        }`} style={{ marginTop: '1rem' }}>
-                                            {settingsMessage.type === 'success' ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                                            <span>{settingsMessage.text}</span>
-                                        </div>
-                                    )}
-
-                                    <button 
-                                        type="button" 
-                                        className={`${styles.primaryBtn} ${styles.settingsActionBtn}`}
-                                        disabled={settingsSaveLoading}
-                                        onClick={handleSaveSettings}
-                                        style={{ marginTop: '1.5rem' }}
-                                    >
-                                        {settingsSaveLoading ? <Loader2 className={styles.spin} size={14} /> : <Check size={14} />}
-                                        <span>Save Geolocation Settings</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* 2. SUBSCRIPTION & BILLING TAB */}
-                    {activeTab === 'billing' && (
-                        <div className={styles.tabStack}>
-                            {/* Current Plan status */}
-                            <div className={styles.card}>
-                                <div className={styles.planHeaderBlock}>
                                     <div>
-                                        <h2 className={styles.cardTitle}>Current Subscription</h2>
-                                        <p className={styles.cardSubtitle}>Your current license tier and renewal conditions</p>
-                                    </div>
-                                    <span className={`${styles.statusBadge} ${clientData.isActive ? styles.statusBadgeActive : styles.statusBadgeSuspended}`}>
-                                        {clientData.subscriptionStatus}
-                                    </span>
-                                </div>
-
-                                <div className={styles.planSummaryGrid}>
-                                    <div className={styles.planMetric}>
-                                        <span className={styles.metricLabel}>Plan Level</span>
-                                        <span className={styles.metricValue}>{plan.name || 'Starter'}</span>
-                                    </div>
-                                    <div className={styles.planMetric}>
-                                        <span className={styles.metricLabel}>Cycle</span>
-                                        <span className={styles.metricValue}>{clientData.subscriptionInterval === 'yr' ? 'Yearly' : 'Monthly'}</span>
-                                    </div>
-                                    <div className={styles.planMetric}>
-                                        <span className={styles.metricLabel}>Renewal/Expiry Date</span>
-                                        <span className={styles.metricValue}>
-                                            {clientData.expiresAt ? new Date(clientData.expiresAt).toLocaleDateString() : 'N/A'}
-                                        </span>
+                                        <h3 className={styles.orgName}>{clientData.name}</h3>
+                                        <p className={styles.orgSlug}>{t('settings.org.workspaceSlug')}: <strong className={styles.monospace}>{clientData.slug}</strong></p>
                                     </div>
                                 </div>
 
-                                <div className={styles.buttonGroup}>
-                                    <button 
-                                        className={styles.primaryBtn}
-                                        onClick={() => setShowUpgradeModal(true)}
-                                    >
-                                        <RefreshCw size={14} />
-                                        <span>Request Plan Upgrade</span>
-                                    </button>
-                                    <button 
-                                        className={styles.dangerBtnOutline}
-                                        onClick={() => setShowCancelModal(true)}
-                                    >
-                                        <X size={14} />
-                                        <span>Cancel Subscription</span>
-                                    </button>
+                                <div className={styles.divider} />
+
+                                <div className={styles.detailsList}>
+                                    <div className={styles.detailItem}>
+                                        <Mail className={styles.detailIcon} size={16} />
+                                        <div>
+                                            <span className={styles.detailLabel}>{t('settings.org.primaryContactEmail')}</span>
+                                            <span className={styles.detailValue}>{clientData.contactEmail || t('settings.org.notConfigured')}</span>
+                                        </div>
+                                    </div>
+                                    <div className={styles.detailItem}>
+                                        <Phone className={styles.detailIcon} size={16} />
+                                        <div>
+                                            <span className={styles.detailLabel}>{t('settings.org.contactPhone')}</span>
+                                            <span className={styles.detailValue}>{clientData.contactPhone || t('settings.org.notConfigured')}</span>
+                                        </div>
+                                    </div>
+                                    <div className={styles.detailItem}>
+                                        <MapPin className={styles.detailIcon} size={16} />
+                                        <div>
+                                            <span className={styles.detailLabel}>{t('settings.org.businessAddress')}</span>
+                                            <span className={styles.detailValue}>{clientData.address || t('settings.org.notConfigured')}</span>
+                                        </div>
+                                    </div>
+                                    <div className={styles.detailItem}>
+                                        <Key className={styles.detailIcon} size={16} />
+                                        <div>
+                                            <span className={styles.detailLabel}>{t('settings.org.apiRegistrationKey')}</span>
+                                            <span className={`${styles.detailValue} ${styles.monospace}`}>{clientData.apiKey || t('settings.org.none')}</span>
+                                        </div>
+                                    </div>
                                 </div>
-                            </div>
-
-                            {/* Invoices */}
-                            <div className={styles.card}>
-                                <h2 className={styles.cardTitle}>Billing & Invoices</h2>
-                                <p className={styles.cardSubtitle}>Download PDF billing records from your account history</p>
-
-                                {invoices.length === 0 ? (
-                                    <div className={styles.emptyState}>
-                                        <FileText size={48} className={styles.emptyStateIcon} />
-                                        <p>No invoices generated yet.</p>
-                                    </div>
-                                ) : (
-                                    <div className={styles.tableWrapper}>
-                                        <table className={styles.table}>
-                                            <thead>
-                                                <tr>
-                                                    <th>Invoice ID</th>
-                                                    <th>Date</th>
-                                                    <th>Plan</th>
-                                                    <th>Amount</th>
-                                                    <th>Status</th>
-                                                    <th>Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {invoices.map((inv) => (
-                                                    <tr key={inv.id}>
-                                                        <td className={styles.monospace}>{inv.id}</td>
-                                                        <td>{inv.date}</td>
-                                                        <td>{inv.planName}</td>
-                                                        <td>{inv.amount.toFixed(2)} TND</td>
-                                                        <td>
-                                                            <span className={`${styles.badge} ${
-                                                                inv.status === 'paid' ? styles.badgePaid :
-                                                                inv.status === 'pending' ? styles.badgePending : styles.badgeFailed
-                                                            }`}>
-                                                                {inv.status}
-                                                            </span>
-                                                        </td>
-                                                        <td>
-                                                            <button 
-                                                                className={styles.actionLink}
-                                                                onClick={() => alert(`Downloading Invoice ${inv.id} (PDF)...`)}
-                                                            >
-                                                                <ArrowUpRight size={14} />
-                                                                <span>Download</span>
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
                             </div>
                         </div>
-                    )}
 
-                    {/* 3. TEAM MANAGEMENT TAB */}
-                    {activeTab === 'team' && (
-                        <div className={styles.tabStack}>
-                            {/* Invitation form */}
-                            <div className={styles.card}>
-                                <h2 className={styles.cardTitle}>Invite Team Member</h2>
-                                <p className={styles.cardSubtitle}>Add new administrators or security analysts to your workspace</p>
+                        {/* Expected Geolocation Rules */}
+                        <div className={styles.card}>
+                            <h2 className={styles.cardTitle}>{t('settings.geolocation.title')}</h2>
+                            <p className={styles.cardSubtitle}>
+                                {t('settings.geolocation.subtitle')}
+                            </p>
+                            
+                            <div className={styles.expectedCountriesWidget}>
+                                <div className={styles.countryBadgesGrid}>
+                                    {expectedCountries.map((code) => (
+                                        <span key={code} className={styles.countryBadge}>
+                                            <span>{code}</span>
+                                            <button 
+                                                type="button" 
+                                                className={styles.countryBadgeRemove}
+                                                onClick={() => handleRemoveCountry(code)}
+                                            >
+                                                <X size={12} />
+                                            </button>
+                                        </span>
+                                    ))}
+                                </div>
 
-                                <form onSubmit={handleInviteUser} className={styles.inviteForm}>
-                                    <div className={styles.formRow}>
-                                        <div className={styles.inputGroup}>
-                                            <label className={styles.label}>Full Name</label>
+                                <div className={styles.addCountryForm}>
+                                    <div className={styles.addCountryInputWrapper}>
+                                        <label className={styles.label}>{t('settings.geolocation.addCountryCodeLabel')}</label>
+                                        <div style={{ display: 'flex', gap: '8px' }}>
                                             <input 
                                                 type="text" 
                                                 className={styles.input}
-                                                placeholder="e.g. Salim Ben Ali" 
-                                                value={inviteName}
-                                                onChange={(e) => setInviteName(e.target.value)}
+                                                placeholder={t('settings.geolocation.countryCodePlaceholder')} 
+                                                maxLength={2}
+                                                value={newCountryCode}
+                                                onChange={(e) => setNewCountryCode(e.target.value)}
                                             />
-                                        </div>
-                                        <div className={styles.inputGroup}>
-                                            <label className={styles.label}>Email Address</label>
-                                            <input 
-                                                type="email" 
-                                                className={styles.input}
-                                                required
-                                                placeholder="analyst@organization.com" 
-                                                value={inviteEmail}
-                                                onChange={(e) => setInviteEmail(e.target.value)}
-                                            />
-                                        </div>
-                                        <div className={styles.inputGroup}>
-                                            <label className={styles.label}>Workspace Role</label>
-                                            <select 
-                                                className={styles.select}
-                                                value={inviteRole}
-                                                onChange={(e) => setInviteRole(e.target.value)}
+                                            <button 
+                                                type="button" 
+                                                className={styles.secondaryBtn}
+                                                onClick={handleAddCountry}
                                             >
-                                                <option value="user">Security Analyst</option>
-                                                <option value="admin">Administrator</option>
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    {inviteMessage.text && (
-                                        <div className={`${styles.inlineAlert} ${
-                                            inviteMessage.type === 'success' ? styles.alertSuccess : styles.alertError
-                                        }`}>
-                                            {inviteMessage.type === 'success' ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                                            <span>{inviteMessage.text}</span>
-                                        </div>
-                                    )}
-
-                                    <button 
-                                        type="submit" 
-                                        className={styles.primaryBtn}
-                                        disabled={inviteLoading}
-                                    >
-                                        {inviteLoading ? <Loader2 className={styles.spin} size={14} /> : <Plus size={14} />}
-                                        <span>Send Workspace Invite</span>
-                                    </button>
-                                </form>
-                            </div>
-
-                            {/* Active Users */}
-                            <div className={styles.card}>
-                                <div className={styles.quotaHeaderBlock}>
-                                    <div>
-                                        <h2 className={styles.cardTitle}>Active Seats</h2>
-                                        <p className={styles.cardSubtitle}>Registered accounts currently possessing workspace access</p>
-                                    </div>
-                                    <div className={styles.usageMeter}>
-                                        <span className={styles.meterText}>Seat Quota: <strong>{activeUsers} / {maxUsers}</strong></span>
-                                        <div className={styles.meterBar}>
-                                            <div 
-                                                className={styles.meterFill} 
-                                                style={{ width: `${Math.min(100, (activeUsers / maxUsers) * 100)}%` }}
-                                            />
+                                                {t('settings.geolocation.addButton')}
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
 
+                                {settingsMessage.text && (
+                                    <div className={`${styles.inlineAlert} ${
+                                        settingsMessage.type === 'success' ? styles.alertSuccess : styles.alertError
+                                    }`} style={{ marginTop: '1rem' }}>
+                                        {settingsMessage.type === 'success' ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                                        <span>{settingsMessage.text}</span>
+                                    </div>
+                                )}
+
+                                <button 
+                                    type="button" 
+                                    className={styles.primaryBtn}
+                                    disabled={settingsSaveLoading}
+                                    onClick={handleSaveSettings}
+                                    style={{ marginTop: '1.5rem', alignSelf: 'flex-start' }}
+                                >
+                                    {settingsSaveLoading ? <Loader2 className={styles.spin} size={14} /> : <Check size={14} />}
+                                    <span>{t('settings.geolocation.saveButton')}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* 2. SUBSCRIPTION & BILLING TAB */}
+                {activeTab === 'billing' && (
+                    <div className={styles.tabStack}>
+                        {/* Current Plan status */}
+                        <div className={styles.card}>
+                            <div className={styles.planHeaderBlock}>
+                                <div>
+                                    <h2 className={styles.cardTitle}>{t('settings.billing.currentSubscription')}</h2>
+                                    <p className={styles.cardSubtitle}>{t('settings.billing.subscriptionSubtitle')}</p>
+                                </div>
+                                <span className={`${styles.statusBadge} ${clientData.isActive ? styles.statusBadgeActive : styles.statusBadgeSuspended}`}>
+                                    {clientData.subscriptionStatus ? t('settings.billing.subscriptionStatuses.' + clientData.subscriptionStatus.toLowerCase()) : ''}
+                                </span>
+                            </div>
+
+                            <div className={styles.planSummaryGrid}>
+                                <div className={styles.planMetric}>
+                                    <span className={styles.metricLabel}>{t('settings.billing.planLevel')}</span>
+                                    <span className={styles.metricValue}>
+                                        {t('settings.billing.planNames.' + (plan.name || 'starter').toLowerCase())}
+                                    </span>
+                                </div>
+                                <div className={styles.planMetric}>
+                                    <span className={styles.metricLabel}>{t('settings.billing.cycle')}</span>
+                                    <span className={styles.metricValue}>
+                                        {clientData.subscriptionInterval === 'yr' ? t('settings.billing.yearly') : t('settings.billing.monthly')}
+                                    </span>
+                                </div>
+                                <div className={styles.planMetric}>
+                                    <span className={styles.metricLabel}>{t('settings.billing.renewalOrExpiry')}</span>
+                                    <span className={styles.metricValue}>
+                                        {clientData.expiresAt ? new Date(clientData.expiresAt).toLocaleDateString() : t('settings.billing.na')}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className={styles.buttonGroup}>
+                                <button 
+                                    className={styles.primaryBtn}
+                                    onClick={() => setShowUpgradeModal(true)}
+                                >
+                                    <RefreshCw size={14} />
+                                    <span>{t('settings.billing.requestUpgradeBtn')}</span>
+                                </button>
+                                <button 
+                                    className={styles.dangerBtnOutline}
+                                    onClick={() => setShowCancelModal(true)}
+                                >
+                                    <X size={14} />
+                                    <span>{t('settings.billing.cancelSubscriptionBtn')}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Invoices */}
+                        <div className={styles.card}>
+                            <h2 className={styles.cardTitle}>{t('settings.billing.billingAndInvoices')}</h2>
+                            <p className={styles.cardSubtitle}>{t('settings.billing.billingSubtitle')}</p>
+
+                            {invoices.length === 0 ? (
+                                <div className={styles.emptyState}>
+                                    <FileText size={48} className={styles.emptyStateIcon} />
+                                    <p>{t('settings.billing.noInvoices')}</p>
+                                </div>
+                            ) : (
                                 <div className={styles.tableWrapper}>
                                     <table className={styles.table}>
                                         <thead>
                                             <tr>
-                                                <th>User Name</th>
-                                                <th>Email Address</th>
-                                                <th>Workspace Role</th>
-                                                <th>Status</th>
-                                                <th>Actions</th>
+                                                <th>{t('settings.billing.invoiceId')}</th>
+                                                <th>{t('settings.billing.date')}</th>
+                                                <th>{t('settings.billing.plan')}</th>
+                                                <th>{t('settings.billing.amount')}</th>
+                                                <th>{t('settings.billing.status')}</th>
+                                                <th>{t('settings.billing.actions')}</th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {clientData.users?.map((u: any) => (
-                                                <tr key={u.id}>
-                                                    <td style={{ fontWeight: 500 }}>{u.fullName || 'Unnamed User'}</td>
-                                                    <td>{u.email}</td>
+                                            {invoices.map((inv) => (
+                                                <tr key={inv.id}>
+                                                    <td className={styles.monospace}>{inv.id}</td>
+                                                    <td>{inv.date}</td>
+                                                    <td>{t('settings.billing.planNames.' + (inv.planName || 'starter').toLowerCase())}</td>
+                                                    <td>{t('settings.billing.amountFormat', { amount: inv.amount.toFixed(2) })}</td>
                                                     <td>
                                                         <span className={`${styles.badge} ${
-                                                            u.role === 'admin' ? styles.badgeAdmin : styles.badgeAnalyst
+                                                            inv.status === 'paid' ? styles.badgePaid :
+                                                            inv.status === 'pending' ? styles.badgePending : styles.badgeFailed
                                                         }`}>
-                                                            {u.role || 'user'}
+                                                            {t('settings.billing.invoiceStatuses.' + inv.status)}
                                                         </span>
                                                     </td>
                                                     <td>
-                                                        <span className={styles.activeDot}>Active</span>
-                                                    </td>
-                                                    <td>
-                                                        {u.email !== user?.email ? (
-                                                            <button 
-                                                                className={styles.actionBtnRevoke}
-                                                                title="Revoke dashboard access"
-                                                                onClick={() => handleRevokeUser(u.id, u.email)}
-                                                            >
-                                                                <Trash size={14} />
-                                                                <span>Revoke</span>
-                                                            </button>
-                                                        ) : (
-                                                            <span className={styles.disabledText}>Active Session</span>
-                                                        )}
+                                                        <button 
+                                                            className={styles.actionLink}
+                                                            onClick={() => alert(t('settings.billing.downloadingAlert', { id: inv.id }))}
+                                                        >
+                                                            <ArrowUpRight size={14} />
+                                                            <span>{t('settings.billing.download')}</span>
+                                                        </button>
                                                     </td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
                                 </div>
-                            </div>
+                            )}
                         </div>
-                    )}
+                    </div>
+                )}
 
-                    {/* 4. AGENT DEPLOYMENT TAB */}
-                    {activeTab === 'agents' && (
-                        <div className={styles.tabStack}>
-                            {/* Deployment tools */}
-                            <div className={styles.card}>
-                                <h2 className={styles.cardTitle}>Agent Installation</h2>
-                                <p className={styles.cardSubtitle}>Provision new Windows endpoints securely via dynamic signed links</p>
-
-                                <div className={styles.deploymentActionBlock}>
-                                    <div className={styles.installerCtaBlock}>
-                                        <button 
-                                            className={styles.primaryBtn}
-                                            onClick={handleGenerateInstallerLink}
-                                            disabled={installerLoading}
-                                        >
-                                            {installerLoading ? <Loader2 className={styles.spin} size={14} /> : <Download size={14} />}
-                                            <span>Generate Installer Download Link</span>
-                                        </button>
-                                        <p className={styles.helpText}>
-                                            Creates a 7-day secure download link for installing the unified VetraGuard Pulse agent.
-                                        </p>
-                                    </div>
-
-                                    {installerLink && (
-                                        <div className={styles.installerLinkResult}>
-                                            <div className={styles.inputGroup}>
-                                                <label className={styles.label}>Copy Installer Link</label>
-                                                <div className={styles.copyRow}>
-                                                    <input 
-                                                        type="text" 
-                                                        readOnly 
-                                                        className={`${styles.input} ${styles.monospace}`}
-                                                        value={installerLink} 
-                                                    />
-                                                    <button 
-                                                        className={styles.secondaryBtn}
-                                                        onClick={() => {
-                                                            navigator.clipboard.writeText(installerLink);
-                                                            alert('Link copied to clipboard!');
-                                                        }}
-                                                    >
-                                                        Copy
-                                                    </button>
-                                                </div>
+                {/* 3. USER MANAGEMENT TAB */}
+                {activeTab === 'users' && (
+                    <div className={styles.tabStack}>
+                        <div className={styles.card}>
+                            <div className={styles.quotaHeaderBlock}>
+                                <div>
+                                    <h2 className={styles.cardTitle}>{t('settings.users.title')}</h2>
+                                    <p className={styles.cardSubtitle}>{t('settings.users.subtitle')}</p>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+                                    {usage && (
+                                        <div className={styles.usageMeter}>
+                                            <span className={styles.meterText}>{t('settings.users.seatQuotaLabel')}: <strong>{activeUsers} / {maxUsers}</strong></span>
+                                            <div className={styles.meterBar}>
+                                                <div 
+                                                    className={styles.meterFill} 
+                                                    style={{ width: `${Math.min(100, (activeUsers / maxUsers) * 100)}%` }}
+                                                />
                                             </div>
-                                            {installerExpiry && (
-                                                <p className={styles.expiryDisclaimer}>
-                                                    Link security signature expires on: <strong>{installerExpiry}</strong>
-                                                </p>
-                                            )}
                                         </div>
                                     )}
+                                    <button className={styles.primaryBtn} onClick={openCreate}>
+                                        <UserPlus size={16} />
+                                        <span>{t('settings.users.addUserBtn')}</span>
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* Installed Agents */}
-                            <div className={styles.card}>
-                                <div className={styles.quotaHeaderBlock}>
-                                    <div>
-                                        <h2 className={styles.cardTitle}>Connected Host Devices</h2>
-                                        <p className={styles.cardSubtitle}>Active hardware endpoints running Pulse monitoring</p>
-                                    </div>
-                                    <div className={styles.usageMeter}>
-                                        <span className={styles.meterText}>Endpoints Quota: <strong>{activeSensors} / {maxSensors}</strong></span>
-                                        <div className={styles.meterBar}>
-                                            <div 
-                                                className={styles.meterFill} 
-                                                style={{ width: `${Math.min(100, (activeSensors / maxSensors) * 100)}%` }}
-                                            />
-                                        </div>
-                                    </div>
+                            {users.length === 0 ? (
+                                <div className={styles.emptyState}>
+                                    <Users size={48} className={styles.emptyStateIcon} />
+                                    <p>{t('settings.users.noUsers')}</p>
+                                </div>
+                            ) : (
+                                <div className={styles.tableWrapper}>
+                                    <table className={styles.table}>
+                                        <thead>
+                                            <tr>
+                                                <th>{t('settings.users.table.userName')}</th>
+                                                <th>{t('settings.users.table.emailAddress')}</th>
+                                                <th>{t('settings.users.table.role')}</th>
+                                                <th>{t('settings.users.table.lastLogin')}</th>
+                                                <th>{t('settings.users.table.created')}</th>
+                                                <th>{t('settings.users.table.actions')}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {users.map((u: any) => (
+                                                <tr key={u.id}>
+                                                    <td>
+                                                        <div className={styles.userCell}>
+                                                            <div className={styles.avatar}>
+                                                                {(u.username || u.fullName || u.email).charAt(0).toUpperCase()}
+                                                            </div>
+                                                            <span style={{ fontWeight: 500 }}>{u.fullName || u.username || '—'}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td>{u.email}</td>
+                                                    <td>
+                                                        <Badge variant={getRoleBadgeVariant(u.role)}>
+                                                            {t('settings.users.roles.' + u.role)}
+                                                        </Badge>
+                                                    </td>
+                                                    <td>
+                                                        {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : '—'}
+                                                    </td>
+                                                    <td>
+                                                        {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}
+                                                    </td>
+                                                    <td>
+                                                        <div className={styles.actions}>
+                                                            <button 
+                                                                className={styles.actionBtn}
+                                                                onClick={() => openEdit(u)}
+                                                                title={t('settings.users.editUserTitle')}
+                                                            >
+                                                                <Edit2 size={14} />
+                                                            </button>
+                                                            {u.email !== user?.email ? (
+                                                                <>
+                                                                    {deleteConfirm === u.id ? (
+                                                                        <div className={styles.confirmDelete}>
+                                                                            <span>{t('settings.users.deleteConfirm')}</span>
+                                                                            <button 
+                                                                                className={styles.confirmYes}
+                                                                                onClick={() => handleUserDelete(u.id)}
+                                                                                disabled={actionLoading}
+                                                                            >
+                                                                                <Check size={12} />
+                                                                            </button>
+                                                                            <button 
+                                                                                className={styles.confirmNo}
+                                                                                onClick={() => setDeleteConfirm(null)}
+                                                                            >
+                                                                                <X size={12} />
+                                                                            </button>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <button 
+                                                                            className={styles.actionBtnDelete}
+                                                                            onClick={() => setDeleteConfirm(u.id)}
+                                                                            title={t('settings.users.deleteUserTitle')}
+                                                                        >
+                                                                            <Trash2 size={14} />
+                                                                        </button>
+                                                                    )}
+                                                                </>
+                                                            ) : (
+                                                                <span className={styles.disabledText}>{t('settings.users.activeSession')}</span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* 4. AGENT DEPLOYMENT TAB */}
+                {activeTab === 'agents' && (
+                    <div className={styles.tabStack}>
+                        {/* Deployment tools */}
+                        <div className={styles.card}>
+                            <h2 className={styles.cardTitle}>{t('settings.agents.installationTitle')}</h2>
+                            <p className={styles.cardSubtitle}>{t('settings.agents.installationSubtitle')}</p>
+
+                            <div className={styles.deploymentActionBlock}>
+                                <div className={styles.installerCtaBlock}>
+                                    <button 
+                                        className={styles.primaryBtn}
+                                        onClick={handleGenerateInstallerLink}
+                                        disabled={installerLoading}
+                                        style={{ alignSelf: 'flex-start' }}
+                                    >
+                                        {installerLoading ? <Loader2 className={styles.spin} size={14} /> : <Download size={14} />}
+                                        <span>{t('settings.agents.generateLinkBtn')}</span>
+                                    </button>
+                                    <p className={styles.helpText}>
+                                        {t('settings.agents.installerHelpText')}
+                                    </p>
                                 </div>
 
-                                {clientData.sensors?.length === 0 ? (
-                                    <div className={styles.emptyState}>
-                                        <Shield size={48} className={styles.emptyStateIcon} />
-                                        <p>No devices connected yet. Run the installer to protect your first host.</p>
-                                    </div>
-                                ) : (
-                                    <div className={styles.tableWrapper}>
-                                        <table className={styles.table}>
-                                            <thead>
-                                                <tr>
-                                                    <th>Device Hostname</th>
-                                                    <th>IP Address</th>
-                                                    <th>Operating System</th>
-                                                    <th>Status</th>
-                                                    <th>Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {clientData.sensors?.map((s: any) => (
-                                                    <tr key={s.id}>
-                                                        <td style={{ fontWeight: 500 }}>
-                                                            {s.hostname || 'Unknown Host'}
-                                                        </td>
-                                                        <td className={styles.monospace}>{s.ipAddress || 'N/A'}</td>
-                                                        <td>{s.metadata?.os_name || 'Windows Host'}</td>
-                                                        <td>
-                                                            <span className={`${styles.badge} ${
-                                                                s.status === 'active' ? styles.badgePaid :
-                                                                s.status === 'maintenance' ? styles.badgePending : styles.badgeFailed
-                                                            }`}>
-                                                                {s.status}
-                                                            </span>
-                                                        </td>
-                                                        <td>
-                                                            <button 
-                                                                className={styles.actionBtnDelete}
-                                                                title="Revoke provisioning and uninstall agent"
-                                                                onClick={() => handleRemoveAgent(s.id, s.hostname)}
-                                                            >
-                                                                <Trash size={14} />
-                                                                <span>Decommission</span>
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                                {installerLink && (
+                                    <div className={styles.installerLinkResult}>
+                                        <div className={styles.inputGroup}>
+                                            <label className={styles.label}>{t('settings.agents.copyLinkTitle')}</label>
+                                            <div className={styles.copyRow}>
+                                                <input 
+                                                    type="text" 
+                                                    readOnly 
+                                                    className={`${styles.input} ${styles.monospace}`}
+                                                    value={installerLink} 
+                                                />
+                                                <button 
+                                                    className={styles.secondaryBtn}
+                                                    onClick={() => {
+                                                        navigator.clipboard.writeText(installerLink);
+                                                        alert(t('settings.agents.copiedToClipboard'));
+                                                    }}
+                                                >
+                                                    {t('settings.agents.copyBtn')}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        {installerExpiry && (
+                                            <p className={styles.expiryDisclaimer}>
+                                                {t('settings.agents.expiryTextPrefix')} <strong>{installerExpiry}</strong>
+                                            </p>
+                                        )}
                                     </div>
                                 )}
                             </div>
                         </div>
-                    )}
-                </div>
+
+                        {/* Installed Agents */}
+                        <div className={styles.card}>
+                            <div className={styles.quotaHeaderBlock}>
+                                <div>
+                                    <h2 className={styles.cardTitle}>{t('settings.agents.connectedDevicesTitle')}</h2>
+                                    <p className={styles.cardSubtitle}>{t('settings.agents.connectedDevicesSubtitle')}</p>
+                                </div>
+                                <div className={styles.usageMeter}>
+                                    <span className={styles.meterText}>{t('settings.agents.endpointsQuotaLabel')}: <strong>{activeSensors} / {maxSensors}</strong></span>
+                                    <div className={styles.meterBar}>
+                                        <div 
+                                            className={styles.meterFill} 
+                                            style={{ width: `${Math.min(100, (activeSensors / maxSensors) * 100)}%` }}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {clientData.sensors?.length === 0 ? (
+                                <div className={styles.emptyState}>
+                                    <Shield size={48} className={styles.emptyStateIcon} />
+                                    <p>{t('settings.agents.noDevices')}</p>
+                                </div>
+                            ) : (
+                                <div className={styles.tableWrapper}>
+                                    <table className={styles.table}>
+                                        <thead>
+                                            <tr>
+                                                <th>{t('settings.agents.table.hostname')}</th>
+                                                <th>{t('settings.agents.table.ip')}</th>
+                                                <th>{t('settings.agents.table.os')}</th>
+                                                <th>{t('settings.agents.table.status')}</th>
+                                                <th>{t('settings.agents.table.actions')}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {clientData.sensors?.map((s: any) => (
+                                                <tr key={s.id}>
+                                                    <td style={{ fontWeight: 500 }}>
+                                                        {s.hostname || t('settings.agents.unknownHost')}
+                                                    </td>
+                                                    <td className={styles.monospace}>{s.ipAddress || 'N/A'}</td>
+                                                    <td>{s.metadata?.os_name || t('settings.agents.windowsHost')}</td>
+                                                    <td>
+                                                        <span className={`${styles.badge} ${
+                                                            s.status === 'active' ? styles.badgePaid :
+                                                            s.status === 'maintenance' ? styles.badgePending : styles.badgeFailed
+                                                        }`}>
+                                                            {t('settings.agents.status.' + s.status)}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <button 
+                                                            className={styles.actionBtnDelete}
+                                                            title={t('settings.agents.decommissionTooltip')}
+                                                            onClick={() => handleRemoveAgent(s.id, s.hostname)}
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* MODALS */}
@@ -806,29 +849,29 @@ export default function SettingsPage() {
                 <div className={styles.modalOverlay}>
                     <div className={styles.modal}>
                         <div className={styles.modalHeader}>
-                            <h3>Request Plan Upgrade</h3>
+                            <h3>{t('settings.modals.upgrade.title')}</h3>
                             <button className={styles.closeModalBtn} onClick={() => setShowUpgradeModal(false)}>
                                 <X size={20} />
                             </button>
                         </div>
                         <form onSubmit={handleRequestUpgrade} className={styles.modalForm}>
                             <div className={styles.inputGroup}>
-                                <label className={styles.label}>Select Target Plan</label>
+                                <label className={styles.label}>{t('settings.modals.upgrade.selectPlan')}</label>
                                 <select 
                                     className={styles.select}
                                     value={upgradePlan}
                                     onChange={(e) => setUpgradePlan(e.target.value)}
                                 >
-                                    <option value="business">Business Plan (Up to 25 Devices)</option>
-                                    <option value="enterprise">Enterprise Plan (Unlimited Devices)</option>
+                                    <option value="business">{t('settings.modals.upgrade.businessPlan')}</option>
+                                    <option value="enterprise">{t('settings.modals.upgrade.enterprisePlan')}</option>
                                 </select>
                             </div>
                             <div className={styles.inputGroup}>
-                                <label className={styles.label}>Additional Requirements / Comments</label>
+                                <label className={styles.label}>{t('settings.modals.upgrade.requirementsLabel')}</label>
                                 <textarea 
                                     className={styles.textarea}
                                     rows={4}
-                                    placeholder="Enter details about your fleet growth or cold storage requirements..."
+                                    placeholder={t('settings.modals.upgrade.placeholder')}
                                     value={upgradeNotes}
                                     onChange={(e) => setUpgradeNotes(e.target.value)}
                                 />
@@ -845,11 +888,11 @@ export default function SettingsPage() {
 
                             <div className={styles.modalFooter}>
                                 <button type="button" className={styles.secondaryBtn} onClick={() => setShowUpgradeModal(false)}>
-                                    Cancel
+                                    {t('common.cancel')}
                                 </button>
                                 <button type="submit" className={styles.primaryBtn} disabled={upgradeLoading}>
                                     {upgradeLoading ? <Loader2 className={styles.spin} size={14} /> : null}
-                                    <span>Submit Upgrade Request</span>
+                                    <span>{t('settings.modals.upgrade.submit')}</span>
                                 </button>
                             </div>
                         </form>
@@ -862,7 +905,7 @@ export default function SettingsPage() {
                 <div className={styles.modalOverlay}>
                     <div className={styles.modal}>
                         <div className={styles.modalHeader}>
-                            <h3>Cancel subscription</h3>
+                            <h3>{t('settings.modals.cancel.title')}</h3>
                             <button className={styles.closeModalBtn} onClick={() => setShowCancelModal(false)}>
                                 <X size={20} />
                             </button>
@@ -871,17 +914,17 @@ export default function SettingsPage() {
                             <div className={styles.modalWarningBox}>
                                 <AlertCircle size={20} />
                                 <div>
-                                    <h4>Important Notice</h4>
-                                    <p>Cancelling your plan suspends security monitoring across all agent collectors immediately. Threat logging will cease.</p>
+                                    <h4>{t('settings.modals.cancel.warningTitle')}</h4>
+                                    <p>{t('settings.modals.cancel.warningText')}</p>
                                 </div>
                             </div>
                             <div className={styles.inputGroup}>
-                                <label className={styles.label}>Reason for cancellation</label>
+                                <label className={styles.label}>{t('settings.modals.cancel.reasonLabel')}</label>
                                 <textarea 
                                     className={styles.textarea}
                                     rows={4}
                                     required
-                                    placeholder="Please tell us why you are cancelling. Your feedback is highly valued."
+                                    placeholder={t('settings.modals.cancel.placeholder')}
                                     value={cancelReason}
                                     onChange={(e) => setCancelReason(e.target.value)}
                                 />
@@ -898,11 +941,94 @@ export default function SettingsPage() {
 
                             <div className={styles.modalFooter}>
                                 <button type="button" className={styles.secondaryBtn} onClick={() => setShowCancelModal(false)}>
-                                    Keep Protection
+                                    {t('settings.modals.cancel.keepProtection')}
                                 </button>
                                 <button type="submit" className={styles.dangerBtn} disabled={cancelLoading}>
                                     {cancelLoading ? <Loader2 className={styles.spin} size={14} /> : null}
-                                    <span>Request Cancellation</span>
+                                    <span>{t('settings.modals.cancel.submit')}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* 3. ADD / EDIT USER MODAL */}
+            {modalMode && (
+                <div className={styles.modalOverlay} onClick={closeModal}>
+                    <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+                        <div className={styles.modalHeader}>
+                            <h3>{modalMode === 'create' ? t('settings.modals.user.titleAdd') : t('settings.modals.user.titleEdit')}</h3>
+                            <button className={styles.closeModalBtn} onClick={closeModal}>
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleUserSubmit} className={styles.modalForm}>
+                            {formError && (
+                                <div className={styles.inlineAlert + ' ' + styles.alertError}>
+                                    <AlertCircle size={14} />
+                                    <span>{formError}</span>
+                                </div>
+                            )}
+
+                            <div className={styles.inputGroup}>
+                                <label className={styles.label}>{t('settings.modals.user.fullName')}</label>
+                                <input
+                                    type="text"
+                                    className={styles.input}
+                                    value={formFullName}
+                                    onChange={(e) => setFormFullName(e.target.value)}
+                                    placeholder={t('settings.modals.user.fullNamePlaceholder')}
+                                />
+                            </div>
+
+                            <div className={styles.inputGroup}>
+                                <label className={styles.label}>{t('settings.modals.user.email')}</label>
+                                <input
+                                    type="email"
+                                    className={styles.input}
+                                    value={formEmail}
+                                    onChange={(e) => setFormEmail(e.target.value)}
+                                    placeholder={t('settings.modals.user.emailPlaceholder')}
+                                    required
+                                />
+                            </div>
+
+                            {modalMode === 'create' && (
+                                <div className={styles.inputGroup}>
+                                    <label className={styles.label}>{t('settings.modals.user.password')}</label>
+                                    <input
+                                        type="password"
+                                        className={styles.input}
+                                        value={formPassword}
+                                        onChange={(e) => setFormPassword(e.target.value)}
+                                        placeholder={t('settings.modals.user.passwordPlaceholder')}
+                                        minLength={8}
+                                        required
+                                    />
+                                </div>
+                            )}
+
+                            <div className={styles.inputGroup}>
+                                <label className={styles.label}>{t('settings.modals.user.role')}</label>
+                                <select
+                                    className={styles.select}
+                                    value={formRole}
+                                    onChange={(e) => setFormRole(e.target.value)}
+                                >
+                                    <option value="admin">{t('settings.modals.user.roleAdmin')}</option>
+                                    <option value="viewer">{t('settings.modals.user.roleViewer')}</option>
+                                </select>
+                            </div>
+
+                            <div className={styles.modalFooter}>
+                                <button type="button" className={styles.secondaryBtn} onClick={closeModal}>
+                                    {t('common.cancel')}
+                                </button>
+                                <button type="submit" className={styles.primaryBtn} disabled={actionLoading}>
+                                    {actionLoading ? <Loader2 className={styles.spin} size={14} /> : null}
+                                    <span>{modalMode === 'create' ? t('settings.modals.user.createBtn') : t('settings.modals.user.saveBtn')}</span>
                                 </button>
                             </div>
                         </form>

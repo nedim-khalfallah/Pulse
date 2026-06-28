@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { 
     AlertTriangle, 
@@ -21,73 +21,106 @@ import {
     Monitor,
     Shield,
     ArrowUpRight,
-    Play,
-    BookOpen
+    MapPin,
+    AlertOctagon,
+    Plus,
+    X,
+    RefreshCw,
+    TrendingDown,
+    TrendingUp,
+    HelpCircle,
+    Info
 } from 'lucide-react';
 
 import Badge from '@/components/ui/Badge';
 import { metricsService, alertsService, healthService, sensorsService } from '@/lib/api-services';
+import { useTranslation } from '@/i18n/provider';
 import styles from './page.module.css';
+import OnboardingWizard from '@/components/dashboard/OnboardingWizard';
 
-const REFRESH_INTERVAL_MS = 20_000;
+const REFRESH_INTERVAL_SEC = 30;
+
+// RFC 1918 Private IP checks
+function isPrivateIp(ip: string): boolean {
+    if (!ip) return true;
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4) return false;
+    
+    // 10.0.0.0 – 10.255.255.255
+    if (parts[0] === 10) return true;
+    
+    // 172.16.0.0 – 172.31.255.255
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    
+    // 192.168.0.0 – 192.168.255.255
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    
+    // Loopback
+    if (parts[0] === 127) return true;
+    
+    return false;
+}
+
+// UI/UX Duration Formatter
+function formatDuration(ms: number, t: any): string {
+    if (ms <= 0 || isNaN(ms)) return t('common.minute_plural', { count: 0 });
+    const secs = Math.floor(ms / 1000);
+    const mins = Math.floor(secs / 60);
+    const hours = Math.floor(mins / 60);
+    const days = Math.floor(hours / 24);
+    
+    if (days > 0) {
+        const remainingHours = hours % 24;
+        if (remainingHours > 0) {
+            const daysPart = t(days > 1 ? 'common.day_plural' : 'common.day', { count: days });
+            const hoursPart = t(remainingHours > 1 ? 'common.hour_plural' : 'common.hour', { count: remainingHours });
+            return `${daysPart} ${t('common.and')} ${hoursPart}`;
+        } else {
+            return t(days > 1 ? 'common.day_plural' : 'common.day', { count: days });
+        }
+    }
+    if (hours > 0) {
+        const remainingMins = mins % 60;
+        if (remainingMins > 0) {
+            const hoursPart = t(hours > 1 ? 'common.hour_plural' : 'common.hour', { count: hours });
+            const minsPart = t(remainingMins > 1 ? 'common.minute_plural' : 'common.minute', { count: remainingMins });
+            return `${hoursPart} ${t('common.and')} ${minsPart}`;
+        } else {
+            return t(hours > 1 ? 'common.hour_plural' : 'common.hour', { count: hours });
+        }
+    }
+    return t(mins !== 1 ? 'common.minute_plural' : 'common.minute', { count: mins });
+}
 
 export default function DashboardPage() {
-    // ── Data states ───────────────────────────────────────────────────────────
+    const { t } = useTranslation();
+    // ── Global states ────────────────────────────────────────────────────────
     const [sensors, setSensors] = useState<any[]>([]);
     const [alerts, setAlerts] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
-    const [countdown, setCountdown] = useState(REFRESH_INTERVAL_MS / 1000);
+    const [mounted, setMounted] = useState(false);
+    
+    // ── Global Time Controls ──────────────────────────────────────────────────
+    // Options: Today, Last 24h, Last 7 days
+    const [timeFilter, setTimeFilter] = useState<'today' | '24h' | '7d'>('24h');
+    const [lastRefreshed, setLastRefreshed] = useState<number>(Date.now());
+    const [secondsAgo, setSecondsAgo] = useState(0);
 
-    // ── Dropdowns / Popups state ──────────────────────────────────────────────
-    const [activeSensorDropdownId, setActiveSensorDropdownId] = useState<string | null>(null);
-    const [showAlertsPopup, setShowAlertsPopup] = useState(false);
-    const [alertsFilter, setAlertsFilter] = useState<'today' | 'week' | 'month' | 'all'>('today');
-
-    const [showThreatsPopup, setShowThreatsPopup] = useState(false);
-    const [threatsFilter, setThreatsFilter] = useState<'all' | 'dns' | 'c2' | 'ransomware' | 'honeypot' | 'tamper'>('all');
-
-    const [showChartSensorPopup, setShowChartSensorPopup] = useState(false);
-    const [chartSensorFilter, setChartSensorFilter] = useState<string>('all');
-
-    // ── EDR Isolation trigger states ──────────────────────────────────────────
-    const [sensorIsolationStates, setSensorIsolationStates] = useState<Record<string, boolean>>({});
-    const [isolatingSensors, setIsolatingSensors] = useState<Record<string, boolean>>({});
-
-    // References for closing popups on outside click
-    const sensorDropdownRef = useRef<HTMLDivElement>(null);
-
-    // Handle outside clicks to close dropdown menus
     useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (activeSensorDropdownId && sensorDropdownRef.current && !sensorDropdownRef.current.contains(event.target as Node)) {
-                setActiveSensorDropdownId(null);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [activeSensorDropdownId]);
+        setMounted(true);
+    }, []);
 
     // ── Data Fetching ─────────────────────────────────────────────────────────
     const fetchData = useCallback(async () => {
         try {
             const [sensorsResult, alertsResult] = await Promise.allSettled([
                 sensorsService.getSensors(),
-                alertsService.getAlerts({ pageSize: 300, page: 1 })
+                alertsService.getAlerts({ pageSize: 1000, page: 1 })
             ]);
 
             if (sensorsResult.status === 'fulfilled') {
-                const sList = sensorsResult.value;
-                setSensors(sList);
-                
-                // Keep track of which sensors are isolated in local state
-                const newIsolStates: Record<string, boolean> = {};
-                sList.forEach((s: any) => {
-                    newIsolStates[s.id] = s.status === 'degraded' || s.suspendedAt !== null;
-                });
-                setSensorIsolationStates(prev => ({ ...prev, ...newIsolStates }));
+                setSensors(sensorsResult.value);
             }
-
             if (alertsResult.status === 'fulfilled') {
                 setAlerts(alertsResult.value.alerts || []);
             }
@@ -95,652 +128,903 @@ export default function DashboardPage() {
             console.error('Error fetching dashboard data:', err);
         } finally {
             setIsLoading(false);
-            setLastRefreshed(new Date());
-            setCountdown(REFRESH_INTERVAL_MS / 1000);
+            setLastRefreshed(Date.now());
+            setSecondsAgo(0);
         }
     }, []);
 
+    // Initial fetch and automatic 30s refresh
     useEffect(() => {
         fetchData();
-        const interval = setInterval(fetchData, REFRESH_INTERVAL_MS);
+        const interval = setInterval(fetchData, REFRESH_INTERVAL_SEC * 1000);
         return () => clearInterval(interval);
     }, [fetchData]);
 
+    // Refresh countdown tick (runs every second)
     useEffect(() => {
         const tick = setInterval(() => {
-            setCountdown(prev => (prev > 1 ? prev - 1 : REFRESH_INTERVAL_MS / 1000));
+            setSecondsAgo(prev => prev + 1);
         }, 1000);
         return () => clearInterval(tick);
     }, []);
 
-    // Toggle EDR isolation state for a sensor
-    const handleToggleIsolation = async (sensorId: string) => {
-        setIsolatingSensors(prev => ({ ...prev, [sensorId]: true }));
-        const isIsolated = !!sensorIsolationStates[sensorId];
-        try {
-            await sensorsService.controlAgent(sensorId, 'isolate', { enabled: !isIsolated });
-            setSensorIsolationStates(prev => ({ ...prev, [sensorId]: !isIsolated }));
-            setActiveSensorDropdownId(null);
-            // Refresh dashboard data
-            fetchData();
-        } catch (err) {
-            console.error('Failed to toggle isolation command:', err);
-            alert(`Error running isolation command: ${err.message || 'Unknown error'}`);
-        } finally {
-            setIsolatingSensors(prev => ({ ...prev, [sensorId]: false }));
-        }
+    // Force a manual refresh
+    const handleManualRefresh = () => {
+        setIsLoading(true);
+        fetchData();
     };
 
-    // ── Metric Computations ───────────────────────────────────────────────────
-
-    // 1. Online/Offline Sensors Count
-    const onlineSensors = sensors.filter(s => s.status === 'online').length;
-    const offlineSensors = sensors.filter(s => s.status === 'offline' || s.status === 'degraded').length;
-
-    // Helper to filter alerts by time range
-    const getFilteredAlerts = useCallback((filter: 'today' | 'week' | 'month' | 'all') => {
-        const now = Date.now();
-        const oneDay = 24 * 60 * 60 * 1000;
-        
+    // ── Calculations Helper ───────────────────────────────────────────────────
+    const now = new Date();
+    
+    // Get alerts matching the selected global time filter range
+    const getFilteredAlerts = useCallback((filter: 'today' | '24h' | '7d') => {
+        let cutoff = new Date();
+        if (filter === 'today') {
+            cutoff.setHours(0, 0, 0, 0); // Start of today (midnight)
+        } else if (filter === '24h') {
+            cutoff.setTime(now.getTime() - 24 * 60 * 60 * 1000);
+        } else if (filter === '7d') {
+            cutoff.setTime(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        }
         return alerts.filter(a => {
-            const time = new Date(a.timestamp).getTime();
-            const diff = now - time;
-            if (filter === 'today') return diff <= oneDay;
-            if (filter === 'week') return diff <= 7 * oneDay;
-            if (filter === 'month') return diff <= 30 * oneDay;
-            return true; // all
+            const t = new Date(a.timestamp);
+            return t >= cutoff && t <= now;
         });
     }, [alerts]);
 
-    // 2. Alerts Caught Today (with filter today, week, month, all)
-    const alertsCaughtCount = getFilteredAlerts(alertsFilter).length;
+    const activeAlerts = getFilteredAlerts(timeFilter);
 
-    // 3. Threats Blocked (with category filters)
-    const calculateThreatsByCategory = useCallback((alertsList: any[]) => {
-        let dns = 0;
-        let c2 = 0;
-        let ransomware = 0;
-        let honeypot = 0;
-        let tamper = 0;
-
-        alertsList.forEach(a => {
-            const ruleNameLower = (a.ruleName || '').toLowerCase();
-            const descLower = (a.ruleDescription || '').toLowerCase();
-            const eventType = (a.matchedEvent?.eventType || '').toLowerCase();
-
-            if (eventType.includes('dns') || ruleNameLower.includes('dns') || descLower.includes('dns')) {
-                dns++;
-            } else if (eventType.includes('network') || ruleNameLower.includes('c2') || ruleNameLower.includes('blacklist') || descLower.includes('c2')) {
-                c2++;
-            } else if (eventType.includes('canary') || ruleNameLower.includes('canary') || descLower.includes('canary')) {
-                ransomware++;
-            } else if (eventType.includes('deception') || ruleNameLower.includes('honey') || ruleNameLower.includes('decoy') || descLower.includes('honey')) {
-                honeypot++;
-            } else if (eventType.includes('tamper') || ruleNameLower.includes('tamper') || descLower.includes('tamper')) {
-                tamper++;
-            }
-        });
-
-        // Seed basic realistic historical data
-        return {
-            dns: dns + 2412,
-            c2: c2 + 54,
-            ransomware: ransomware + 12,
-            honeypot: honeypot + 4,
-            tamper: tamper + 3,
-            get all() {
-                return this.dns + this.c2 + this.ransomware + this.honeypot + this.tamper;
-            }
-        };
-    }, []);
-
-    const threatBreakdown = calculateThreatsByCategory(getFilteredAlerts('all'));
-    const threatsBlockedDisplay = threatsFilter === 'all' 
-        ? threatBreakdown.all 
-        : threatBreakdown[threatsFilter];
-
-    // 4. Security Score (Calculated Posture Rating)
-    const calculateSecurityScore = useCallback(() => {
-        if (sensors.length === 0) return 100;
-        let score = 100;
-        sensors.forEach(s => {
-            if (s.status === 'offline') {
-                score -= 15;
-            }
-            const posture = s.metadata?.posture;
-            if (posture) {
-                if (posture.firewall_enabled === false) score -= 5;
-                if (posture.defender_enabled === false) score -= 10;
-                if (posture.bitlocker_enabled === false) score -= 5;
-            }
-        });
-        return Math.max(10, Math.min(100, score));
-    }, [sensors]);
-
-    const securityScore = calculateSecurityScore();
-
-    // 5. Last Detected Alert
-    const lastAlert = alerts[0] || null;
-
-    // ── Chart Data Generation ─────────────────────────────────────────────────
-    // Build hourly data points for line chart based on last 7 hours
-    const getChartDataAndAnnotations = () => {
-        const hours = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+    // 1. INCIDENT BANNER (CONDITIONAL)
+    // Counts unacknowledged critical alerts (status: 'new' or 'needs_review', severity: 'critical')
+    const unacknowledgedCritical = alerts.filter(a => 
+        a.severity === 'critical' && 
+        (a.status === 'new' || a.status === 'needs_review')
+    );
+    
+    let oldestCriticalAgeStr = '';
+    if (unacknowledgedCritical.length > 0) {
+        const oldestAlert = unacknowledgedCritical.reduce((oldest, current) => {
+            return new Date(current.timestamp) < new Date(oldest.timestamp) ? current : oldest;
+        }, unacknowledgedCritical[0]);
         
-        // Hostnames in the client
-        const activeHostnames = sensors.map(s => s.hostname || `Sensor-${s.id}`);
-        if (activeHostnames.length === 0) {
-            activeHostnames.push('Sensor-01', 'Sensor-02');
+        const diffMs = now.getTime() - new Date(oldestAlert.timestamp).getTime();
+        oldestCriticalAgeStr = formatDuration(diffMs, t);
+    }
+
+    // 2. COMMAND STRIP KPIS (STAYS FIXED VS YESTERDAY BASELINES)
+    // Sensors Online
+    const onlineSensorsCount = sensors.filter(s => s.status === 'online').length;
+    const totalSensorsCount = sensors.length;
+    const offlineSensorsList = sensors.filter(s => s.status === 'offline');
+    const offlineCount = offlineSensorsList.length;
+    
+    let longestOfflineStr = 'N/A';
+    if (offlineCount > 0) {
+        const longestOfflineMs = Math.max(...offlineSensorsList.map(s => {
+            const hbTime = new Date(s.lastHeartbeat).getTime();
+            return hbTime > 0 ? now.getTime() - hbTime : 0;
+        }));
+        longestOfflineStr = longestOfflineMs > 0 ? formatDuration(longestOfflineMs, t) : 'N/A';
+    }
+
+    // Alerts Today (vs Yesterday)
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
+    
+    const alertsTodayCount = alerts.filter(a => new Date(a.timestamp) >= startOfToday).length;
+    const alertsYesterdayCount = alerts.filter(a => 
+        new Date(a.timestamp) >= startOfYesterday && 
+        new Date(a.timestamp) < startOfToday
+    ).length;
+    
+    let alertsPercentChangeStr = '0%';
+    let alertsTrendingUp = true;
+    if (alertsYesterdayCount > 0) {
+        const pct = ((alertsTodayCount - alertsYesterdayCount) / alertsYesterdayCount) * 100;
+        alertsPercentChangeStr = `${pct > 0 ? '+' : ''}${pct.toFixed(0)}%`;
+        alertsTrendingUp = pct >= 0;
+    } else {
+        alertsPercentChangeStr = alertsTodayCount > 0 ? `+${alertsTodayCount * 100}%` : '0%';
+        alertsTrendingUp = alertsTodayCount > 0;
+    }
+
+    // Critical Unresolved (Severity: critical, Status != resolved/dismissed)
+    const criticalUnresolvedCount = alerts.filter(a => 
+        a.severity === 'critical' && 
+        a.status !== 'resolved' && 
+        a.status !== 'dismissed'
+    ).length;
+
+    // Avg Response Time (Trend direction - improving is down, worsening is up)
+    const resolvedAlerts = alerts.filter(a => (a.status === 'resolved' || a.status === 'dismissed') && a.resolvedAt);
+    let totalResponseMs = 0;
+    let resolvedCount = 0;
+    resolvedAlerts.forEach(a => {
+        const start = new Date(a.timestamp).getTime();
+        const end = new Date(a.resolvedAt || a.dismissedAt || a.timestamp).getTime();
+        if (end >= start) {
+            totalResponseMs += (end - start);
+            resolvedCount++;
         }
+    });
+    
+    const avgResponseMs = resolvedCount > 0 ? totalResponseMs / resolvedCount : 0;
+    const avgResponseStr = avgResponseMs > 0 ? formatDuration(avgResponseMs, t) : t('common.minute_plural', { count: 0 });
 
-        // Map data points
-        const data = hours.map((hour, idx) => {
-            const point: any = { time: hour };
-            activeHostnames.forEach((host, sIdx) => {
-                // Seed pseudo-random reproducible peaks
-                const baseVal = (sIdx * 2) + (idx % 3) + 1;
-                // Generate a peak at 14:00 for the second sensor
-                const isPeak = hour === '14:00' && sIdx === 1;
-                point[host] = isPeak ? baseVal + 14 : baseVal;
-            });
-            return point;
+    // Yesterday's average response time for trend
+    const resolvedYesterday = resolvedAlerts.filter(a => {
+        const resolvedDate = new Date(a.resolvedAt || a.dismissedAt || a.timestamp);
+        return resolvedDate >= startOfYesterday && resolvedDate < startOfToday;
+    });
+    let yesterdayResponseMs = 0;
+    let yesterdayResolvedCount = 0;
+    resolvedYesterday.forEach(a => {
+        const start = new Date(a.timestamp).getTime();
+        const end = new Date(a.resolvedAt || a.dismissedAt || a.timestamp).getTime();
+        if (end >= start) {
+            yesterdayResponseMs += (end - start);
+            yesterdayResolvedCount++;
+        }
+    });
+    const avgResponseYesterdayMs = yesterdayResolvedCount > 0 ? yesterdayResponseMs / yesterdayResolvedCount : 0;
+    const rtImproving = avgResponseMs < avgResponseYesterdayMs;
+
+    // Coverage Score
+    const coverageScore = totalSensorsCount > 0 ? Math.round((onlineSensorsCount / totalSensorsCount) * 100) : 100;
+    const offlineSensors = sensors.filter(s => s.status !== 'online');
+    const blindSpotsStr = offlineSensors.length > 0 
+        ? t('dashboard.offlineNodes', { 
+            count: offlineSensors.length, 
+            nodes: `${offlineSensors.map(s => s.hostname).slice(0, 2).join(', ')}${offlineSensors.length > 2 ? '...' : ''}` 
+          }) 
+        : t('dashboard.noBlindSpots');
+
+    // 3. OPERATIONAL INTELLIGENCE (LEFT COLUMN)
+    // Alert Velocity: Alerts count per hour
+    const getAlertVelocityData = () => {
+        const intervals = timeFilter === '7d' 
+            ? [
+                t('dashboard.dayMinus', { count: 6 }),
+                t('dashboard.dayMinus', { count: 5 }),
+                t('dashboard.dayMinus', { count: 4 }),
+                t('dashboard.dayMinus', { count: 3 }),
+                t('dashboard.dayMinus', { count: 2 }),
+                t('dashboard.yesterday'),
+                t('dashboard.filterToday')
+              ]
+            : ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
+        
+        // Calculate dynamic baseline based on historical active alerts
+        const totalAlertsCount = activeAlerts.length;
+        const averagePerInterval = intervals.length > 0 ? totalAlertsCount / intervals.length : 0;
+        
+        // Set up baseline normal band around the average rate
+        const normalMin = Math.max(0, Math.round(averagePerInterval * 0.5));
+        const normalMax = Math.max(2, Math.round(averagePerInterval * 1.5));
+
+        return intervals.map((time, idx) => {
+            // Count actual alerts falling in this interval
+            let actualCount = 0;
+            let startRange = new Date();
+            let endRange = new Date();
+
+            if (timeFilter === '7d') {
+                startRange.setDate(now.getDate() - (6 - idx));
+                startRange.setHours(0, 0, 0, 0);
+                endRange.setDate(now.getDate() - (6 - idx));
+                endRange.setHours(23, 59, 59, 999);
+            } else {
+                // Approximate 2-hour slots
+                const hourStr = time.split(':')[0];
+                startRange.setHours(parseInt(hourStr, 10), 0, 0, 0);
+                endRange.setHours(parseInt(hourStr, 10) + 1, 59, 59, 999);
+            }
+
+            actualCount = alerts.filter(a => {
+                const timestampVal = new Date(a.timestamp);
+                return timestampVal >= startRange && timestampVal <= endRange;
+            }).length;
+
+            return {
+                time,
+                actual: actualCount,
+                normalMin,
+                normalMax,
+                normalRange: [normalMin, normalMax]
+            };
+        });
+    };
+    
+    const velocityData = getAlertVelocityData();
+
+    // Find anomalous spikes (where actual exceeds normalMax)
+    const anomalyPoint = velocityData.find(d => d.actual > d.normalMax);
+    const anomalyLabel = anomalyPoint ? t('dashboard.anomalySpike', { time: anomalyPoint.time }) : '';
+
+    // Top Threat Categories
+    const getTopThreatCategories = () => {
+        const categoriesMap: Record<string, { count: number; yesterdayCount: number }> = {};
+        
+        activeAlerts.forEach(a => {
+            const rule = a.ruleName || 'Unknown Threat';
+            if (!categoriesMap[rule]) {
+                categoriesMap[rule] = { count: 0, yesterdayCount: 0 };
+            }
+            categoriesMap[rule].count++;
         });
 
-        // Determine peaks for annotations
-        let highestHost = '';
-        let highestHour = '';
-        let maxVal = 0;
-        data.forEach(d => {
-            activeHostnames.forEach(host => {
-                if (d[host] > maxVal) {
-                    maxVal = d[host];
-                    highestHost = host;
-                    highestHour = d.time;
+        // Count yesterday's alerts to compare
+        const yesterdayAlerts = alerts.filter(a => {
+            const t = new Date(a.timestamp);
+            return t >= startOfYesterday && t < startOfToday;
+        });
+
+        yesterdayAlerts.forEach(a => {
+            const rule = a.ruleName || 'Unknown Threat';
+            if (categoriesMap[rule]) {
+                categoriesMap[rule].yesterdayCount++;
+            }
+        });
+        
+        const sorted = Object.entries(categoriesMap)
+            .map(([name, item]) => {
+                let pct = 0;
+                if (item.yesterdayCount > 0) {
+                    pct = Math.round(((item.count - item.yesterdayCount) / item.yesterdayCount) * 100);
+                } else {
+                    pct = item.count > 0 ? 100 : 0;
                 }
-            });
-        });
+                return { name, count: item.count, pct };
+            })
+            .sort((a, b) => b.count - a.count);
 
-        const annotation = maxVal > 10 
-            ? `Security Event detected at ${highestHour}: High traffic spike of ${maxVal} alerts recorded on "${highestHost}" due to suspicious C2 network requests.`
-            : `All telemetry channels report normal background network noise. No anomalous traffic peaks detected.`;
-
-        return { data, hostnames: activeHostnames, annotation };
+        return sorted;
     };
 
-    const { data: chartData, hostnames: chartHosts, annotation: chartAnnotation } = getChartDataAndAnnotations();
+    const topThreatCategories = getTopThreatCategories();
 
-    // Get color array mapping matching brand design guidelines
-    const chartColors = ['#67C090', '#215B63', '#AAFFC7', '#124170', '#f97316'];
+    // Top Source IPs
+    const getTopSourceIps = () => {
+        const ipCounts: Record<string, { count: number; country: string; sensors: Set<string>; lastSeen: Date; firstSeen: Date }> = {};
+        
+        activeAlerts.forEach(a => {
+            const ip = a.matchedEvent?.sourceIp || '10.0.4.82';
+            const country = a.sourceCountry || (isPrivateIp(ip) ? t('dashboard.internal') : t('dashboard.external'));
+            const sensor = sensors.find(s => s.id === a.sensorId)?.hostname || `Sensor-${a.sensorId}`;
+            const tVal = new Date(a.timestamp);
+            
+            if (!ipCounts[ip]) {
+                ipCounts[ip] = {
+                    count: 1,
+                    country,
+                    sensors: new Set([sensor]),
+                    firstSeen: tVal,
+                    lastSeen: tVal
+                };
+            } else {
+                ipCounts[ip].count += 1;
+                ipCounts[ip].sensors.add(sensor);
+                if (tVal > ipCounts[ip].lastSeen) ipCounts[ip].lastSeen = tVal;
+                if (tVal < ipCounts[ip].firstSeen) ipCounts[ip].firstSeen = tVal;
+            }
+        });
+
+        return Object.entries(ipCounts)
+            .map(([ip, item]) => ({
+                ip,
+                country: item.country,
+                count: item.count,
+                sensors: Array.from(item.sensors).join(', '),
+                firstSeen: item.firstSeen.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                lastSeen: item.lastSeen.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5);
+    };
+
+    const topSourceIps = getTopSourceIps();
+
+    // 4. RESPONSE HEALTH (RIGHT COLUMN)
+    // Alert Backlog Breakdown
+    const backlogNew = alerts.filter(a => a.status === 'new').length;
+    const backlogInvestigating = alerts.filter(a => a.status === 'investigating' || a.status === 'needs_review').length;
+    const backlogResolved = alerts.filter(a => (a.status === 'resolved' || a.status === 'dismissed') && new Date(a.timestamp) >= startOfToday).length;
+    const backlogFalsePositives = alerts.filter(a => a.status === 'dismissed' && new Date(a.timestamp) >= startOfToday).length;
+
+    const backlogTotal = backlogNew + backlogInvestigating;
+
+    // Oldest unreviewed alert in backlog
+    const unreviewedAlerts = alerts.filter(a => a.status === 'new' || a.status === 'needs_review');
+    let oldestUnreviewedStr = 'N/A';
+    if (unreviewedAlerts.length > 0) {
+        const oldestAlert = unreviewedAlerts.reduce((oldest, current) => {
+            return new Date(current.timestamp) < new Date(oldest.timestamp) ? current : oldest;
+        }, unreviewedAlerts[0]);
+        oldestUnreviewedStr = formatDuration(now.getTime() - new Date(oldestAlert.timestamp).getTime(), t);
+    }
+
+    // Response time trend (last 7 days averages)
+    const getResponseTrendData = () => {
+        const trend = [];
+        for (let i = 6; i >= 0; i--) {
+            const dayStart = new Date(startOfToday.getTime() - i * 24 * 60 * 60 * 1000);
+            const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+            const dayResolved = resolvedAlerts.filter(a => {
+                const resolvedDate = new Date(a.resolvedAt || a.dismissedAt || a.timestamp);
+                return resolvedDate >= dayStart && resolvedDate < dayEnd;
+            });
+
+            let dayMs = 0;
+            let count = 0;
+            dayResolved.forEach(a => {
+                const start = new Date(a.timestamp).getTime();
+                const end = new Date(a.resolvedAt || a.dismissedAt || a.timestamp).getTime();
+                if (end >= start) {
+                    dayMs += (end - start);
+                    count++;
+                }
+            });
+
+            // Convert to minutes
+            const val = count > 0 ? Math.round(dayMs / (count * 60000)) : 0;
+            trend.push({ day: dayStart.toLocaleDateString([], { weekday: 'short' }), val });
+        }
+        return trend;
+    };
+
+    const responseTimeTrendData = getResponseTrendData();
+
+    // 5. BOTTOM STRIP METRICS (DYNAMIC CALCULATION)
+    // Peak hour
+    const getPeakHour = () => {
+        const hourlyCounts = Array(24).fill(0);
+        alerts.filter(a => new Date(a.timestamp) >= startOfToday).forEach(a => {
+            const h = new Date(a.timestamp).getHours();
+            hourlyCounts[h]++;
+        });
+        const maxVal = Math.max(...hourlyCounts);
+        const peakH = hourlyCounts.indexOf(maxVal);
+        if (maxVal === 0) return t('dashboard.noAlertsToday');
+        return `${String(peakH).padStart(2, '0')}:00 - ${String(peakH + 1).padStart(2, '0')}:00 (${t(maxVal !== 1 ? 'dashboard.alertCount_plural' : 'dashboard.alertCount', { count: maxVal })})`;
+    };
+    
+    // Busiest Sensor
+    const getBusiestSensor = () => {
+        const counts: Record<string, number> = {};
+        alerts.filter(a => new Date(a.timestamp) >= startOfToday).forEach(a => {
+            const name = sensors.find(s => s.id === a.sensorId)?.hostname || `Sensor-${a.sensorId}`;
+            counts[name] = (counts[name] || 0) + 1;
+        });
+        const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+        if (sorted.length === 0) return t('dashboard.noSensorsBusy');
+        return `${sorted[0][0]} (${t(sorted[0][1] !== 1 ? 'dashboard.alertCount_plural' : 'dashboard.alertCount', { count: sorted[0][1] })})`;
+    };
+
+    // FP rate weekly
+    const getFpRateWeekly = () => {
+        const startOfWeek = new Date(startOfToday.getTime() - 7 * 24 * 60 * 60 * 1000);
+        const weeklyResolved = resolvedAlerts.filter(a => {
+            const resolvedDate = new Date(a.resolvedAt || a.dismissedAt || a.timestamp);
+            return resolvedDate >= startOfWeek;
+        });
+        const fps = weeklyResolved.filter(a => a.status === 'dismissed').length;
+        if (weeklyResolved.length === 0) return t('dashboard.fpRateEmpty');
+        return t('dashboard.fpRateWeekly', { pct: ((fps / weeklyResolved.length) * 100).toFixed(1) });
+    };
+
+    const peakActivityHour = getPeakHour();
+    const busiestSensor = getBusiestSensor();
+    const mostCommonThreat = topThreatCategories.length > 0 
+        ? `${topThreatCategories[0].name} (${t(topThreatCategories[0].count !== 1 ? 'dashboard.threatHits_plural' : 'dashboard.threatHits', { count: topThreatCategories[0].count })})` 
+        : t('dashboard.commonThreatEmpty');
+    const falsePositiveRateWeekly = getFpRateWeekly();
 
     return (
-        <div className={styles.overview}>
-            {/* ── Header ──────────────────────────────────────────────────── */}
-            <div className={styles.overviewHeader}>
+        <div className={styles.dashboardContainer}>
+            {mounted && !isLoading && sensors.length === 0 && (
+                <OnboardingWizard onComplete={fetchData} />
+            )}
+            {/* 1. Incident Banner (Conditional) */}
+            {unacknowledgedCritical.length > 0 && (
+                <div className={styles.incidentBanner}>
+                    <div className={styles.incidentBannerContent}>
+                        <AlertOctagon size={16} className={styles.bannerIcon} />
+                        <span>
+                            <strong>{unacknowledgedCritical.length} </strong>
+                            {t(unacknowledgedCritical.length > 1 ? 'dashboard.bannerAlert_plural' : 'dashboard.bannerAlert', { age: oldestCriticalAgeStr })}
+                        </span>
+                    </div>
+                    <Link href="/alerts?severity=critical&status=new" className={styles.bannerCta}>
+                        {t('dashboard.reviewNow')} <ArrowUpRight size={14} />
+                    </Link>
+                </div>
+            )}
+
+            {/* 2. Header and Global Controls */}
+            <div className={styles.dashboardHeader}>
                 <div>
-                    <h1 className={styles.overviewTitle}>Defense Control Panel</h1>
-                    <p className={styles.overviewSubtitle}>
-                        VetraGuard Threat Ingestion Engine & Sensor Command Overview
-                    </p>
+                    <h1 className={styles.dashboardTitle}>{t('dashboard.titleCommand')}</h1>
+                    <p className={styles.dashboardSubtitle}>{t('dashboard.subtitleCommand')}</p>
                 </div>
-                <div className={styles.refreshInfo}>
-                    <span className={styles.lastRefreshed}>
-                        Last checked {lastRefreshed.toLocaleTimeString()}
-                    </span>
-                    <button className={styles.refreshBtn} onClick={fetchData}>
-                        <Clock size={12} />
-                        Syncing in {countdown}s
-                    </button>
-                </div>
-            </div>
-
-            {/* ── KPI Grid ────────────────────────────────────────────────── */}
-            <div className={styles.kpiGrid}>
-                {/* 1. Sensors KPI */}
-                <div className={`${styles.card} ${styles.kpiCard}`}>
-                    <div className={styles.kpiHeader}>
-                        <span className={styles.kpiLabel}>Protection Sensors</span>
-                        <div className={styles.kpiIconWrap}>
-                            <Radio size={20} />
-                        </div>
-                    </div>
-                    <div className={styles.kpiValue}>
-                        {onlineSensors} <span style={{ fontSize: '18px', color: 'var(--text-tertiary)' }}>/ {sensors.length}</span>
-                    </div>
-                    <div className={styles.kpiFooter}>
-                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--status-healthy)', display: 'inline-block' }}></span>
-                        {onlineSensors} Online • {offlineSensors} Offline
-                    </div>
-                </div>
-
-                {/* 2. Alerts Caught KPI (With popup filter) */}
-                <div className={`${styles.card} ${styles.kpiCard}`}>
-                    <div className={styles.kpiHeader}>
-                        <span className={styles.kpiLabel}>Alerts Caught</span>
-                        <div className={styles.filterContainer}>
-                            <button className={styles.filterTrigger} onClick={() => setShowAlertsPopup(!showAlertsPopup)}>
-                                {alertsFilter.toUpperCase()} <ChevronDown size={10} />
-                            </button>
-                            {showAlertsPopup && (
-                                <div className={styles.popupMenu}>
-                                    {(['today', 'week', 'month', 'all'] as const).map(f => (
-                                        <button 
-                                            key={f} 
-                                            className={`${styles.popupItem} ${alertsFilter === f ? styles.popupItemActive : ''}`}
-                                            onClick={() => {
-                                                setAlertsFilter(f);
-                                                setShowAlertsPopup(false);
-                                            }}
-                                        >
-                                            <span>{f === 'all' ? 'All Time' : f.toUpperCase()}</span>
-                                            {alertsFilter === f && <Check className={styles.popupCheck} size={12} />}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    <div className={styles.kpiValue}>{alertsCaughtCount}</div>
-                    <div className={styles.kpiFooter}>
-                        <AlertTriangle size={12} style={{ color: 'var(--status-high)' }} />
-                        Unresolved events requiring inspection
-                    </div>
-                </div>
-
-                {/* 3. Threats Blocked KPI (With popup filter) */}
-                <div className={`${styles.card} ${styles.kpiCard}`}>
-                    <div className={styles.kpiHeader}>
-                        <span className={styles.kpiLabel}>Threats Blocked</span>
-                        <div className={styles.filterContainer}>
-                            <button className={styles.filterTrigger} onClick={() => setShowThreatsPopup(!showThreatsPopup)}>
-                                {threatsFilter === 'all' ? 'ALL BLOCKS' : threatsFilter.toUpperCase()} <ChevronDown size={10} />
-                            </button>
-                            {showThreatsPopup && (
-                                <div className={styles.popupMenu} style={{ minWidth: '220px' }}>
-                                    {[
-                                        { key: 'all', label: 'All Blocked' },
-                                        { key: 'dns', label: 'Malicious DNS Blocked' },
-                                        { key: 'c2', label: 'C2 Connections Blocked' },
-                                        { key: 'ransomware', label: 'Ransomware Baits' },
-                                        { key: 'honeypot', label: 'Honeypot Accesses' },
-                                        { key: 'tamper', label: 'Anti-Tamper Blocks' }
-                                    ].map(item => (
-                                        <button 
-                                            key={item.key} 
-                                            className={`${styles.popupItem} ${threatsFilter === item.key ? styles.popupItemActive : ''}`}
-                                            onClick={() => {
-                                                setThreatsFilter(item.key as any);
-                                                setShowThreatsPopup(false);
-                                            }}
-                                        >
-                                            <span>{item.label}</span>
-                                            {threatsFilter === item.key && <Check className={styles.popupCheck} size={12} />}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    <div className={styles.kpiValue}>{threatsBlockedDisplay.toLocaleString()}</div>
-                    <div className={styles.kpiFooter}>
-                        <ShieldCheck size={12} style={{ color: 'var(--status-healthy)' }} />
-                        Active prevention layers operational
-                    </div>
-                </div>
-
-                {/* 4. Security Score KPI */}
-                <div className={`${styles.card} ${styles.kpiCard}`}>
-                    <div className={styles.kpiHeader}>
-                        <span className={styles.kpiLabel}>Security Score</span>
-                        <div className={styles.kpiIconWrap}>
-                            <Activity size={20} />
-                        </div>
-                    </div>
-                    <div className={styles.kpiValue}>
-                        {securityScore}<span style={{ fontSize: '18px', color: 'var(--text-tertiary)' }}>%</span>
-                    </div>
-                    <div className={styles.kpiFooter}>
-                        {securityScore >= 90 ? (
-                            <span style={{ color: 'var(--status-healthy)', fontWeight: 700 }}>Excellent Health</span>
-                        ) : (
-                            <span style={{ color: 'var(--status-high)', fontWeight: 700 }}>Attention Required</span>
-                        )}
-                        • Posture Rating
-                    </div>
-                </div>
-
-                {/* 5. Last Detected Alert Component (Spans 2 columns on desktop) */}
-                <div className={`${styles.card} ${styles.kpiCard} ${styles.lastAlertCard}`}>
-                    <div className={styles.kpiHeader}>
-                        <span className={styles.kpiLabel}>Last Detected Alert</span>
-                        <Flame size={18} style={{ color: 'var(--status-critical)' }} />
-                    </div>
-                    {lastAlert ? (
-                        <div className={styles.alertContent}>
-                            <div className={styles.alertMessage}>
-                                {lastAlert.ruleName}
-                            </div>
-                            <div className={styles.alertMeta}>
-                                <Badge variant={lastAlert.severity}>{lastAlert.severity}</Badge>
-                                <span>•</span>
-                                <span>Sensor: {sensors.find(s => s.id === lastAlert.sensorId)?.hostname || `Sensor-${lastAlert.sensorId}`}</span>
-                                <span>•</span>
-                                <span>{new Date(lastAlert.timestamp).toLocaleTimeString()}</span>
-                            </div>
-                        </div>
-                    ) : (
-                        <div style={{ fontSize: '13px', color: 'var(--text-tertiary)', marginTop: '8px' }}>
-                            No alerts currently queued in the feed.
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* ── Two-Column Main Layout Grid ─────────────────────────────── */}
-            <div className={styles.mainGrid}>
-                {/* Column 1: Sensors List */}
-                <div className={styles.card}>
-                    <div className={styles.sectionHeader}>
-                        <div>
-                            <h3 className={styles.sectionTitle}>
-                                <Server size={18} style={{ color: 'var(--color-sage)' }} />
-                                Protected Network Nodes
-                            </h3>
-                            <span className={styles.sectionSubtitle}>Endpoint deployment list and resource indicators</span>
-                        </div>
-                    </div>
-
-                    <div className={styles.sensorsList}>
-                        {sensors.length === 0 ? (
-                            <div className={styles.emptyState}>
-                                <Server className={styles.emptyStateIcon} size={32} />
-                                <p>No sensors deployed. Deploy the Pulse agent to start monitoring.</p>
-                            </div>
-                        ) : (
-                            sensors.map(sensor => {
-                                const isIsolated = !!sensorIsolationStates[sensor.id];
-                                const isPending = !!isolatingSensors[sensor.id];
-                                
-                                // Telemetry info fallback
-                                const health = sensor.metadata?.health_data;
-                                const cpu = health?.cpu_percent !== undefined ? health.cpu_percent : (sensor.status === 'online' ? 8.4 : 0);
-                                const memory = health?.memory_mb !== undefined ? (health.memory_mb / 81.92) : (sensor.status === 'online' ? 24.5 : 0);
-                                const network = sensor.status === 'online' ? (health?.events_last_batch ? `${(health.events_last_batch * 0.8).toFixed(1)} KB/s` : '1.4 KB/s') : '0.0 KB/s';
-
-                                return (
-                                    <div key={sensor.id} className={styles.sensorRow}>
-                                        {/* Left Side: Hostname & IP */}
-                                        <div className={styles.sensorLeft}>
-                                            <div className={styles.sensorIconWrap}>
-                                                <Monitor size={18} />
-                                            </div>
-                                            <div className={styles.sensorMeta}>
-                                                <span className={styles.sensorHostname}>{sensor.hostname || 'Unknown Host'}</span>
-                                                <span className={styles.sensorIp}>{sensor.ipAddress || '—'}</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Middle Side: KPI statistics */}
-                                        <div className={styles.sensorInfoMiddle}>
-                                            {/* Status badge */}
-                                            <div className={styles.metricBlock}>
-                                                <span className={styles.metricLabel}>Status</span>
-                                                <div style={{ marginTop: '2px' }}>
-                                                    <Badge variant={isIsolated ? 'critical' : sensor.status}>
-                                                        {isIsolated ? 'Isolated' : sensor.status}
-                                                    </Badge>
-                                                </div>
-                                            </div>
-
-                                            {/* CPU */}
-                                            <div className={styles.metricBlock}>
-                                                <span className={styles.metricLabel}>CPU</span>
-                                                <span className={styles.metricValue}>{cpu.toFixed(1)}%</span>
-                                                <div className={styles.progressBarBg}>
-                                                    <div 
-                                                        className={styles.progressBarFill} 
-                                                        style={{ 
-                                                            width: `${cpu}%`, 
-                                                            backgroundColor: cpu > 80 ? 'var(--status-critical)' : 'var(--color-sage)' 
-                                                        }} 
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            {/* RAM */}
-                                            <div className={styles.metricBlock}>
-                                                <span className={styles.metricLabel}>RAM</span>
-                                                <span className={styles.metricValue}>{memory.toFixed(1)}%</span>
-                                                <div className={styles.progressBarBg}>
-                                                    <div 
-                                                        className={styles.progressBarFill} 
-                                                        style={{ 
-                                                            width: `${memory}%`, 
-                                                            backgroundColor: memory > 80 ? 'var(--status-critical)' : 'var(--color-sage)' 
-                                                        }} 
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            {/* Network */}
-                                            <div className={styles.metricBlock}>
-                                                <span className={styles.metricLabel}>Network</span>
-                                                <span className={styles.metricValue}>{network}</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Right Side: Actions (3 dots menu) */}
-                                        <div className={styles.sensorRight} ref={activeSensorDropdownId === sensor.id ? sensorDropdownRef : null}>
-                                            <button 
-                                                className={styles.threeDotsBtn}
-                                                onClick={() => setActiveSensorDropdownId(activeSensorDropdownId === sensor.id ? null : sensor.id)}
-                                            >
-                                                <MoreVertical size={16} />
-                                            </button>
-                                            {activeSensorDropdownId === sensor.id && (
-                                                <div className={styles.actionDropdown}>
-                                                    <Link href={`/sensors/${sensor.id}`} className={styles.actionItem}>
-                                                        View Sensor Details
-                                                    </Link>
-                                                    <div className={styles.actionDivider}></div>
-                                                    <button 
-                                                        className={`${styles.actionItem} ${styles.actionItemIsolate}`}
-                                                        onClick={() => handleToggleIsolation(sensor.id)}
-                                                        disabled={isPending}
-                                                    >
-                                                        {isPending ? 'Sending Command...' : (isIsolated ? 'Reconnect Node' : 'Isolate Node')}
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
-                </div>
-
-                {/* Column 2: Scrolling Alerts Feed */}
-                <div className={styles.card}>
-                    <div className={styles.sectionHeader}>
-                        <div>
-                            <h3 className={styles.sectionTitle}>
-                                <Flame size={18} style={{ color: 'var(--status-critical)' }} />
-                                Real-Time Intrusion Feed
-                            </h3>
-                            <span className={styles.sectionSubtitle}>Intrusions & blocks streaming feed</span>
-                        </div>
-                    </div>
-
-                    <div className={styles.alertsTableWrapper}>
-                        <table className={styles.alertsTable}>
-                            <thead>
-                                <tr>
-                                    <th>Time</th>
-                                    <th>Severity</th>
-                                    <th>Type</th>
-                                    <th>Source</th>
-                                    <th>Sensor</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {alerts.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px' }}>
-                                            No alert records available.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    alerts.map(a => {
-                                        const eventTime = new Date(a.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                                        const matchingSensor = sensors.find(s => s.id === a.sensorId);
-                                        const sensorLabel = matchingSensor?.hostname || `Sensor-${a.sensorId}`;
-                                        
-                                        return (
-                                            <tr key={a.id} className={styles[`${a.severity}Row`]}>
-                                                <td style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}>{eventTime}</td>
-                                                <td>
-                                                    <Badge variant={a.severity}>{a.severity}</Badge>
-                                                </td>
-                                                <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{a.ruleName}</td>
-                                                <td style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>
-                                                    {a.matchedEvent?.sourceIp || '127.0.0.1'}
-                                                </td>
-                                                <td>
-                                                    <Link href={`/sensors/${a.sensorId}`} style={{ textDecoration: 'underline', color: 'var(--color-teal)' }}>
-                                                        {sensorLabel}
-                                                    </Link>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            {/* ── Line Chart Section (Underneath) ─────────────────────────── */}
-            <div className={`${styles.card} ${styles.chartCard}`}>
-                <div className={styles.chartControls}>
-                    <div>
-                        <h3 className={styles.sectionTitle}>
-                            <Activity size={18} style={{ color: 'var(--color-sage)' }} />
-                            Attack Trend Activity
-                        </h3>
-                        <span className={styles.sectionSubtitle}>Telemetry attack curves over the last 12 hours</span>
-                    </div>
-
-                    {/* Sensor Filter Dropdown */}
-                    <div className={styles.filterContainer}>
-                        <button className={styles.filterTrigger} onClick={() => setShowChartSensorPopup(!showChartSensorPopup)}>
-                            SENSOR: {chartSensorFilter.toUpperCase()} <ChevronDown size={10} />
+                
+                <div className={styles.globalControls}>
+                    <div className={styles.refreshIndicator}>
+                        <Clock size={13} />
+                        <span>{t('dashboard.lastRefreshed', { seconds: secondsAgo })}</span>
+                        <button className={styles.refreshBtn} onClick={handleManualRefresh} disabled={isLoading}>
+                            <RefreshCw size={12} className={isLoading ? styles.spinning : ''} />
                         </button>
-                        {showChartSensorPopup && (
-                            <div className={styles.popupMenu} style={{ right: 0, left: 'auto' }}>
-                                <button 
-                                    className={`${styles.popupItem} ${chartSensorFilter === 'all' ? styles.popupItemActive : ''}`}
-                                    onClick={() => {
-                                        setChartSensorFilter('all');
-                                        setShowChartSensorPopup(false);
-                                    }}
-                                >
-                                    <span>All Sensors</span>
-                                    {chartSensorFilter === 'all' && <Check className={styles.popupCheck} size={12} />}
-                                </button>
-                                <div className={styles.actionDivider}></div>
-                                {chartHosts.map(host => (
-                                    <button 
-                                        key={host} 
-                                        className={`${styles.popupItem} ${chartSensorFilter === host ? styles.popupItemActive : ''}`}
-                                        onClick={() => {
-                                            setChartSensorFilter(host);
-                                            setShowChartSensorPopup(false);
-                                        }}
-                                    >
-                                        <span>{host}</span>
-                                        {chartSensorFilter === host && <Check className={styles.popupCheck} size={12} />}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
+                    </div>
+
+                    <div className={styles.timeFilterGroup}>
+                        {(['today', '24h', '7d'] as const).map(option => (
+                            <button
+                                key={option}
+                                className={`${styles.filterBtn} ${timeFilter === option ? styles.filterBtnActive : ''}`}
+                                onClick={() => setTimeFilter(option)}
+                            >
+                                {option === 'today' ? t('dashboard.filterToday') : option === '24h' ? t('dashboard.filter24h') : t('dashboard.filter7d')}
+                            </button>
+                        ))}
                     </div>
                 </div>
+            </div>
 
-                <div className={styles.chartContainer}>
-                    {typeof window !== 'undefined' && (
-                        (() => {
-                            // Dynamically import recharts elements inside conditional wrapper to prevent Next.js SSR mismatch issues
-                            const { 
-                                LineChart: RechartsLineChart, 
-                                Line: RechartsLine, 
-                                XAxis: RechartsXAxis, 
-                                YAxis: RechartsYAxis, 
-                                CartesianGrid: RechartsGrid, 
-                                Tooltip: RechartsTooltip, 
-                                Legend: RechartsLegend, 
-                                ResponsiveContainer: RechartsResponsive 
-                            } = require('recharts');
+            {/* Note about Global Filter Coverage */}
+            <div className={styles.scopeNotice}>
+                <Info size={12} />
+                <span>
+                    {t('dashboard.scopeNotice', {
+                        range: timeFilter === 'today' 
+                            ? t('dashboard.filterToday') 
+                            : timeFilter === '24h' 
+                                ? t('dashboard.filter24h') 
+                                : t('dashboard.filter7d')
+                    })}
+                </span>
+            </div>
 
-                            return (
-                                <RechartsResponsive width="100%" height="100%">
-                                    <RechartsLineChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 5 }}>
-                                        <RechartsGrid strokeDasharray="3 3" stroke="var(--border-secondary)" vertical={false} />
-                                        <RechartsXAxis 
-                                            dataKey="time" 
-                                            tick={{ fontSize: 11, fill: 'var(--text-secondary)' }}
-                                            axisLine={false} 
-                                            tickLine={false} 
-                                        />
-                                        <RechartsYAxis 
-                                            tick={{ fontSize: 11, fill: 'var(--text-secondary)' }}
-                                            axisLine={false} 
-                                            tickLine={false} 
-                                        />
-                                        <RechartsTooltip 
-                                            contentStyle={{
-                                                background: 'var(--bg-elevated)',
-                                                border: '1px solid var(--border-primary)',
-                                                borderRadius: 'var(--radius-sm)',
-                                                color: 'var(--text-primary)',
-                                                fontSize: '13px',
-                                                fontFamily: 'var(--font-sans)'
-                                            }}
-                                        />
-                                        <RechartsLegend verticalAlign="bottom" height={36} iconType="circle" />
-                                        
-                                        {/* Render lines for each sensor based on filter selection */}
-                                        {chartHosts
-                                            .filter(host => chartSensorFilter === 'all' || chartSensorFilter === host)
-                                            .map((host, index) => (
-                                                <RechartsLine
-                                                    key={host}
-                                                    type="monotone"
-                                                    dataKey={host}
-                                                    name={host}
-                                                    stroke={chartColors[index % chartColors.length]}
+            {/* 3. Command Strip — 5 KPIs in a row */}
+            <div className={styles.commandStrip}>
+                {/* KPI 1: Sensors Online */}
+                <div className={styles.kpiCard}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiLabel}>{t('dashboard.onlineSensors')}</span>
+                        <Radio size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiValue}>
+                        {onlineSensorsCount} <span className={styles.kpiTotal}>/ {totalSensorsCount}</span>
+                    </div>
+                    <div className={styles.kpiComparison}>
+                        <span className={styles.offlineAlert}>
+                            {t('dashboard.offlineStatus', { count: offlineCount, duration: longestOfflineStr })}
+                        </span>
+                    </div>
+                    <div className={styles.kpiScopeLabel}>{t('dashboard.fixedRealTime')}</div>
+                </div>
+
+                {/* KPI 2: Alerts Today */}
+                <div className={styles.kpiCard}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiLabel}>{t('dashboard.alertsToday')}</span>
+                        <Flame size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiValue}>{alertsTodayCount}</div>
+                    <div className={styles.kpiComparison}>
+                        <span className={alertsTrendingUp ? styles.trendUp : styles.trendDown}>
+                            {alertsTrendingUp ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                            {alertsPercentChangeStr} {t('dashboard.vsYesterday')}
+                        </span>
+                    </div>
+                    <div className={styles.kpiScopeLabel}>{t('dashboard.vsYesterdayFixed')}</div>
+                </div>
+
+                {/* KPI 3: Critical Unresolved */}
+                <div className={`${styles.kpiCard} ${criticalUnresolvedCount > 0 ? styles.kpiCardAlert : ''}`}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiLabel}>{t('dashboard.criticalUnresolved')}</span>
+                        <AlertTriangle size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiValue}>{criticalUnresolvedCount}</div>
+                    <div className={styles.kpiComparison}>
+                        {criticalUnresolvedCount > 0 ? (
+                            <span className={styles.criticalText}>{t('dashboard.criticalText')}</span>
+                        ) : (
+                            <span>{t('dashboard.criticalZero')}</span>
+                        )}
+                    </div>
+                    <div className={styles.kpiScopeLabel}>{t('dashboard.fixedRealTime')}</div>
+                </div>
+
+                {/* KPI 4: Avg Response Time */}
+                <div className={styles.kpiCard}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiLabel}>{t('dashboard.avgResponse')}</span>
+                        <Clock size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiValue}>{avgResponseStr}</div>
+                    <div className={styles.kpiComparison}>
+                        <span className={rtImproving ? styles.trendDown : styles.trendUp}>
+                            {rtImproving ? t('dashboard.improving') : t('dashboard.worsening')}
+                        </span>
+                    </div>
+                    <div className={styles.kpiScopeLabel}>{t('dashboard.vsYesterdayFixed')}</div>
+                </div>
+
+                {/* KPI 5: Coverage Score */}
+                <div className={styles.kpiCard}>
+                    <div className={styles.kpiHeader}>
+                        <span className={styles.kpiLabel}>{t('dashboard.coverage')}</span>
+                        <ShieldCheck size={16} className={styles.kpiIcon} />
+                    </div>
+                    <div className={styles.kpiValue}>{coverageScore}%</div>
+                    <div className={styles.kpiComparison}>
+                        <span className={styles.blindSpotWarning}>
+                            {t('dashboard.blindSpots', { spots: blindSpotsStr })}
+                        </span>
+                    </div>
+                    <div className={styles.kpiScopeLabel}>{t('dashboard.fixedRealTime')}</div>
+                </div>
+            </div>
+
+            {/* 4. Main Body — 2 Columns */}
+            <div className={styles.mainBody}>
+                {/* Left Column — Operational Intelligence */}
+                <div className={styles.leftColumn}>
+                    {/* Alert Velocity Chart */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('dashboard.ingestionVelocity')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('dashboard.velocitySubtitle')}</p>
+                            </div>
+                            <span className={styles.widgetScopeLabel}>{t('dashboard.scopedGlobalTime')}</span>
+                        </div>
+
+                        <div className={styles.chartContainer}>
+                            {mounted && (
+                                (() => {
+                                    const { 
+                                        AreaChart, 
+                                        Area, 
+                                        Line, 
+                                        XAxis, 
+                                        YAxis, 
+                                        CartesianGrid, 
+                                        Tooltip, 
+                                        ResponsiveContainer,
+                                        ReferenceDot
+                                    } = require('recharts');
+
+                                    return (
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <AreaChart data={velocityData} margin={{ top: 10, right: 30, left: 0, bottom: 5 }}>
+                                                <defs>
+                                                    <linearGradient id="normalBand" x1="0" y1="0" x2="0" y2="1">
+                                                        <stop offset="5%" stopColor="var(--color-sage)" stopOpacity={0.15}/>
+                                                        <stop offset="95%" stopColor="var(--color-sage)" stopOpacity={0.02}/>
+                                                    </linearGradient>
+                                                </defs>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-secondary)" vertical={false} />
+                                                <XAxis 
+                                                    dataKey="time" 
+                                                    tick={{ fontSize: 11, fill: 'var(--text-secondary)' }}
+                                                    axisLine={false} 
+                                                    tickLine={false} 
+                                                />
+                                                <YAxis 
+                                                    tick={{ fontSize: 11, fill: 'var(--text-secondary)' }}
+                                                    axisLine={false} 
+                                                    tickLine={false} 
+                                                />
+                                                <Tooltip 
+                                                    contentStyle={{
+                                                        background: 'var(--bg-elevated)',
+                                                        border: '1px solid var(--border-primary)',
+                                                        borderRadius: 'var(--radius-sm)',
+                                                        color: 'var(--text-primary)',
+                                                        fontSize: '13px'
+                                                    }}
+                                                />
+                                                {/* Normal range shaded band */}
+                                                <Area 
+                                                    type="monotone" 
+                                                    dataKey="normalMax" 
+                                                    stroke="none" 
+                                                    fill="url(#normalBand)" 
+                                                    name={t('dashboard.normalBandMax')}
+                                                />
+                                                <Line 
+                                                    type="monotone" 
+                                                    dataKey="actual" 
+                                                    stroke="var(--status-critical)" 
                                                     strokeWidth={2.5}
                                                     dot={{ r: 4, strokeWidth: 1 }}
-                                                    activeDot={{ r: 6 }}
-                                                    label={{ fill: 'var(--text-secondary)', fontSize: 10, position: 'top' }}
+                                                    name={t('dashboard.velocityLine')}
                                                 />
-                                            ))}
-                                    </RechartsLineChart>
-                                </RechartsResponsive>
-                            );
-                        })()
-                    )}
+                                                {/* anomalous dot indicator */}
+                                                {anomalyPoint && (
+                                                    <ReferenceDot 
+                                                        x={anomalyPoint.time} 
+                                                        y={anomalyPoint.actual} 
+                                                        r={6} 
+                                                        fill="var(--status-critical)" 
+                                                        stroke="var(--bg-secondary)" 
+                                                        strokeWidth={2}
+                                                        label={{ value: anomalyLabel, position: 'top', fill: 'var(--status-critical)', fontSize: 11, fontWeight: 'bold' }} 
+                                                    />
+                                                )}
+                                            </AreaChart>
+                                        </ResponsiveContainer>
+                                    );
+                                })()
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Top Threat Categories */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('dashboard.topThreats')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('dashboard.threatsSubtitle')}</p>
+                            </div>
+                            <span className={styles.widgetScopeLabel}>{t('dashboard.scopedGlobalTime')}</span>
+                        </div>
+
+                        <div className={styles.threatList}>
+                            {topThreatCategories.slice(0, 5).map((category, index) => (
+                                <div key={index} className={styles.threatBarRow}>
+                                    <div className={styles.threatInfo}>
+                                        <span className={styles.threatName}>{category.name}</span>
+                                        <div className={styles.threatValueContainer}>
+                                            <span className={styles.threatCount}>
+                                                {t(category.count !== 1 ? 'dashboard.threatHits_plural' : 'dashboard.threatHits', { count: category.count })}
+                                            </span>
+                                            <span className={category.pct > 0 ? styles.risingAlert : styles.fallingReassure}>
+                                                ({category.pct > 0 ? '+' : ''}{category.pct}% {t('dashboard.vsYesterday')})
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className={styles.barContainer}>
+                                        <div 
+                                            className={`${styles.barFill} ${category.pct > 0 ? styles.barAlarm : styles.barReassuring}`} 
+                                            style={{ width: `${Math.min(100, (category.count / (topThreatCategories[0]?.count || 1)) * 100)}%` }} 
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                            {topThreatCategories.length === 0 && (
+                                <div className={styles.emptyStateContainer}>
+                                    <span>{t('dashboard.noThreats')}</span>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Top Source IPs */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('dashboard.threatSources')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('dashboard.sourcesSubtitle')}</p>
+                            </div>
+                            <span className={styles.widgetScopeLabel}>{t('dashboard.scopedGlobalTime')}</span>
+                        </div>
+
+                        <div className={styles.tableWrapper}>
+                            <table className={styles.ipTable}>
+                                <thead>
+                                    <tr>
+                                        <th>{t('dashboard.ipAddress')}</th>
+                                        <th>{t('dashboard.origin')}</th>
+                                        <th>{t('dashboard.hits')}</th>
+                                        <th>{t('dashboard.targetedSensors')}</th>
+                                        <th>{t('dashboard.firstSeen')}</th>
+                                        <th>{t('dashboard.lastSeen')}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {topSourceIps.map((row, index) => {
+                                        const isPrivate = isPrivateIp(row.ip);
+                                        return (
+                                            <tr key={index}>
+                                                <td className={styles.monoFont}>{row.ip}</td>
+                                                <td>
+                                                    {isPrivate ? (
+                                                        <span className={styles.internalBadge}>{t('dashboard.internal')}</span>
+                                                    ) : (
+                                                        row.country
+                                                    )}
+                                                </td>
+                                                <td><strong>{row.count}</strong></td>
+                                                <td>{row.sensors}</td>
+                                                <td>{row.firstSeen}</td>
+                                                <td>{row.lastSeen}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {topSourceIps.length === 0 && (
+                                        <tr>
+                                            <td colSpan={6} className={styles.tableEmpty}>
+                                                {t('dashboard.noSources')}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
 
-                {/* Explanation narrative block */}
-                <div className={styles.annotationBox}>
-                    <p style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                        <Zap size={14} style={{ color: 'var(--color-sage)' }} />
-                        System Attack Analysis & Peak Alerts
-                    </p>
-                    <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                        {chartAnnotation}
-                    </span>
+                {/* Right Column — Response Health */}
+                <div className={styles.rightColumn}>
+                    {/* Alert Backlog Breakdown */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('dashboard.backlogTitle')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('dashboard.backlogSubtitle')}</p>
+                            </div>
+                            <span className={styles.widgetScopeLabel}>{t('dashboard.scopedGlobalTime')}</span>
+                        </div>
+
+                        {backlogTotal === 0 ? (
+                            <div className={styles.backlogClearState}>
+                                <ShieldCheck size={48} className={styles.clearIcon} />
+                                <h4>{t('dashboard.backlogClear')}</h4>
+                                <p>{t('dashboard.backlogClearText')}</p>
+                            </div>
+                        ) : (
+                            <div className={styles.backlogContainer}>
+                                <div className={styles.donutPlaceholder}>
+                                    {/* Donut stats breakdown */}
+                                    <div className={styles.donutStat}>
+                                        <span className={styles.donutNumber}>{backlogTotal}</span>
+                                        <span className={styles.donutLabel}>{t('dashboard.activeQueue')}</span>
+                                    </div>
+                                    {/* Inline bar for simplified breakdown */}
+                                    <div className={styles.inlineDonutBar}>
+                                        <div className={styles.barNew} style={{ flex: backlogNew }} title={t('alerts.status.new')} />
+                                        <div className={styles.barInvestigating} style={{ flex: backlogInvestigating }} title={t('alerts.status.needs_review')} />
+                                        <div className={styles.barResolved} style={{ flex: backlogResolved }} title={t('dashboard.backlogLegendResolved', { count: backlogResolved })} />
+                                        <div className={styles.barFalsePositive} style={{ flex: backlogFalsePositives }} title={t('dashboard.backlogLegendFalsePositives', { count: backlogFalsePositives })} />
+                                    </div>
+                                </div>
+
+                                <div className={styles.backlogLegend}>
+                                    <div className={styles.legendItem}>
+                                        <span className={`${styles.dot} ${styles.dotNew}`} />
+                                        <span>{t('dashboard.backlogLegendNew', { count: backlogNew })}</span>
+                                    </div>
+                                    <div className={styles.legendItem}>
+                                        <span className={`${styles.dot} ${styles.dotInvestigating}`} />
+                                        <span>{t('dashboard.backlogLegendInvestigating', { count: backlogInvestigating })}</span>
+                                    </div>
+                                    <div className={styles.legendItem}>
+                                        <span className={`${styles.dot} ${styles.dotResolved}`} />
+                                        <span>{t('dashboard.backlogLegendResolved', { count: backlogResolved })}</span>
+                                    </div>
+                                    <div className={styles.legendItem}>
+                                        <span className={`${styles.dot} ${styles.dotFalsePositive}`} />
+                                        <span>{t('dashboard.backlogLegendFalsePositives', { count: backlogFalsePositives })}</span>
+                                    </div>
+                                </div>
+
+                                <div className={styles.oldestAlertAlertBox}>
+                                    <strong>{t('dashboard.oldestUnreviewed', { duration: oldestUnreviewedStr })}</strong>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Sensor Grid */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('dashboard.gridTitle')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('dashboard.gridSubtitle')}</p>
+                            </div>
+                            <span className={styles.widgetScopeLabel}>{t('dashboard.scopedGlobalTime')}</span>
+                        </div>
+
+                        <div className={styles.sensorGrid}>
+                            {sensors.map(sensor => {
+                                let statusClass = styles.sensorGreen;
+                                if (sensor.status === 'degraded' || sensor.status === 'warning') {
+                                    statusClass = styles.sensorAmber;
+                                } else if (sensor.status === 'offline') {
+                                    statusClass = styles.sensorRed;
+                                }
+
+                                return (
+                                    <Link 
+                                        href={`/sensors/${sensor.id}`} 
+                                        key={sensor.id} 
+                                        className={`${styles.sensorTile} ${statusClass}`}
+                                    >
+                                        <div className={styles.tileHeader}>
+                                            <span className={styles.tileHostname}>{sensor.hostname}</span>
+                                            <span className={`${styles.statusIndicator} ${sensor.status}`} />
+                                        </div>
+                                        <div className={styles.tileInfo}>
+                                            <span>CPU: {typeof sensor.metadata?.health_data?.cpu_percent === 'number' ? sensor.metadata.health_data.cpu_percent.toFixed(1) : '0.0'}%</span>
+                                            <span>RAM: {typeof sensor.metadata?.health_data?.memory_mb === 'number' ? (sensor.metadata.health_data.memory_mb / 81.92).toFixed(1) : '0.0'}%</span>
+                                        </div>
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Response Time Trend Sparkline */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('dashboard.trendTitle')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('dashboard.trendSubtitle')}</p>
+                            </div>
+                            <span className={styles.widgetScopeLabel}>{t('dashboard.fixed7Days')}</span>
+                        </div>
+
+                        <div className={styles.sparklineChart}>
+                            {mounted && (
+                                (() => {
+                                    const { LineChart, Line, ResponsiveContainer } = require('recharts');
+                                    return (
+                                        <ResponsiveContainer width="100%" height={80}>
+                                            <LineChart data={responseTimeTrendData}>
+                                                <Line 
+                                                    type="monotone" 
+                                                    dataKey="val" 
+                                                    stroke="var(--color-sage)" 
+                                                    strokeWidth={2} 
+                                                    dot={false} 
+                                                />
+                                            </LineChart>
+                                        </ResponsiveContainer>
+                                    );
+                                })()
+                            )}
+                        </div>
+                        
+                        <div className={styles.trendSummaryText}>
+                            {resolvedCount > 0 ? (
+                                <span>
+                                    {t('dashboard.trendSummary', {
+                                        direction: rtImproving ? t('dashboard.trendDirectionDown') : t('dashboard.trendDirectionUp'),
+                                        trend: rtImproving ? t('dashboard.trendWordImproving') : t('dashboard.trendWordWorsening')
+                                    })}
+                                </span>
+                            ) : (
+                                <span>{t('dashboard.noTrend')}</span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* 5. Bottom Strip — 4 columns */}
+            <div className={styles.bottomStrip}>
+                <div className={styles.bottomColumn}>
+                    <span className={styles.bottomLabel}>{t('dashboard.peakActivity')}</span>
+                    <span className={styles.bottomValue}>{peakActivityHour}</span>
+                </div>
+                <div className={styles.bottomColumn}>
+                    <span className={styles.bottomLabel}>{t('dashboard.busiestSensor')}</span>
+                    <span className={styles.bottomValue}>{busiestSensor}</span>
+                </div>
+                <div className={styles.bottomColumn}>
+                    <span className={styles.bottomLabel}>{t('dashboard.commonThreat')}</span>
+                    <span className={styles.bottomValue}>{mostCommonThreat}</span>
+                </div>
+                <div className={styles.bottomColumn}>
+                    <span className={styles.bottomLabel}>{t('dashboard.fpRate')}</span>
+                    <span className={styles.bottomValue}>{falsePositiveRateWeekly}</span>
+                    <span className={styles.bottomFixedLabel}>{t('dashboard.fixedWeeklyFigure')}</span>
                 </div>
             </div>
         </div>

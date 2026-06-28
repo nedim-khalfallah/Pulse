@@ -49,13 +49,13 @@ export function useKeyboardShortcuts(customShortcuts?: KeyboardShortcuts) {
                         router.push('/sensors');
                         break;
                     case 'u':
-                        router.push('/users');
+                        router.push('/settings');
                         break;
                     case 'l':
                         router.push('/logs');
                         break;
                     case 'h':
-                        router.push('/health');
+                        router.push('/help');
                         break;
                 }
 
@@ -109,9 +109,9 @@ export const KEYBOARD_SHORTCUTS = [
     { keys: 'G then D', description: 'Go to Dashboard' },
     { keys: 'G then A', description: 'Go to Alerts' },
     { keys: 'G then S', description: 'Go to Sensors' },
-    { keys: 'G then U', description: 'Go to Users' },
+    { keys: 'G then U', description: 'Go to Settings' },
     { keys: 'G then L', description: 'Go to Logs' },
-    { keys: 'G then H', description: 'Go to Health' },
+    { keys: 'G then H', description: 'Go to Help' },
     { keys: '/', description: 'Focus search' },
     { keys: 'ESC', description: 'Close modal / Blur input' },
     { keys: '?', description: 'Show this help' },

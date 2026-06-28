@@ -8,9 +8,11 @@ import {
     Database, Users, Calendar, Award, Percent, HardDrive, 
     Info
 } from 'lucide-react';
+import { useTranslation } from '@/i18n/provider';
 import styles from './subscription.module.css';
 
 export default function SubscriptionPage() {
+    const { t } = useTranslation();
     const { user } = useAuth();
     const [clientData, setClientData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -25,8 +27,8 @@ export default function SubscriptionPage() {
                 setLoading(false);
             })
             .catch(err => {
-                console.error("Failed to load subscription details:", err);
-                setError('Failed to fetch subscription details.');
+                console.error(t('subscription.loadError'), err);
+                setError(t('subscription.fetchError'));
                 setLoading(false);
             });
     }, [user]);
@@ -35,7 +37,7 @@ export default function SubscriptionPage() {
         return (
             <div className={styles.page}>
                 <div className={styles.header}>
-                    <h1 className={styles.title}>Loading Subscription...</h1>
+                    <h1 className={styles.title}>{t('subscription.loading')}</h1>
                 </div>
             </div>
         );
@@ -45,9 +47,9 @@ export default function SubscriptionPage() {
         return (
             <div className={styles.page}>
                 <div className={styles.header}>
-                    <h1 className={styles.title}>Subscription & Billing</h1>
+                    <h1 className={styles.title}>{t('subscription.title')}</h1>
                     <div className={styles.alertError}>
-                        <ShieldAlert size={16} /> {error || 'Subscription information could not be retrieved.'}
+                        <ShieldAlert size={16} /> {error || t('subscription.retrieveError')}
                     </div>
                 </div>
             </div>
@@ -71,7 +73,11 @@ export default function SubscriptionPage() {
 
     // Calculate dynamic pricing totals
     const basePrice = plan.price || 0;
-    const intervalLabel = clientData.subscriptionInterval === 'yr' ? 'Yearly' : clientData.subscriptionInterval === '6mo' ? '6 Months' : 'Monthly';
+    const intervalLabel = clientData.subscriptionInterval === 'yr' 
+        ? t('subscription.intervalYearly') 
+        : clientData.subscriptionInterval === '6mo' 
+            ? t('subscription.interval6Months') 
+            : t('subscription.intervalMonthly');
     
     let addonsTotal = 0;
     const parsedAddons = clientData.addOns || [];
@@ -110,8 +116,8 @@ export default function SubscriptionPage() {
     return (
         <div className={styles.page}>
             <div className={styles.header}>
-                <h1 className={styles.title}>Subscription & Billing</h1>
-                <p className={styles.subtitle}>Review your organization's subscription tier, active limits, and SaaS features</p>
+                <h1 className={styles.title}>{t('subscription.title')}</h1>
+                <p className={styles.subtitle}>{t('subscription.subtitle')}</p>
             </div>
 
             <div className={styles.content}>
@@ -125,22 +131,22 @@ export default function SubscriptionPage() {
                             </div>
                             <div>
                                 <h2 className={styles.planName}>
-                                    {plan.name || 'Bespoke Custom Plan'}
+                                    {plan.name || t('subscription.bespokePlan')}
                                 </h2>
                                 <p className={styles.subtitle}>
-                                    Organization: <strong style={{ color: 'var(--text-primary)' }}>{clientData.name}</strong>
+                                    {t('subscription.organization')} <strong style={{ color: 'var(--text-primary)' }}>{clientData.name}</strong>
                                 </p>
                             </div>
                         </div>
 
                         <div className={styles.badgeGroup}>
                             {hasOverrides && (
-                                <span className={styles.badgeCustom} title="This organization is governed by direct bespoke contracts rather than plan defaults.">
-                                    Custom Override Active
+                                <span className={styles.badgeCustom} title={t('subscription.customOverrideTitle')}>
+                                    {t('subscription.customOverrideActive')}
                                 </span>
                             )}
                             <span className={clientData.isActive ? styles.badgeActive : styles.badgeSuspended}>
-                                {clientData.isActive ? 'Active Plan' : 'Suspended'}
+                                {clientData.isActive ? t('subscription.activePlan') : t('subscription.suspended')}
                             </span>
                         </div>
                     </div>
@@ -149,7 +155,7 @@ export default function SubscriptionPage() {
                 {/* 2. Real-Time Resource Quotas */}
                 <div className={styles.section}>
                     <h2 className={styles.sectionTitle}>
-                        <HardDrive size={18} /> Hardware & User License Quotas
+                        <HardDrive size={18} /> {t('subscription.quotasTitle')}
                     </h2>
                     
                     <div className={styles.quotaGrid}>
@@ -158,17 +164,17 @@ export default function SubscriptionPage() {
                         <div className={styles.quotaCard}>
                             <div className={styles.quotaHeader}>
                                 <span className={styles.quotaLabel}>
-                                    <Cpu size={16} /> Protected Devices (Sensors)
+                                    <Cpu size={16} /> {t('subscription.protectedDevices')}
                                 </span>
                                 <span className={styles.quotaValue}>
-                                    {activeSensors} / {maxSensors} Units
+                                    {t('subscription.quotaUnits', { active: activeSensors, max: maxSensors })}
                                 </span>
                             </div>
                             <div className={styles.progressBar}>
                                 <div className={styles.progressFill} style={{ width: `${sensorPercent}%` }}></div>
                             </div>
                             <p className={styles.quotaDesc}>
-                                Represents physical or network endpoints running active collectors. Contact superadmin to request more nodes.
+                                {t('subscription.quotaDescSensors')}
                             </p>
                         </div>
 
@@ -176,17 +182,17 @@ export default function SubscriptionPage() {
                         <div className={styles.quotaCard}>
                             <div className={styles.quotaHeader}>
                                 <span className={styles.quotaLabel}>
-                                    <Users size={16} /> Registered User Seats
+                                    <Users size={16} /> {t('subscription.registeredSeats')}
                                 </span>
                                 <span className={styles.quotaValue}>
-                                    {activeUsers} / {maxUsers} Seats
+                                    {t('subscription.quotaSeats', { active: activeUsers, max: maxUsers })}
                                 </span>
                             </div>
                             <div className={styles.progressBar}>
                                 <div className={styles.progressFill} style={{ width: `${userPercent}%` }}></div>
                             </div>
                             <p className={styles.quotaDesc}>
-                                Active seat allocations allowed for managing dashboards and threat assessments.
+                                {t('subscription.quotaDescSeats')}
                             </p>
                         </div>
 
@@ -196,7 +202,7 @@ export default function SubscriptionPage() {
                 {/* 3. Platform Software Capabilities */}
                 <div className={styles.section}>
                     <h2 className={styles.sectionTitle}>
-                        <Shield size={18} /> Active Threat Prevention Capabilities
+                        <Shield size={18} /> {t('subscription.capabilitiesTitle')}
                     </h2>
 
                     <div className={styles.capabilityGrid}>
@@ -206,8 +212,8 @@ export default function SubscriptionPage() {
                                 {ruleEnabled ? <Check size={18} /> : <X size={18} />}
                             </div>
                             <div className={styles.capabilityText}>
-                                <span className={styles.capabilityLabel}>Rules Signatures Engine</span>
-                                <p className={styles.capabilityDesc}>Static security signature checks</p>
+                                <span className={styles.capabilityLabel}>{t('subscription.rulesEngineLabel')}</span>
+                                <p className={styles.capabilityDesc}>{t('subscription.rulesEngineDesc')}</p>
                             </div>
                         </div>
 
@@ -216,8 +222,8 @@ export default function SubscriptionPage() {
                                 {mlEnabled ? <Check size={18} /> : <X size={18} />}
                             </div>
                             <div className={styles.capabilityText}>
-                                <span className={styles.capabilityLabel}>AI/ML Detection Engine</span>
-                                <p className={styles.capabilityDesc}>Behavioral anomalies & heuristics</p>
+                                <span className={styles.capabilityLabel}>{t('subscription.mlEngineLabel')}</span>
+                                <p className={styles.capabilityDesc}>{t('subscription.mlEngineDesc')}</p>
                             </div>
                         </div>
 
@@ -226,8 +232,8 @@ export default function SubscriptionPage() {
                                 {mlLatestAccess ? <Check size={18} /> : <X size={18} />}
                             </div>
                             <div className={styles.capabilityText}>
-                                <span className={styles.capabilityLabel}>Latest ML Models Access</span>
-                                <p className={styles.capabilityDesc}>Real-time updates to pipeline intelligence</p>
+                                <span className={styles.capabilityLabel}>{t('subscription.mlLatestAccessLabel')}</span>
+                                <p className={styles.capabilityDesc}>{t('subscription.mlLatestAccessDesc')}</p>
                             </div>
                         </div>
 
@@ -236,8 +242,8 @@ export default function SubscriptionPage() {
                                 {coldStorageEnabled ? <Check size={18} /> : <X size={18} />}
                             </div>
                             <div className={styles.capabilityText}>
-                                <span className={styles.capabilityLabel}>Active Cold Storage</span>
-                                <p className={styles.capabilityDesc}>Long-term archiving for log bounds</p>
+                                <span className={styles.capabilityLabel}>{t('subscription.coldStorageLabel')}</span>
+                                <p className={styles.capabilityDesc}>{t('subscription.coldStorageDesc')}</p>
                             </div>
                         </div>
 
@@ -246,8 +252,10 @@ export default function SubscriptionPage() {
                                 <Database size={18} />
                             </div>
                             <div className={styles.capabilityText}>
-                                <span className={styles.capabilityLabel}>Log Retention Visibility</span>
-                                <p className={styles.capabilityDesc}>Active search window: <strong>{logVisibilityPeriodDays} Days</strong></p>
+                                <span className={styles.capabilityLabel}>{t('subscription.logRetentionLabel')}</span>
+                                <p className={styles.capabilityDesc}>
+                                    {t('subscription.activeSearchWindow')} <strong>{t('subscription.daysCount', { count: logVisibilityPeriodDays })}</strong>
+                                </p>
                             </div>
                         </div>
 
@@ -256,8 +264,10 @@ export default function SubscriptionPage() {
                                 <Cpu size={18} />
                             </div>
                             <div className={styles.capabilityText}>
-                                <span className={styles.capabilityLabel}>Max Agent Software</span>
-                                <p className={styles.capabilityDesc}>Allowed Sensor build: <strong style={{ fontFamily: 'monospace' }}>{maxAgentVersion}</strong></p>
+                                <span className={styles.capabilityLabel}>{t('subscription.maxAgentSoftware')}</span>
+                                <p className={styles.capabilityDesc}>
+                                    {t('subscription.allowedSensorBuild')} <strong style={{ fontFamily: 'monospace' }}>{maxAgentVersion}</strong>
+                                </p>
                             </div>
                         </div>
 
@@ -267,7 +277,7 @@ export default function SubscriptionPage() {
                 {/* 4. Active Billing Details & Pricing */}
                 <div className={styles.section}>
                     <h2 className={styles.sectionTitle}>
-                        <CreditCard size={18} /> Plan Subscription Pricing & Add-ons Summary
+                        <CreditCard size={18} /> {t('subscription.billingTitle')}
                     </h2>
 
                     <div className={styles.billingGrid}>
@@ -278,16 +288,16 @@ export default function SubscriptionPage() {
                             <div className={`${styles.infoRow} ${styles.basePlan}`}>
                                 <div className={styles.infoLabelRow}>
                                     <Calendar size={16} />
-                                    <span>Base Plan Price ({plan.name || 'Custom'})</span>
+                                    <span>{t('subscription.basePlanPriceLabel', { name: plan.name || t('subscription.customPlanName') })}</span>
                                 </div>
-                                <div className={styles.infoValueRow}>{basePrice} TND / month</div>
+                                <div className={styles.infoValueRow}>{t('subscription.basePriceTnd', { basePrice })}</div>
                             </div>
 
                             {clientData.discountAmount > 0 && (
                                 <div className={`${styles.infoRow} ${styles.discountRow}`}>
                                     <div className={styles.infoLabelRow} style={{ color: '#10b981' }}>
                                         <Percent size={16} />
-                                        <span>Base Plan Discount</span>
+                                        <span>{t('subscription.basePlanDiscount')}</span>
                                     </div>
                                     <div className={styles.infoValueRow} style={{ color: '#10b981' }}>
                                         -{clientData.discountAmount} {clientData.discountType === 'percentage' ? '%' : 'TND'}
@@ -298,7 +308,7 @@ export default function SubscriptionPage() {
                             {parsedAddons.length > 0 ? (
                                 <div>
                                     <span className={styles.addonsSectionTitle}>
-                                        Active Plan Add-ons Breakdown
+                                        {t('subscription.addonsSectionTitle')}
                                     </span>
                                     <div className={styles.addonsList}>
                                         {parsedAddons.map((addon: any, idx: number) => {
@@ -313,15 +323,15 @@ export default function SubscriptionPage() {
                                                 <div key={idx} className={styles.addonCard}>
                                                     <div>
                                                         <span className={styles.addonTitle}>
-                                                            {addon.key === 'cold-storage' ? 'Log Cold Storage' : 'Additional Sensors'}
+                                                            {addon.key === 'cold-storage' ? t('subscription.coldStorage') : t('subscription.additionalSensors')}
                                                         </span>
                                                         <span className={styles.addonDesc}>
-                                                            {qty} {addon.key === 'cold-storage' ? 'GB' : 'Devices'} * {price} TND / mo
-                                                            {disc > 0 && ` (less ${disc}${discType === 'percentage' ? '%' : ' TND'} disc.)`}
+                                                            {qty} {addon.key === 'cold-storage' ? t('subscription.unitGb') : t('subscription.unitDevices')} * {price} {t('subscription.tndPerMonth')}
+                                                            {disc > 0 && ` (${t('subscription.lessDiscount')} ${disc}${discType === 'percentage' ? '%' : ' TND'} ${t('subscription.discountAbbrev')})`}
                                                         </span>
                                                     </div>
                                                     <span className={styles.addonValue}>
-                                                        +{addonFinal.toFixed(2)} TND
+                                                        {t('subscription.addonPriceFormat', { price: addonFinal.toFixed(2) })}
                                                     </span>
                                                 </div>
                                             );
@@ -330,7 +340,7 @@ export default function SubscriptionPage() {
                                 </div>
                             ) : (
                                 <p className={styles.noAddonsText}>
-                                    No dynamic add-ons are attached to this organization.
+                                    {t('subscription.noAddonsText')}
                                 </p>
                             )}
 
@@ -340,25 +350,25 @@ export default function SubscriptionPage() {
                         <div className={styles.totalsCard}>
                             <div className={styles.totalsHeader}>
                                 <h3 className={styles.totalsTitle}>
-                                    Total Bill Summary
+                                    {t('subscription.totalsTitle')}
                                 </h3>
                                 <p className={styles.totalsFrequency}>
-                                    Active billing frequency: <strong>{intervalLabel}</strong>
+                                    {t('subscription.activeBillingFrequency')} <strong>{intervalLabel}</strong>
                                 </p>
                             </div>
 
                             <div className={styles.totalsBody}>
                                 <span className={styles.totalsLabel}>
-                                    Estimated Monthly Pricing
+                                    {t('subscription.totalsLabel')}
                                 </span>
                                 <span className={styles.totalsValue}>
-                                    {totalBilling.toFixed(2)} <span className={styles.totalsValueSpan}>TND / mo</span>
+                                    {totalBilling.toFixed(2)} <span className={styles.totalsValueSpan}>{t('subscription.tndPerMonth')}</span>
                                 </span>
                             </div>
 
                             <div className={styles.totalsFooter}>
                                 <Info size={14} />
-                                <span>Taxes and bespoke contractual arrangements are computed on invoice generation.</span>
+                                <span>{t('subscription.totalsFooter')}</span>
                             </div>
                         </div>
 

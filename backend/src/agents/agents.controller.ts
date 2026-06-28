@@ -2,6 +2,7 @@ import {
     Controller,
     Post,
     Get,
+    Patch,
     Delete,
     Body,
     Query,
@@ -40,6 +41,8 @@ import { JwtOrApiKeyGuard } from '../auth/guards/jwt-or-api-key.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { SensorsService } from '../sensors/sensors.service';
 import { SensorType } from '../sensors/dto/register-sensor.dto';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 
 @ApiTags('agents')
 @Controller('agents')
@@ -232,6 +235,17 @@ export class AgentsController {
         return this.agentsService.generateToken(dto);
     }
 
+    @Post('provision-tokens/my-tenant')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('admin', 'super_admin')
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'Generate a provision token for the current tenant' })
+    async generateTokenForMyTenant(@Request() req: any) {
+        const clientId = req.user.clientId;
+        const targetClientId = clientId ? String(clientId) : '1';
+        return this.agentsService.generateToken({ clientId: targetClientId });
+    }
+
     @Get('provision-tokens')
     @UseGuards(JwtAuthGuard, SuperAdminGuard)
     @ApiBearerAuth()
@@ -378,6 +392,86 @@ export class AgentsController {
     ) {
         const client = req.client;
         return this.agentsService.rotateCredentials(agentId, client.id);
+    }
+
+    @Get(':agentId/config')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('analyst', 'admin', 'super_admin')
+    @ApiOperation({ summary: 'Get current effective agent config (default + overrides)' })
+    async getAgentConfig(@Param('agentId') agentId: string, @Request() req: any) {
+        const userRoles = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin');
+        const clientId = isSuperAdmin ? null : req.user.clientId;
+        return this.agentsService.getAgentConfig(agentId, clientId);
+    }
+
+    @Patch(':agentId/config')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('admin', 'super_admin')
+    @ApiOperation({ summary: 'Update agent config overrides directly (Admin only)' })
+    async updateAgentConfig(
+        @Param('agentId') agentId: string,
+        @Body() body: any,
+        @Request() req: any,
+    ) {
+        const userRoles = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin');
+        const clientId = isSuperAdmin ? null : req.user.clientId;
+        const userId = req.user.sub;
+        return this.agentsService.updateAgentConfig(agentId, body, clientId, userId);
+    }
+
+    @Post(':agentId/config/propose')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('analyst', 'admin', 'super_admin')
+    @ApiOperation({ summary: 'Propose config changes (Analyst or Admin)' })
+    async proposeAgentConfig(
+        @Param('agentId') agentId: string,
+        @Body() body: any,
+        @Request() req: any,
+    ) {
+        const userRoles = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin');
+        const clientId = isSuperAdmin ? null : req.user.clientId;
+        const userId = req.user.sub;
+        return this.agentsService.proposeAgentConfig(agentId, body, clientId, userId);
+    }
+
+    @Get(':agentId/config/proposed')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('analyst', 'admin', 'super_admin')
+    @ApiOperation({ summary: 'Get pending proposed config changes' })
+    async getProposedAgentConfig(@Param('agentId') agentId: string, @Request() req: any) {
+        const userRoles = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin');
+        const clientId = isSuperAdmin ? null : req.user.clientId;
+        return this.agentsService.getProposedAgentConfig(agentId, clientId);
+    }
+
+    @Post(':agentId/config/approve')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('admin', 'super_admin')
+    @ApiOperation({ summary: 'Approve and apply pending proposed config changes (Admin only)' })
+    async approveAgentConfig(
+        @Param('agentId') agentId: string,
+        @Request() req: any,
+    ) {
+        const userRoles = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin');
+        const clientId = isSuperAdmin ? null : req.user.clientId;
+        const userId = req.user.sub;
+        return this.agentsService.approveAgentConfig(agentId, clientId, userId);
+    }
+
+    @Get(':agentId/update-status')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles('analyst', 'admin', 'super_admin')
+    @ApiOperation({ summary: 'Get binary update status of agent' })
+    async getAgentUpdateStatus(@Param('agentId') agentId: string, @Request() req: any) {
+        const userRoles = req.user.roles || [];
+        const isSuperAdmin = userRoles.includes('super_admin');
+        const clientId = isSuperAdmin ? null : req.user.clientId;
+        return this.agentsService.getAgentUpdateStatus(agentId, clientId);
     }
 }
 

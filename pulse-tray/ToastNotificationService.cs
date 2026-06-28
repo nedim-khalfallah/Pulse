@@ -19,10 +19,10 @@ namespace PulseTray
             //    discards every toast even though the builder's .Show() call succeeds.
             EnsureAumidRegistered();
 
-            // 2. Read dashboard URL from agent config
+            // 2. Read dashboard URL from tray info config
             try
             {
-                string configPath = @"C:\ProgramData\MediteraSec\Pulse\agent_config.json";
+                string configPath = @"C:\ProgramData\MediteraSec\Pulse\tray_info.json";
                 if (File.Exists(configPath))
                 {
                     using var doc = JsonDocument.Parse(File.ReadAllText(configPath));

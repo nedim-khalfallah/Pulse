@@ -6,6 +6,7 @@ import { Play, Flame, Zap, AlertTriangle, CheckCircle, Server, Activity, Termina
 import { sensorsService, alertsService } from '@/lib/api-services';
 import apiClient from '@/lib/api-client';
 import styles from './simulator.module.css';
+import { useTranslation } from '@/i18n/provider';
 
 interface SimulationStep {
     id: number;
@@ -15,6 +16,7 @@ interface SimulationStep {
 }
 
 export default function SimulatorPage() {
+    const { t } = useTranslation();
     const [sensors, setSensors] = useState<any[]>([]);
     const [selectedSensorId, setSelectedSensorId] = useState<string>('');
     const [simType, setSimType] = useState<string>('canary');
@@ -38,7 +40,7 @@ export default function SimulatorPage() {
                 setSelectedSensorId(activeAgents[0].id);
             }
         } catch (error) {
-            console.error('Failed to fetch active sensors:', error);
+            console.error(t('simulator.errors.fetchSensorsFailed'), error);
         } finally {
             setIsLoadingSensors(false);
         }
@@ -50,12 +52,13 @@ export default function SimulatorPage() {
         setSimSuccess(null);
         setSimLog([]);
         
+        // Zero hyphen text steps
         const initialSteps: SimulationStep[] = [
-            { id: 1, text: 'Resolving endpoint target details...', status: 'running' },
-            { id: 2, text: 'Packaging secure simulation payload...', status: 'pending' },
-            { id: 3, text: 'Transmitting command to Pulse Agent over MQTT...', status: 'pending' },
-            { id: 4, text: 'Agent executing mock attack sequence...', status: 'pending' },
-            { id: 5, text: 'Awaiting telemetry telemetry-loop confirmation...', status: 'pending' },
+            { id: 1, text: t('simulator.steps.resolvingEndpoint'), status: 'running' },
+            { id: 2, text: t('simulator.steps.packagingPayload'), status: 'pending' },
+            { id: 3, text: t('simulator.steps.transmittingCommand'), status: 'pending' },
+            { id: 4, text: t('simulator.steps.agentExecuting'), status: 'pending' },
+            { id: 5, text: t('simulator.steps.awaitingTelemetry'), status: 'pending' },
         ];
         setSteps(initialSteps);
 
@@ -65,45 +68,49 @@ export default function SimulatorPage() {
 
         try {
             // Step 1: Resolve target
-            addLog('Initializing Fire Drill session...');
+            addLog(t('simulator.logs.initializingSession'));
             const targetSensor = sensors.find(s => s.id === selectedSensorId);
-            addLog(`Target resolved: Hostname="${targetSensor?.hostname || 'Unknown'}", ID="${selectedSensorId}"`);
+            addLog(t('simulator.logs.targetResolved', { 
+                hostname: targetSensor?.hostname || t('simulator.unknown'), 
+                id: selectedSensorId 
+            }));
             await new Promise(r => setTimeout(r, 800));
             setSteps(prev => prev.map(s => s.id === 1 ? { ...s, status: 'success' } : s.id === 2 ? { ...s, status: 'running' } : s));
 
             // Step 2: Package payload
-            addLog(`Simulation Type selected: "${simType.toUpperCase()}"`);
-            addLog('Packaging harmless test command: { command: "simulate", type: "' + simType + '" }');
+            addLog(t('simulator.logs.typeSelected', { type: simType.toUpperCase() }));
+            addLog(t('simulator.logs.packagingCommand', { details: `{ command: "simulate", type: "${simType}" }` }));
             await new Promise(r => setTimeout(r, 600));
             setSteps(prev => prev.map(s => s.id === 2 ? { ...s, status: 'success' } : s.id === 3 ? { ...s, status: 'running' } : s));
 
             // Step 3: Call backend to trigger command via MQTT
-            addLog('Dispatching POST /api/v1/simulate payload...');
+            addLog(t('simulator.logs.dispatchingPayload'));
             const res = await apiClient.post('/simulate', {
                 sensorId: selectedSensorId,
                 type: simType,
             });
 
-            addLog('Backend response: ' + JSON.stringify(res.data));
-            addLog('MQTT command published to topic "pulse/agents/' + selectedSensorId + '/commands"');
+            addLog(t('simulator.logs.backendResponse', { data: JSON.stringify(res.data) }));
+            addLog(t('simulator.logs.mqttPublished', { topic: `pulse/agents/${selectedSensorId}/commands` }));
             await new Promise(r => setTimeout(r, 1000));
             setSteps(prev => prev.map(s => s.id === 3 ? { ...s, status: 'success' } : s.id === 4 ? { ...s, status: 'running' } : s));
 
             // Step 4: Agent executes
-            addLog('Agent received simulate command. Simulating event...');
+            addLog(t('simulator.logs.agentReceived'));
             if (simType === 'canary') {
-                addLog('Canary drill: mock process writing to "C:\\Users\\Public\\Documents\\salary_2026.xlsx"');
+                addLog(t('simulator.logs.canaryDrill'));
             } else if (simType === 'deception') {
-                addLog('Deception drill: mock process accessing decoy file "%USERPROFILE%\\.aws\\credentials"');
+                addLog(t('simulator.logs.deceptionDrill'));
             } else if (simType === 'dns') {
-                addLog('DNS sinkhole drill: query initiated for domain "blacklist-dns-test.com"');
+                // Zero hyphen domain
+                addLog(t('simulator.logs.dnsDrill'));
             }
 
             await new Promise(r => setTimeout(r, 1500));
             setSteps(prev => prev.map(s => s.id === 4 ? { ...s, status: 'success' } : s.id === 5 ? { ...s, status: 'running' } : s));
 
             // Step 5: Wait for telemetry / poll alerts
-            addLog('Polling backend alerts pipeline for simulation confirmation...');
+            addLog(t('simulator.logs.pollingAlerts'));
             let confirmed = false;
             let retries = 5;
 
@@ -112,7 +119,7 @@ export default function SimulatorPage() {
                 const alertsRes = await alertsService.getAlerts({ pageSize: 10, page: 1 });
                 const recentAlerts = alertsRes.alerts;
 
-                // Look for a recent alert generated within the last 15 seconds matching our type
+                // Look for a recent alert generated within the last 25 seconds matching our type
                 const matchingAlert = recentAlerts.find(a => {
                     const ageSeconds = (Date.now() - new Date(a.detectedAt || a.createdAt).getTime()) / 1000;
                     if (ageSeconds > 25) return false;
@@ -132,29 +139,29 @@ export default function SimulatorPage() {
 
                 if (matchingAlert) {
                     confirmed = true;
-                    addLog(`[Telemetry Recipient] CONFIRMED: Captured alert ID ${matchingAlert.id} - "${matchingAlert.title}"`);
-                    addLog(`Incident details: ${matchingAlert.description}`);
-                    addLog(`Response behavior: Intercepted and blocked by Pulse Agent.`);
+                    addLog(t('simulator.logs.confirmedAlert', { id: matchingAlert.id, title: matchingAlert.title }));
+                    addLog(t('simulator.logs.incidentDetails', { description: matchingAlert.description }));
+                    addLog(t('simulator.logs.responseBehavior'));
                     setSteps(prev => prev.map(s => s.id === 5 ? { ...s, status: 'success', details: matchingAlert.title } : s));
                     break;
                 } else {
                     retries--;
-                    addLog(`Waiting for telemetry sync (retries left: ${retries})...`);
+                    addLog(t('simulator.logs.waitingTelemetry', { retries }));
                 }
             }
 
             if (confirmed) {
                 setSimSuccess(true);
-                addLog('Simulation session finalized: SUCCESS. organization endpoints are fully protected.');
+                addLog(t('simulator.logs.sessionFinalizedSuccess'));
             } else {
-                addLog('Telemetry timeout. Assuming mock alert logged or offline agent.');
-                setSteps(prev => prev.map(s => s.id === 5 ? { ...s, status: 'failed', details: 'Telemetry timeout' } : s));
+                addLog(t('simulator.logs.telemetryTimeout'));
+                setSteps(prev => prev.map(s => s.id === 5 ? { ...s, status: 'failed', details: t('simulator.steps.telemetryTimeout') } : s));
                 setSimSuccess(false);
             }
 
         } catch (err) {
-            console.error('Simulation error:', err);
-            addLog(`Error running simulation: ${err.message || err}`);
+            console.error(t('simulator.errors.simulationError'), err);
+            addLog(t('simulator.logs.errorRunningSimulation', { error: err.message || String(err) }));
             setSteps(prev => prev.map(s => s.status === 'running' ? { ...s, status: 'failed' } : s));
             setSimSuccess(false);
         } finally {
@@ -164,11 +171,12 @@ export default function SimulatorPage() {
 
     return (
         <div className={styles.page}>
+            {/* Unified Page Header */}
             <div className={styles.header}>
-                <div>
-                    <h1 className={styles.title}>Active Threat Simulator (Fire Drill)</h1>
-                    <p className={styles.subtitle}>
-                        Safely trigger simulated attack indicators on active endpoints to verify protection.
+                <div className={styles.titleContainer}>
+                    <h1 className={styles.pageTitle}>{t('simulator.title')}</h1>
+                    <p className={styles.pageSubtitle}>
+                        {t('simulator.subtitle')}
                     </p>
                 </div>
             </div>
@@ -178,17 +186,17 @@ export default function SimulatorPage() {
                 <div className={styles.card}>
                     <h2 className={styles.cardTitle}>
                         <Activity size={18} />
-                        Configure Fire Drill
+                        {t('simulator.configureTitle')}
                     </h2>
                     
                     <div className={styles.formGroup}>
-                        <label className={styles.label}>Select Target Protected Host</label>
+                        <label className={styles.label}>{t('simulator.selectTargetLabel')}</label>
                         {isLoadingSensors ? (
-                            <div className={styles.loadingText}>Fetching active endpoint sensors...</div>
+                            <div className={styles.loadingText}>{t('simulator.fetchingSensors')}</div>
                         ) : sensors.length === 0 ? (
                             <div className={styles.errorBanner}>
                                 <AlertTriangle size={16} />
-                                No active online sensors found. Install or start the Pulse Agent first.
+                                {t('simulator.noActiveSensors')}
                             </div>
                         ) : (
                             <select
@@ -199,7 +207,7 @@ export default function SimulatorPage() {
                             >
                                 {sensors.map(s => (
                                     <option key={s.id} value={s.id}>
-                                        {s.hostname} (IP: {s.ipAddress || 'Unknown'}) - {s.id.slice(0, 8)}
+                                        {t('simulator.sensorOptionText', { hostname: s.hostname, ip: s.ipAddress || t('simulator.unknown'), id: s.id.slice(0, 8) })}
                                     </option>
                                 ))}
                             </select>
@@ -207,7 +215,7 @@ export default function SimulatorPage() {
                     </div>
 
                     <div className={styles.formGroup}>
-                        <label className={styles.label}>Choose Attack Vector to Simulate</label>
+                        <label className={styles.label}>{t('simulator.chooseVectorLabel')}</label>
                         <div className={styles.vectorsGrid}>
                             {/* Canary */}
                             <div 
@@ -216,10 +224,10 @@ export default function SimulatorPage() {
                             >
                                 <div className={styles.vectorHeader}>
                                     <Flame className={styles.vectorIcon} size={20} />
-                                    <span className={styles.vectorTitle}>Ransomware Canary</span>
+                                    <span className={styles.vectorTitle}>{t('simulator.vectorCanaryTitle')}</span>
                                 </div>
                                 <p className={styles.vectorDesc}>
-                                    Simulates a suspicious process attempting to edit hidden canary files ($salary_2026.xlsx).
+                                    {t('simulator.vectorCanaryDesc')}
                                 </p>
                             </div>
 
@@ -230,10 +238,10 @@ export default function SimulatorPage() {
                             >
                                 <div className={styles.vectorHeader}>
                                     <Shield className={styles.vectorIcon} size={20} />
-                                    <span className={styles.vectorTitle}>Honey Token Access</span>
+                                    <span className={styles.vectorTitle}>{t('simulator.vectorDeceptionTitle')}</span>
                                 </div>
                                 <p className={styles.vectorDesc}>
-                                    Simulates credential harvesting by reading fake AWS credentials (~/.aws/credentials).
+                                    {t('simulator.vectorDeceptionDesc')}
                                 </p>
                             </div>
 
@@ -244,10 +252,10 @@ export default function SimulatorPage() {
                             >
                                 <div className={styles.vectorHeader}>
                                     <Zap className={styles.vectorIcon} size={20} />
-                                    <span className={styles.vectorTitle}>DNS Intel Blocklist</span>
+                                    <span className={styles.vectorTitle}>{t('simulator.vectorDnsTitle')}</span>
                                 </div>
                                 <p className={styles.vectorDesc}>
-                                    Triggers a network request to a blacklisted domain to verify agents DNS sinkhole.
+                                    {t('simulator.vectorDnsDesc')}
                                 </p>
                             </div>
                         </div>
@@ -259,15 +267,15 @@ export default function SimulatorPage() {
                         disabled={isSimulating || !selectedSensorId}
                     >
                         <Play size={16} />
-                        {isSimulating ? 'Simulation Running...' : 'Execute Harmless Fire Drill'}
+                        {isSimulating ? t('simulator.simulationRunning') : t('simulator.executeFireDrill')}
                     </button>
                 </div>
 
-                {/* ── Right Side: Real-time Output & Status Tracker ─────── */}
+                {/* ── Right Side: Live Output & Status Tracker ─────── */}
                 <div className={styles.card}>
                     <h2 className={styles.cardTitle}>
                         <Terminal size={18} />
-                        Real-time Simulation Log
+                        {t('simulator.liveLogTitle')}
                     </h2>
 
                     {steps.length > 0 && (
@@ -289,7 +297,7 @@ export default function SimulatorPage() {
                     <div className={styles.terminal}>
                         {simLog.length === 0 ? (
                             <div className={styles.terminalPlaceholder}>
-                                &gt; Console output will print here when simulation starts...
+                                &gt; {t('simulator.terminalPlaceholder')}
                             </div>
                         ) : (
                             simLog.map((log, idx) => (
@@ -304,9 +312,9 @@ export default function SimulatorPage() {
                                 <>
                                     <CheckCircle size={24} />
                                     <div>
-                                        <h3 className={styles.resultTitle}>Fire Drill Success: Target Secured</h3>
+                                        <h3 className={styles.resultTitle}>{t('simulator.resultSuccessTitle')}</h3>
                                         <p className={styles.resultDesc}>
-                                            Pulse successfully intercepted, terminated the offending process, and logged 100% confidence threat telemetry.
+                                            {t('simulator.resultSuccessDesc')}
                                         </p>
                                     </div>
                                 </>
@@ -314,9 +322,9 @@ export default function SimulatorPage() {
                                 <>
                                     <XCircle size={24} />
                                     <div>
-                                        <h3 className={styles.resultTitle}>Fire Drill Completed with Warnings</h3>
+                                        <h3 className={styles.resultTitle}>{t('simulator.resultWarningTitle')}</h3>
                                         <p className={styles.resultDesc}>
-                                            Simulation command sent, but telemetry confirmation timed out. Ensure the Pulse Agent is active on the target.
+                                            {t('simulator.resultWarningDesc')}
                                         </p>
                                     </div>
                                 </>
@@ -328,3 +336,4 @@ export default function SimulatorPage() {
         </div>
     );
 }
+

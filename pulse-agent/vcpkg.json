@@ -6,6 +6,7 @@
     "nlohmann-json",
     "paho-mqtt",
     "paho-mqttpp3",
-    "sqlite3"
+    "sqlite3",
+    "openssl"
   ]
 }

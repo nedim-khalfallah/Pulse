@@ -200,6 +200,8 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         api_key: string;
         api_url: string;
         dashboard_url: string;
+        config_hmac_secret: string;
+        queue_encryption_key: string;
         feature_flags: {
             deception_manager: boolean;
             dns_proxy: boolean;
@@ -239,6 +241,8 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         const agentId = crypto.randomUUID();
         const mqttUsername = `agent_${agentId.replace(/-/g, '').slice(0, 16)}`;
         const mqttPassword = crypto.randomBytes(24).toString('hex');
+        const configHmacSecret = crypto.randomBytes(32).toString('hex');
+        const queueEncryptionKey = crypto.randomBytes(32).toString('hex');
 
         // Create a sensor row representing the unified agent
         const sensorRecord = this.sensorRepo.create({
@@ -299,6 +303,8 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             api_key: tokenRecord.client?.apiKey || '',
             api_url: this.configService.get<string>('API_BASE_URL') || 'https://api.mediterasec.com',
             dashboard_url: this.configService.get<string>('FRONTEND_URL') || 'https://pulse.mediterasec.com',
+            config_hmac_secret: configHmacSecret,
+            queue_encryption_key: queueEncryptionKey,
             feature_flags,
         };
     }
@@ -314,6 +320,12 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         checksum: string;
         release_notes: string | null;
         is_mandatory: boolean;
+        signature: string;
+        binaries?: Array<{
+            name: string;
+            url: string;
+            checksum: string;
+        }>;
     }> {
         const config = await this.versionRepo.findOne({ where: { id: 'current' } });
         if (!config) {
@@ -358,6 +370,30 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             ? this.generateSignedDownloadUrl(config.storagePath)
             : '';
 
+        const binaries = [
+            {
+                name: 'PulseAgent.exe',
+                url: signedUrl,
+                checksum: config.checksum,
+            },
+            {
+                name: 'pulse-watchdog.exe',
+                url: signedUrl ? this.generateSignedDownloadUrl(config.storagePath.replace('PulseAgent.exe', 'pulse-watchdog.exe')) : '',
+                checksum: config.checksum,
+            },
+            {
+                name: 'PulseTray.exe',
+                url: signedUrl ? this.generateSignedDownloadUrl(config.storagePath.replace('PulseAgent.exe', 'PulseTray.exe')) : '',
+                checksum: config.checksum,
+            }
+        ];
+ 
+        const signature = updateAvailable
+            ? (binaries.length > 0
+                ? this.generateMultiBinaryUpdateSignature(targetVersion, binaries)
+                : this.generateUpdateSignature(targetVersion, signedUrl, config.checksum))
+            : '';
+
         return {
             update_available: updateAvailable,
             latest_version: targetVersion,
@@ -365,7 +401,30 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             checksum: config.checksum,
             release_notes: config.releaseNotes ?? null,
             is_mandatory: config.isMandatory ?? false,
+            signature,
+            binaries,
         };
+    }
+
+    private generateMultiBinaryUpdateSignature(version: string, binaries: Array<{ name: string, url: string, checksum: string }>): string {
+        const privKeyHex = this.configService.get<string>('OTA_ED25519_PRIVATE_KEY') || '33e2e93746a11baa67767df91db3329ce79c89cc64a4d68c852ee335afedc25c';
+        const pkcs8Hex = '302e020100300506032b657004220420' + privKeyHex;
+        const key = crypto.createPrivateKey({ key: Buffer.from(pkcs8Hex, 'hex'), format: 'der', type: 'pkcs8' });
+        let msg = version;
+        for (const bin of binaries) {
+            msg += `|${bin.name}|${bin.url}|${bin.checksum}`;
+        }
+        const sig = crypto.sign(null, Buffer.from(msg), key);
+        return sig.toString('hex');
+    }
+
+    private generateUpdateSignature(version: string, downloadUrl: string, checksum: string): string {
+        const privKeyHex = this.configService.get<string>('OTA_ED25519_PRIVATE_KEY') || '33e2e93746a11baa67767df91db3329ce79c89cc64a4d68c852ee335afedc25c';
+        const pkcs8Hex = '302e020100300506032b657004220420' + privKeyHex;
+        const key = crypto.createPrivateKey({ key: Buffer.from(pkcs8Hex, 'hex'), format: 'der', type: 'pkcs8' });
+        const msg = `${version}|${downloadUrl}|${checksum}`;
+        const sig = crypto.sign(null, Buffer.from(msg), key);
+        return sig.toString('hex');
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -402,11 +461,14 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
         // Generate target signed URL
         const signedUrl = this.generateSignedDownloadUrl(config.storagePath);
 
+        const signature = this.generateUpdateSignature(config.latestVersion, signedUrl, config.checksum);
+
         const payload = {
             command: 'update',
             version: config.latestVersion,
             download_url: signedUrl,
             checksum: config.checksum,
+            signature,
         };
 
         const host = this.configService.get<string>('MQTT_HOST') ?? 'pulse-broker';
@@ -1189,4 +1251,248 @@ export class AgentsService implements OnModuleInit, OnModuleDestroy {
             threat_intel_sync,
         };
     }
+
+    async getAgentConfig(agentId: string, clientId: string) {
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+
+        if (clientId !== null && String(sensor.clientId) !== String(clientId)) {
+            throw new ForbiddenException('You do not have permission to view this sensor config');
+        }
+
+        const overrides = sensor.configOverrides || {};
+        return this.deepMerge(DEFAULT_AGENT_CONFIG, overrides);
+    }
+
+    async updateAgentConfig(agentId: string, overrides: any, clientId: string, userId: string) {
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+
+        if (clientId !== null && String(sensor.clientId) !== String(clientId)) {
+            throw new ForbiddenException('You do not have permission to modify this sensor config');
+        }
+
+        this.validateConfigOverrides(overrides);
+
+        sensor.configOverrides = overrides;
+        await this.sensorRepo.save(sensor);
+
+        // Sync with agent immediately via MQTT command
+        await this.controlAgent(sensor.id, 'config_sync', overrides);
+
+        const effective = this.deepMerge(DEFAULT_AGENT_CONFIG, overrides);
+        return { success: true, effectiveConfig: effective };
+    }
+
+    async proposeAgentConfig(agentId: string, proposed: any, clientId: string, userId: string) {
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+
+        if (clientId !== null && String(sensor.clientId) !== String(clientId)) {
+            throw new ForbiddenException('You do not have permission to propose config changes for this sensor');
+        }
+
+        this.validateConfigOverrides(proposed);
+
+        sensor.proposedConfig = proposed;
+        await this.sensorRepo.save(sensor);
+
+        return { success: true, proposedConfig: proposed };
+    }
+
+    async getProposedAgentConfig(agentId: string, clientId: string) {
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+
+        if (clientId !== null && String(sensor.clientId) !== String(clientId)) {
+            throw new ForbiddenException('You do not have permission to view proposed config changes');
+        }
+
+        return sensor.proposedConfig || null;
+    }
+
+    async approveAgentConfig(agentId: string, clientId: string, userId: string) {
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+
+        if (clientId !== null && String(sensor.clientId) !== String(clientId)) {
+            throw new ForbiddenException('You do not have permission to approve config changes');
+        }
+
+        if (!sensor.proposedConfig) {
+            throw new BadRequestException('No pending proposed configuration found for this agent');
+        }
+
+        sensor.configOverrides = sensor.proposedConfig;
+        sensor.proposedConfig = null;
+        await this.sensorRepo.save(sensor);
+
+        // Sync with agent immediately via MQTT command
+        await this.controlAgent(sensor.id, 'config_sync', sensor.configOverrides);
+
+        return { success: true, configOverrides: sensor.configOverrides };
+    }
+
+    async getAgentUpdateStatus(agentId: string, clientId: string) {
+        const sensor = await this.sensorRepo.findOne({
+            where: [
+                { serialNumber: `pulse-agent-${agentId}` },
+                { serialNumber: agentId }
+            ]
+        });
+        if (!sensor) {
+            throw new NotFoundException(`Sensor/Agent ${agentId} not found`);
+        }
+        if (clientId !== null && String(sensor.clientId) !== String(clientId)) {
+            throw new ForbiddenException('You do not have permission to view update status for this sensor');
+        }
+        const currentVersion = sensor.agentVersion || '1.0.0';
+        return this.checkForUpdate(agentId, currentVersion);
+    }
+
+    private deepMerge(target: any, source: any): any {
+        const result = { ...target };
+        for (const key of Object.keys(source)) {
+            if (source[key] instanceof Object && key in target) {
+                result[key] = this.deepMerge(target[key], source[key]);
+            } else {
+                result[key] = source[key];
+            }
+        }
+        return result;
+    }
+
+    private validateConfigOverrides(overrides: any) {
+        if (!overrides || typeof overrides !== 'object') {
+            throw new BadRequestException('Invalid overrides structure');
+        }
+        if (overrides.runtime?.heartbeat_interval_seconds !== undefined) {
+            const h = overrides.runtime.heartbeat_interval_seconds;
+            if (typeof h !== 'number' || h < 5 || h > 3600) {
+                throw new BadRequestException('heartbeat_interval_seconds must be a number between 5 and 3600');
+            }
+        }
+        if (overrides.batching?.interval_seconds !== undefined) {
+            const b = overrides.batching.interval_seconds;
+            if (typeof b !== 'number' || b < 1 || b > 3600) {
+                throw new BadRequestException('batching.interval_seconds must be a number between 1 and 3600');
+            }
+        }
+    }
 }
+
+export const DEFAULT_AGENT_CONFIG = {
+    mqtt: {
+        broker_host: 'mqtt.mediterasec.com',
+        broker_port: 8883,
+        tls: true,
+        qos: 1,
+        keep_alive_seconds: 60,
+        reconnect_interval_seconds: 5,
+    },
+    batching: {
+        interval_seconds: 30,
+        max_events_per_batch: 1000,
+    },
+    compression: {
+        enabled: true,
+        level: 6,
+    },
+    host_collectors: {
+        process_monitoring: {
+            enabled: true,
+        },
+        file_monitoring: {
+            enabled: true,
+            monitored_directories: [
+                'C:\\Windows\\System32\\drivers',
+                'C:\\Windows\\System32\\config',
+                'C:\\ProgramData',
+                'C:\\Users\\Public',
+            ],
+            exclude_patterns: [
+                '*.tmp', '*.log', '*~', '*.evtx', '*.etl', '*.dat', '*.chk', '*.vhdx', '*.pb',
+                'rtbackup', 'winevt', 'wbem', 'sru', 'antigravity', 'AppData\\Local\\Temp',
+                'AppData\\Local\\Google', 'System32\\LogFiles', 'System32\\spool', 'System32\\catroot',
+                'System32\\config\\systemprofile', 'index-dir'
+            ],
+            max_pending_events: 10000,
+        },
+        network_monitoring: {
+            enabled: true,
+            polling_interval_seconds: 5,
+            max_pending_events: 10000,
+        },
+    },
+    network_analyzers: {
+        dns_collector: {
+            enabled: true,
+        },
+        tcp_analyzer: {
+            enabled: true,
+            polling_interval_seconds: 5,
+        },
+        udp_analyzer: {
+            enabled: true,
+            polling_interval_seconds: 5,
+            max_pending_events: 10000,
+        },
+    },
+    logging: {
+        level: 'WARNING',
+        log_to_file: true,
+        log_file_path: 'C:\\ProgramData\\MediteraSec\\Pulse\\logs\\agent.log',
+        max_file_size_mb: 10,
+        max_files: 5,
+    },
+    alert_policy: {
+        suppress_low: false,
+        throttle_medium_batch_multiplier: 1,
+        escalate_critical_immediately: true,
+    },
+    feature_flags: {
+        deception_manager: true,
+        dns_proxy: true,
+        file_monitoring: true,
+        threat_intel_sync: true,
+        deception_auto_respond: false,
+    },
+    runtime: {
+        heartbeat_interval_seconds: 15,
+    },
+};

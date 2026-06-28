@@ -6,8 +6,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Eye, EyeOff, CheckCircle, XCircle } from 'lucide-react';
 import Image from 'next/image';
 import styles from '../login/login.module.css';
+import { useTranslation } from '@/i18n/provider';
 
 function ResetPasswordContent() {
+    const { t } = useTranslation();
     const router = useRouter();
     const searchParams = useSearchParams();
     const token = searchParams.get('token') || '';
@@ -28,11 +30,11 @@ function ResetPasswordContent() {
         setValidationError('');
 
         if (newPassword.length < 8) {
-            setValidationError('Password must be at least 8 characters.');
+            setValidationError(t('auth.passwordLengthError'));
             return;
         }
         if (newPassword !== confirmPassword) {
-            setValidationError('Passwords do not match.');
+            setValidationError(t('auth.passwordsDoNotMatch'));
             return;
         }
 
@@ -40,9 +42,9 @@ function ResetPasswordContent() {
         try {
             const { authService } = await import('@/lib/api-services');
             const res = await authService.resetPassword(email, token, newPassword);
-            setResult({ ok: true, msg: res.message || 'Password reset successfully.' });
+            setResult({ ok: true, msg: res.message || t('auth.passwordResetSuccess') });
         } catch (err: any) {
-            const msg = err.response?.data?.message || 'Reset failed. The link may be expired or invalid.';
+            const msg = err.response?.data?.message || t('auth.resetFailedExpiredOrInvalid');
             setResult({ ok: false, msg });
         } finally {
             setLoading(false);
@@ -57,48 +59,47 @@ function ResetPasswordContent() {
                     <div className={styles.logo}>
                         <Image
                             src="/pulse-logo-icon.png"
-                            alt="Pulse"
+                            alt={t('auth.brandName')}
                             width={64}
                             height={64}
                             className="object-contain"
                         />
                     </div>
-                    <h1 className={styles.title}>Pulse</h1>
-                    <p className={styles.subtitle}>Password Reset</p>
+                    <h1 className={styles.title}>{t('auth.brandName')}</h1>
+                    <p className={styles.subtitle}>{t('auth.passwordResetTitle')}</p>
                 </div>
 
                 {!isValidLink ? (
                     <div style={{ textAlign: 'center', padding: '1rem 0' }}>
-                        <XCircle size={48} style={{ color: 'rgba(239,68,68,0.7)', margin: '0 auto 1rem' }} />
-                        <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.9375rem', marginBottom: '1.5rem' }}>
-                            This reset link is invalid or has expired. Please request a new one.
+                        <XCircle size={48} style={{ color: 'var(--status-critical)', margin: '0 auto 1rem' }} />
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9375rem', marginBottom: '1.5rem' }}>
+                            {t('auth.invalidOrExpiredLink')}
                         </p>
                         <button onClick={() => router.push('/login')} className={styles.submitButton}>
-                            Back to Sign In
+                            {t('auth.backToSignIn')}
                         </button>
                     </div>
                 ) : result ? (
                     <div style={{ textAlign: 'center', padding: '1rem 0' }}>
                         {result.ok
-                            ? <CheckCircle size={48} style={{ color: 'rgba(74,222,128,0.8)', margin: '0 auto 1rem' }} />
-                            : <XCircle size={48} style={{ color: 'rgba(239,68,68,0.7)', margin: '0 auto 1rem' }} />
+                            ? <CheckCircle size={48} style={{ color: 'var(--status-success)', margin: '0 auto 1rem' }} />
+                            : <XCircle size={48} style={{ color: 'var(--status-critical)', margin: '0 auto 1rem' }} />
                         }
-                        <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9375rem', marginBottom: '1.5rem', lineHeight: 1.5 }}>
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9375rem', marginBottom: '1.5rem', lineHeight: 1.5 }}>
                             {result.msg}
                         </p>
                         {result.ok
-                            ? <button onClick={() => router.push('/login')} className={styles.submitButton}>Sign In</button>
-                            : <button onClick={() => setResult(null)} className={styles.submitButton}>Try Again</button>
+                            ? <button onClick={() => router.push('/login')} className={styles.submitButton}>{t('auth.signIn')}</button>
+                            : <button onClick={() => setResult(null)} className={styles.submitButton}>{t('auth.tryAgain')}</button>
                         }
                     </div>
                 ) : (
                     <form onSubmit={handleSubmit} className={styles.form} noValidate>
-                        <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.875rem', textAlign: 'center', marginTop: '-0.5rem' }}>
-                            Resetting password for <strong style={{ color: 'rgba(255,255,255,0.8)' }}>{email}</strong>
+                        <p style={{ color: 'var(--text-tertiary)', fontSize: '0.875rem', textAlign: 'center', marginTop: '-0.5rem' }}>
+                            {t('auth.resettingPasswordFor')}<strong style={{ color: 'var(--text-primary)' }}>{email}</strong>
                         </p>
-
                         <div className={styles.inputGroup}>
-                            <label htmlFor="new-password" className={styles.label}>New Password</label>
+                            <label htmlFor="new-password" className={styles.label}>{t('auth.newPassword')}</label>
                             <div className={styles.inputWrapper}>
                                 <Lock size={18} className={styles.inputIcon} />
                                 <input
@@ -107,7 +108,7 @@ function ResetPasswordContent() {
                                     value={newPassword}
                                     onChange={e => setNewPassword(e.target.value)}
                                     className={styles.input}
-                                    placeholder="Min. 8 characters"
+                                    placeholder={t('auth.newPasswordPlaceholder')}
                                     required
                                     autoComplete="new-password"
                                 />
@@ -122,7 +123,7 @@ function ResetPasswordContent() {
                         </div>
 
                         <div className={styles.inputGroup}>
-                            <label htmlFor="confirm-password" className={styles.label}>Confirm Password</label>
+                            <label htmlFor="confirm-password" className={styles.label}>{t('auth.confirmPassword')}</label>
                             <div className={styles.inputWrapper}>
                                 <Lock size={18} className={styles.inputIcon} />
                                 <input
@@ -131,7 +132,7 @@ function ResetPasswordContent() {
                                     value={confirmPassword}
                                     onChange={e => setConfirmPassword(e.target.value)}
                                     className={styles.input}
-                                    placeholder="Repeat password"
+                                    placeholder={t('auth.repeatPasswordPlaceholder')}
                                     required
                                     autoComplete="new-password"
                                 />
@@ -143,13 +144,13 @@ function ResetPasswordContent() {
                         )}
 
                         <button type="submit" disabled={loading} className={styles.submitButton}>
-                            {loading ? 'Resetting…' : 'Reset Password'}
+                            {loading ? t('auth.resetting') : t('auth.resetPassword')}
                         </button>
                     </form>
                 )}
 
                 <div className={styles.footer}>
-                    <p>Secure access for authorized personnel only</p>
+                    <p>{t('auth.secureAccessOnly')}</p>
                 </div>
             </div>
         </div>
@@ -158,7 +159,7 @@ function ResetPasswordContent() {
 
 export default function ResetPasswordPage() {
     return (
-        <Suspense fallback={<div style={{ minHeight: '100vh', background: '#000' }} />}>
+        <Suspense fallback={<div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }} />}>
             <ResetPasswordContent />
         </Suspense>
     );

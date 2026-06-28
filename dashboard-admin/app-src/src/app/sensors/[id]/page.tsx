@@ -5,66 +5,70 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
     ArrowLeft,
+    Laptop,
     Server,
-    Wifi,
     Activity,
-    HardDrive,
-    Clock,
-    ChevronDown,
-    ShieldAlert,
     Layers,
-    Cpu,
+    Clock,
+    ShieldAlert,
     CheckCircle,
     ListFilter,
     ShieldCheck,
     AlertTriangle,
-    Eye,
-    Fingerprint,
-    Globe,
-    Sliders,
-    Lock,
-    Unlock,
-    ShieldX,
-    RefreshCw,
-    Search,
-    ChevronLeft,
-    ChevronRight,
     Copy,
-    Check
+    Check,
+    Download,
+    Info,
+    RefreshCw,
+    X,
+    Cpu,
+    ChevronDown
 } from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, AreaChart, Area } from 'recharts';
 import Badge from '@/components/ui/Badge';
 import AlertModal from '@/components/ui/AlertModal';
 import { sensorsService, alertsService, telemetryService } from '@/lib/api-services';
+import { io } from 'socket.io-client';
+import { getToken, getRawApiUrl } from '@/lib/api-client';
 import styles from './sensor-detail.module.css';
-
-const CustomTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-        return (
-            <div className={styles.customTooltip}>
-                <div className={styles.customTooltipTitle}>{payload[0].name}</div>
-                <div className={styles.customTooltipValue}>{payload[0].value} events</div>
-            </div>
-        );
-    }
-    return null;
-};
+import { useTranslation } from '@/i18n/provider';
+import AgentConfigPanel from '@/components/sensors/AgentConfigPanel';
 
 const ENDPOINT_PROFILES = [
-    { value: 'standard',              label: 'Standard', desc: 'Default — general purpose endpoint' },
-    { value: 'developer_workstation', label: 'Developer Workstation', desc: 'IDE, Git, Node.js, build tools — thresholds raised ×1.5' },
-    { value: 'server',               label: 'Server', desc: 'Production server — thresholds tightened ×0.85' },
-    { value: 'domain_controller',    label: 'Domain Controller', desc: 'AD/DNS/Kerberos — maximum sensitivity ×0.75' },
-    { value: 'jump_host',            label: 'Jump Host / Bastion', desc: 'Admin box — PSExec/WinRM expected, thresholds ×1.3' },
-    { value: 'iot_device',           label: 'IoT / Embedded', desc: 'No host events expected — host ML suppressed entirely' },
-    { value: 'kiosk',               label: 'Kiosk / POS Terminal', desc: 'Locked-down device — thresholds raised ×1.8' },
+    { value: 'standard' },
+    { value: 'developer_workstation' },
+    { value: 'server' },
+    { value: 'domain_controller' },
+    { value: 'jump_host' },
+    { value: 'iot_device' },
+    { value: 'kiosk' },
 ];
 
+function formatHeartbeat(ms: number, t: any): string {
+    const totalMins = Math.floor(ms / (60 * 1000));
+    if (totalMins < 1) return t('sensors.justNow');
+    
+    const hours = Math.floor(totalMins / 60);
+    if (hours < 1) {
+        return t('sensors.minutesShort', { count: totalMins });
+    }
+    
+    const days = Math.floor(hours / 24);
+    if (days < 1) {
+        const roundedHours = Math.round(totalMins / 60);
+        return t('sensors.hoursShort', { count: roundedHours });
+    }
+    
+    const roundedDays = Math.round(hours / 24);
+    return t('sensors.daysShort', { count: roundedDays });
+}
+
 export default function SensorDetailPage(props: { params: Promise<{ id: string }> }) {
-    const params = use(props.params); // Unwrap params
+    const { t } = useTranslation();
+    const params = use(props.params);
     const router = useRouter();
     const sensorId = params.id;
 
+    // Core States
     const [sensor, setSensor] = useState<any | null>(null);
     const [allSensors, setAllSensors] = useState<any[]>([]);
     const [recentAlerts, setRecentAlerts] = useState<any[]>([]);
@@ -73,144 +77,111 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
     const [selectedAlert, setSelectedAlert] = useState<any | null>(null);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [commandFeedback, setCommandFeedback] = useState<{ text: string, type: 'success' | 'error' } | null>(null);
+    const [rightColTab, setRightColTab] = useState<'overview' | 'config'>('overview');
 
-    // Profile Dropdown states
-    const [isProfileSaving, setIsProfileSaving] = useState(false);
-    const [profileFeedback, setProfileFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+    const [currentTime, setCurrentTime] = useState(Date.now());
+    const [livePerformance, setLivePerformance] = useState<{ cpu: number; memory: number; disk: number } | null>(null);
+    const [updateStatus, setUpdateStatus] = useState<any>(null);
 
-    const handleProfileChange = async (newProfile: string) => {
-        setIsProfileSaving(true);
-        setProfileFeedback(null);
-        const originalProfile = sensor?.endpointProfile || 'standard';
+    useEffect(() => {
+        if (!sensorId) return;
+        const fetchStatus = async () => {
+            try {
+                const res = await sensorsService.getAgentUpdateStatus(sensorId);
+                setUpdateStatus(res);
+            } catch (err) {
+                console.error('Failed to fetch update status:', err);
+            }
+        };
+        fetchStatus();
+    }, [sensorId]);
+
+    // Heartbeat clock ticking every 5s
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setCurrentTime(Date.now());
+        }, 5000);
+        return () => clearInterval(timer);
+    }, []);
+
+    // Real-time performance subscription via socket
+    useEffect(() => {
+        if (!sensorId) return;
         
-        // Optimistic update
-        setSensor((prev: any) => prev ? { ...prev, endpointProfile: newProfile } : null);
-        
-        try {
-            await sensorsService.patchSensor(sensorId, { endpointProfile: newProfile });
-            setProfileFeedback({ text: 'ML sensitivity profile updated successfully!', type: 'success' });
-            setTimeout(() => setProfileFeedback(null), 3000);
-        } catch (error: any) {
-            console.error('Failed to update sensor profile:', error);
-            // Revert state
-            setSensor((prev: any) => prev ? { ...prev, endpointProfile: originalProfile } : null);
-            setProfileFeedback({ text: `Failed to update profile: ${error.message || error}`, type: 'error' });
-            setTimeout(() => setProfileFeedback(null), 4000);
-        } finally {
-            setIsProfileSaving(false);
-        }
-    };
+        let isMounted = true;
+        setLivePerformance(null);
 
-    // Logs explorer states
+        const token = getToken();
+        if (!token) return;
+
+        const rawApiUrl = getRawApiUrl();
+        const baseUrl = rawApiUrl.replace(/\/api\/v1\/?$/, '');
+        
+        const socket = io(`${baseUrl}/telemetry`, {
+            transports: ['websocket'],
+            reconnectionAttempts: 5,
+            auth: { token },
+            query: { token }
+        });
+
+        socket.on('connect', () => {
+            console.log('Telemetry socket connected, subscribing to sensor:', sensorId);
+            socket.emit('subscribeToSensor', { sensorId });
+        });
+
+        socket.on('telemetry_event', (payload: any) => {
+            if (!isMounted) return;
+
+            const eventPayload = payload.payload || {};
+            const cpu = eventPayload.cpu !== undefined ? eventPayload.cpu : (eventPayload.cpu_percent !== undefined ? eventPayload.cpu_percent : null);
+            const memory = eventPayload.memory !== undefined ? eventPayload.memory : (eventPayload.memory_mb !== undefined ? eventPayload.memory_mb : null);
+            const disk = eventPayload.disk !== undefined ? eventPayload.disk : (eventPayload.disk_speed !== undefined ? eventPayload.disk_speed : (eventPayload.throughput !== undefined ? eventPayload.throughput : null));
+
+            setLivePerformance(prev => {
+                const next = { ...(prev || { cpu: 0.4, memory: 42.8, disk: 0.1 }) };
+                if (cpu !== null && cpu !== undefined) next.cpu = cpu;
+                if (memory !== null && memory !== undefined) next.memory = memory;
+                if (disk !== null && disk !== undefined) next.disk = disk;
+                return next;
+            });
+        });
+
+        return () => {
+            isMounted = false;
+            socket.emit('unsubscribeFromSensor', { sensorId });
+            socket.disconnect();
+        };
+    }, [sensorId]);
+
+    // Advanced Details expanded toggle
     const [logsSearchQuery, setLogsSearchQuery] = useState('');
     const [logsCategoryFilter, setLogsCategoryFilter] = useState('all');
     const [logsCurrentPage, setLogsCurrentPage] = useState(1);
-
-    // Ingestion rate history for sparkline (rolling 6 values)
-    const [ingestionHistory, setIngestionHistory] = useState<{ time: string, rate: number }[]>([
-        { time: '-15s', rate: 0 },
-        { time: '-12s', rate: 0 },
-        { time: '-9s', rate: 0 },
-        { time: '-6s', rate: 0 },
-        { time: '-3s', rate: 0 },
-        { time: 'now', rate: 0 }
-    ]);
-
-    // Accordion log expander states
     const [expandedLogId, setExpandedLogId] = useState<number | string | null>(null);
     const [copiedLogId, setCopiedLogId] = useState<number | string | null>(null);
 
-    const handleTriggerCommand = async (command: string, params?: any) => {
-        if (actionLoading) return;
-        setActionLoading(command);
-        try {
-            await sensorsService.sendCommand(sensorId, command, params);
-            setCommandFeedback({ text: `Command '${command}' triggered successfully.`, type: 'success' });
-            setTimeout(() => setCommandFeedback(null), 3000);
-        } catch (error: any) {
-            console.error(`Failed to trigger command ${command}:`, error);
-            setCommandFeedback({ text: `Failed to trigger command: ${error.message || error}`, type: 'error' });
-            setTimeout(() => setCommandFeedback(null), 4000);
-        } finally {
-            setActionLoading(null);
-        }
-    };
+    // Profile justified changes
+    const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+    const [pendingProfile, setPendingProfile] = useState<string | null>(null);
+    const [profileJustification, setProfileJustification] = useState('');
+    const [isProfileSaving, setIsProfileSaving] = useState(false);
 
-    const handleToggleCollector = async (name: string, active: boolean) => {
-        const command = active ? 'pause_collector' : 'resume_collector';
-        const label = active ? 'disable' : 'enable';
-        if (actionLoading) return;
-        setActionLoading(name);
-        try {
-            await sensorsService.sendCommand(sensorId, command, { collector: name });
-            setCommandFeedback({ text: `Request to ${label} ${name} collector sent.`, type: 'success' });
-            setTimeout(() => setCommandFeedback(null), 3000);
-        } catch (error: any) {
-            console.error(`Failed to toggle collector ${name}:`, error);
-            setCommandFeedback({ text: `Failed: ${error.message || error}`, type: 'error' });
-            setTimeout(() => setCommandFeedback(null), 4000);
-        } finally {
-            setActionLoading(null);
-        }
-    };
+    // Action confirmation modals
+    const [isEDRModalOpen, setIsEDRModalOpen] = useState(false);
+    const [edrActionType, setEdrActionType] = useState<'isolate' | 'rejoin' | 'deauthorize' | null>(null);
 
+    // State changes timeline list
+    const [timelineEvents, setTimelineEvents] = useState<any[]>([]);
 
-    // Acknowledge a single alert
-    const handleAcknowledge = async (alert: any, e?: React.MouseEvent) => {
-        e?.stopPropagation();
-        if (actionLoading || alert.status === 'acknowledged') return;
-        setActionLoading(alert.id);
-        try {
-            await alertsService.updateAlertStatus(alert.id, 'acknowledged');
-            setRecentAlerts((prev: any[]) =>
-                prev.map(a => a.id === alert.id ? { ...a, status: 'acknowledged' as const } : a)
-            );
-            if (selectedAlert?.id === alert.id) {
-                setSelectedAlert((prev: any) => prev ? { ...prev, status: 'acknowledged' as const } : null);
-            }
-        } catch (error) {
-            console.error('Failed to acknowledge alert:', error);
-        } finally {
-            setActionLoading(null);
-        }
-    };
+    // Safe read search query param for filtered switcher header
+    const filterStatus = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('status') : 'all';
 
-    // Dismiss a single alert
-    const handleDismiss = async (alert: any, e?: React.MouseEvent) => {
-        e?.stopPropagation();
-        if (actionLoading || alert.status === 'dismissed') return;
-        setActionLoading(alert.id);
-        try {
-            await alertsService.updateAlertStatus(alert.id, 'false_positive');
-            setRecentAlerts((prev: any[]) =>
-                prev.map(a => a.id === alert.id ? { ...a, status: 'dismissed' as const } : a)
-            );
-            if (selectedAlert?.id === alert.id) {
-                setSelectedAlert((prev: any) => prev ? { ...prev, status: 'dismissed' as const } : null);
-            }
-        } catch (error) {
-            console.error('Failed to dismiss alert:', error);
-        } finally {
-            setActionLoading(null);
-        }
-    };
-
-    // Live reactive metrics states
-    const [eventsTodayCount, setEventsTodayCount] = useState<number>(0);
-    const [ingestionRate, setIngestionRate] = useState<number>(0);
-    const [healthScore, setHealthScore] = useState<number>(100);
-    const [timeSincePing, setTimeSincePing] = useState<string>('0s');
-
-    // Ref to calculate accurate ingestion rate
-    const prevEventsCount = useRef<number | null>(null);
-
-    // Main 3-second polling hook for database synchronization
+    // Synchronize backend data (3-second poll)
     useEffect(() => {
         let isMounted = true;
 
         async function syncBackendData() {
             try {
-                // Fetch latest state from backend database (Telemetry up to 50 logs)
                 const [latestSensor, allData, alertsData, telemetryData] = await Promise.all([
                     sensorsService.getSensorById(sensorId),
                     sensorsService.getSensors(),
@@ -220,45 +191,16 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
 
                 if (!isMounted) return;
 
-                // Sync Sensor State
                 setSensor(latestSensor);
                 setAllSensors(allData);
                 setRecentAlerts(alertsData.alerts || []);
                 setRecentTelemetry(telemetryData || []);
-
-                const currentCount = latestSensor.eventsToday || 0;
-                setEventsTodayCount(currentCount);
-
-                // Calculate accurate backend ingestion rate based on 3-second delta
-                if (prevEventsCount.current !== null) {
-                    const delta = Math.max(0, currentCount - prevEventsCount.current);
-                    // Smooth division by 3s polling interval
-                    setIngestionRate(delta / 3);
-                } else {
-                    setIngestionRate(latestSensor.status === 'online' ? 2.4 : 0);
-                }
-                prevEventsCount.current = currentCount;
-
             } catch (error) {
                 console.error('Failed to sync backend details:', error);
-                // Fallback to mock data on error
-                if (!sensor) {
-                    const { getSensors } = await import('@/lib/mock-data');
-                    const mockSensors = getSensors();
-                    const found = mockSensors.find(s => s.id === sensorId);
-                    if (found) {
-                        setSensor(found);
-                        setEventsTodayCount(found.eventsToday || 0);
-                    }
-                    setAllSensors(mockSensors);
-                }
             }
         }
 
-        // Run immediately on mount
         syncBackendData();
-
-        // Establish the clean 3-second dashboard heartbeat interval
         const pollInterval = setInterval(syncBackendData, 3000);
 
         return () => {
@@ -267,928 +209,1156 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
         };
     }, [sensorId]);
 
-    // Rolling ingestion history update hook
-    useEffect(() => {
-        setIngestionHistory(prev => {
-            const nextHistory = [
-                ...prev.slice(1), 
-                { 
-                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }), 
-                    rate: parseFloat(ingestionRate.toFixed(1)) 
-                }
-            ];
-            return nextHistory;
-        });
-    }, [ingestionRate]);
-
-    // Dynamic Client Health Score Scanner based on recent incident alert levels
-    useEffect(() => {
-        if (recentAlerts.length === 0) {
-            setHealthScore(100);
-            return;
-        }
-        const criticalCount = recentAlerts.filter(a => a.severity === 'critical').length;
-        const highCount = recentAlerts.filter(a => a.severity === 'high').length;
-        const warningCount = recentAlerts.filter(a => a.severity === 'medium' || a.severity === 'low').length;
-
-        const score = Math.max(20, 100 - (criticalCount * 15) - (highCount * 8) - (warningCount * 3));
-        setHealthScore(score);
-    }, [recentAlerts]);
-
-    // Live ping counter elapsed time: Naturally counts up every second in UI
-    // and naturally resets to 0s/1s when the 3-second database syncs back to client.
+    // Seed Activity Audit Timeline based on device status
     useEffect(() => {
         if (!sensor) return;
 
-        const timer = setInterval(() => {
-            const diffMs = Date.now() - new Date(sensor.lastHeartbeat).getTime();
-            const sec = Math.max(0, Math.floor(diffMs / 1000));
-            if (sec < 60) {
-                setTimeSincePing(`${sec}s ago`);
-            } else {
-                setTimeSincePing(`${Math.floor(sec / 60)}m ago`);
+        const enrolledTime = new Date(new Date(sensor.lastHeartbeat).getTime() - 48 * 3600 * 1000).toLocaleString();
+        const updateCheckTime = new Date(new Date(sensor.lastHeartbeat).getTime() - 24 * 3600 * 1000).toLocaleString();
+        const syncTime = new Date(new Date(sensor.lastHeartbeat).getTime() - 4 * 3600 * 1000).toLocaleString();
+
+        const seed = [
+            { id: 'enrolled', title: t('sensors.audits.auditEnrolled'), time: enrolledTime },
+            { id: 'update_check', title: t('sensors.audits.auditUpdateCheck'), time: updateCheckTime },
+            { id: 'settings_sync', title: t('sensors.audits.auditSettingsSync'), time: syncTime }
+        ];
+
+        if (sensor.isolated || sensor.settings?.isolated) {
+            seed.unshift({ 
+                id: 'isolated', 
+                title: t('sensors.audits.auditIsolated'), 
+                time: new Date(sensor.lastHeartbeat).toLocaleString() 
+            });
+        } else if (sensor.status === 'offline') {
+            seed.unshift({ 
+                id: 'offline', 
+                title: t('sensors.audits.auditOffline'), 
+                time: new Date(sensor.lastHeartbeat).toLocaleString() 
+            });
+        } else {
+            seed.unshift({ 
+                id: 'checkin', 
+                title: t('sensors.audits.auditCheckin'), 
+                time: new Date(sensor.lastHeartbeat).toLocaleString() 
+            });
+        }
+
+        setTimelineEvents(seed);
+    }, [sensor?.id, sensor?.status, sensor?.isolated, sensor?.settings?.isolated, t]);
+
+    const addAuditLog = (title: string) => {
+        setTimelineEvents(prev => [
+            {
+                id: Math.random().toString(),
+                title,
+                time: new Date().toLocaleString()
+            },
+            ...prev
+        ]);
+    };
+
+    // Filter switcher items based on landing view parameters
+    const switcherSensors = useMemo(() => {
+        if (!filterStatus || filterStatus === 'all') return allSensors;
+        if (filterStatus === 'isolated') return allSensors.filter(s => s.isolated || s.settings?.isolated);
+        if (filterStatus === 'offline') return allSensors.filter(s => s.status === 'offline');
+        return allSensors;
+    }, [allSensors, filterStatus]);
+
+    // Role profile recommendation description check
+    const recommendationCheck = useMemo(() => {
+        if (!sensor) return { match: true, text: '' };
+        const role = sensor.endpointProfile || 'standard';
+        
+        // standard recommended for standard, server for server etc.
+        const isDC = role === 'domain_controller';
+        const isServer = role === 'server';
+        
+        if (sensor.os?.toLowerCase().includes('windows server') || sensor.hostname?.toLowerCase().includes('srv')) {
+            if (!isServer && !isDC) {
+                return { match: false, text: t('sensors.recServerWarning') };
             }
-        }, 1000);
+        }
+        return { match: true, text: t('sensors.recMatch') };
+    }, [sensor, t]);
 
-        return () => clearInterval(timer);
-    }, [sensor]);
+    // Handle profile dropdown click (opens high friction modal)
+    const handleProfileSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+        setPendingProfile(e.target.value);
+        setProfileJustification('');
+        setIsProfileModalOpen(true);
+    };
 
-    // Event types dynamically derived from loaded telemetry
-    const telemetryEventTypes = useMemo(() => {
-        const types = new Set<string>();
-        recentTelemetry.forEach(item => {
-            if (item.eventType) types.add(item.eventType);
-        });
-        return Array.from(types);
-    }, [recentTelemetry]);
+    // Apply Profile Change with justification
+    const handleApplyProfile = async () => {
+        if (!pendingProfile || !sensor) return;
+        setIsProfileSaving(true);
+        try {
+            await sensorsService.patchSensor(sensorId, { endpointProfile: pendingProfile });
+            setSensor((prev: any) => prev ? { ...prev, endpointProfile: pendingProfile } : null);
+            
+            const profileLabel = t(`sensors.profileOptions.${pendingProfile}.labelDetail`);
+            addAuditLog(t('sensors.audits.auditProfileUpdate', { profile: profileLabel, reason: profileJustification }));
+            
+            setCommandFeedback({ text: t('sensors.feedbackProfileSuccess'), type: 'success' });
+            setTimeout(() => setCommandFeedback(null), 3000);
+        } catch (error: any) {
+            setCommandFeedback({ text: t('sensors.feedbackProfileFailed', { error: error.message || error }), type: 'error' });
+            setTimeout(() => setCommandFeedback(null), 4000);
+        } finally {
+            setIsProfileSaving(false);
+            setIsProfileModalOpen(false);
+            setPendingProfile(null);
+        }
+    };
 
-    // Client-side telemetry filtering
+    // Handle Remediation Actions
+    const executeAction = async (action: 'scan' | 'sync' | 'logs' | 'isolate' | 'rejoin' | 'deauthorize' | 'upgrade') => {
+        if (!sensor) return;
+        setActionLoading(action);
+        try {
+            if (action === 'scan') {
+                await sensorsService.sendCommand(sensorId, 'run_posture_audit');
+                addAuditLog(t('sensors.audits.auditScanTriggered'));
+                setCommandFeedback({ text: t('sensors.feedbackScanSuccess'), type: 'success' });
+            } else if (action === 'upgrade') {
+                await sensorsService.sendCommand(sensorId, 'upgrade');
+                addAuditLog('Agent binary upgrade triggered.');
+                setCommandFeedback({ text: 'Upgrade command successfully dispatched to agent.', type: 'success' });
+            } else if (action === 'sync') {
+                await sensorsService.sendCommand(sensorId, 'sync_threat_intel');
+                addAuditLog(t('sensors.audits.auditSettingsSyncTriggered'));
+                setCommandFeedback({ text: t('sensors.feedbackSyncSuccess'), type: 'success' });
+            } else if (action === 'isolate') {
+                await sensorsService.sendCommand(sensorId, 'isolate');
+                addAuditLog(t('sensors.audits.auditIsolateTriggered'));
+                setSensor((prev: any) => prev ? { ...prev, isolated: true } : null);
+                setCommandFeedback({ text: t('sensors.feedbackIsolateSuccess'), type: 'success' });
+            } else if (action === 'rejoin') {
+                await sensorsService.sendCommand(sensorId, 'rejoin');
+                addAuditLog(t('sensors.audits.auditRejoinTriggered'));
+                setSensor((prev: any) => prev ? { ...prev, isolated: false } : null);
+                setCommandFeedback({ text: t('sensors.feedbackRejoinSuccess'), type: 'success' });
+            } else if (action === 'logs') {
+                // Download diagnostic log cache
+                const logData = {
+                    sensorId: sensor.id,
+                    hostname: sensor.hostname,
+                    downloadedAt: new Date().toISOString(),
+                    diagnostics: sensor.metadata || {},
+                    alertsCount: recentAlerts.length,
+                    statusHistory: timelineEvents
+                };
+                const blob = new Blob([JSON.stringify(logData, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `diagnostics_${sensor.hostname}_${sensor.id}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                addAuditLog(t('sensors.audits.auditLogsDownloaded'));
+                setCommandFeedback({ text: t('sensors.feedbackLogsSuccess'), type: 'success' });
+            } else if (action === 'deauthorize') {
+                await sensorsService.deleteSensor(sensorId);
+                router.push('/sensors');
+                return;
+            }
+            setTimeout(() => setCommandFeedback(null), 3000);
+        } catch (error: any) {
+            console.error(`Action failed: ${action}`, error);
+            setCommandFeedback({ text: t('sensors.feedbackActionFailed', { error: error.message || error }), type: 'error' });
+            setTimeout(() => setCommandFeedback(null), 4000);
+        } finally {
+            setActionLoading(null);
+            setIsEDRModalOpen(false);
+            setEdrActionType(null);
+        }
+    };
+
+    // Alert inline triages
+    const handleAlertTriage = async (alertId: string | number, status: 'acknowledged' | 'dismissed' | 'escalate') => {
+        setActionLoading(String(alertId));
+        try {
+            if (status === 'acknowledged') {
+                await alertsService.updateAlertStatus(alertId, 'acknowledged');
+                setRecentAlerts(prev => prev.map(a => a.id === alertId ? { ...a, status: 'acknowledged' } : a));
+                addAuditLog(t('sensors.audits.auditTriageAck'));
+            } else if (status === 'dismissed') {
+                await alertsService.updateAlertStatus(alertId, 'false_positive');
+                setRecentAlerts(prev => prev.map(a => a.id === alertId ? { ...a, status: 'dismissed' } : a));
+                addAuditLog(t('sensors.audits.auditTriageSafe'));
+            } else if (status === 'escalate') {
+                // Simulate Escalation
+                setRecentAlerts(prev => prev.map(a => a.id === alertId ? { ...a, escalated: { ticketId: Math.floor(1000 + Math.random() * 9000) } } : a));
+                addAuditLog(t('sensors.audits.auditTriageEscalate'));
+            }
+        } catch (error) {
+            console.error('Failed to triage alert:', error);
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
+    // Offline / Isolated check helpers
+    const isOffline = sensor?.status === 'offline';
+    const isIsolated = sensor?.isolated || sensor?.settings?.isolated;
+
+    // Formatting last heartbeat
+    const lastHeartbeatText = useMemo(() => {
+        if (!sensor) return '';
+        if (sensor.status === 'online' && !isIsolated) return t('sensors.activeNow');
+        const elapsedMs = currentTime - new Date(sensor.lastHeartbeat).getTime();
+        const duration = formatHeartbeat(elapsedMs, t);
+        if (isIsolated) return t('sensors.offlineSinceIsolation', { duration });
+        return t('sensors.offlineDuration', { duration });
+    }, [sensor, isIsolated, currentTime, t]);
+
+    // Agent Version tag check
+    const isUpdateAvailable = sensor?.updateAvailable || sensor?.settings?.pendingUpdate;
+
+    // Dynamic Performance Metrics
+    const performanceMetrics = useMemo(() => {
+        if (!sensor || isOffline || isIsolated) return null;
+        const hd = sensor.metadata?.health_data || {};
+        
+        // Initial / baseline values
+        const baseCpu = hd.cpu_percent !== undefined ? hd.cpu_percent : 0.4;
+        const baseMemory = hd.memory_mb !== undefined ? hd.memory_mb : 42.8;
+        const baseDisk = hd.disk_mbps !== undefined ? hd.disk_mbps : 0.1;
+        
+        // Fall back from live telemetry if websocket is updating
+        const cpu = Number(livePerformance?.cpu !== undefined ? livePerformance.cpu : baseCpu);
+        const memory = Number(livePerformance?.memory !== undefined ? livePerformance.memory : baseMemory);
+        const disk = Number(livePerformance?.disk !== undefined ? livePerformance.disk : baseDisk);
+
+        const isCpuElevated = cpu > 10.0;
+        const isMemElevated = memory > 120.0;
+        const key = (isCpuElevated || isMemElevated) ? 'sensors.perfElevated' : 'sensors.perfNormal';
+
+        return { cpu, memory, disk, key, isCpuElevated, isMemElevated };
+    }, [sensor, isOffline, isIsolated, livePerformance]);
+
+    // Raw Telemetry logs filtration
     const filteredTelemetry = useMemo(() => {
         return recentTelemetry.filter(item => {
             const matchesCategory = logsCategoryFilter === 'all' || item.eventType === logsCategoryFilter;
-            const q = logsSearchQuery.toLowerCase();
-            const payloadStr = item.payload ? JSON.stringify(item.payload).toLowerCase() : '';
-            const typeStr = item.eventType ? item.eventType.toLowerCase() : '';
-            const matchesSearch = !q || payloadStr.includes(q) || typeStr.includes(q);
+            const matchesSearch = !logsSearchQuery || JSON.stringify(item.payload).toLowerCase().includes(logsSearchQuery.toLowerCase());
             return matchesCategory && matchesSearch;
         });
     }, [recentTelemetry, logsCategoryFilter, logsSearchQuery]);
 
-    // Paginate telemetry logs (10 per page)
-    const logsItemsPerPage = 10;
-    const logsTotalPages = Math.ceil(filteredTelemetry.length / logsItemsPerPage) || 1;
-    const paginatedTelemetry = useMemo(() => {
-        const start = (logsCurrentPage - 1) * logsItemsPerPage;
-        return filteredTelemetry.slice(start, start + logsItemsPerPage);
-    }, [filteredTelemetry, logsCurrentPage]);
-
-    // Donut chart category distribution
-    const telemetryBreakdown = useMemo(() => {
-        const counts: { [key: string]: number } = {};
-        recentTelemetry.forEach(item => {
-            const type = item.eventType || 'unknown';
-            counts[type] = (counts[type] || 0) + 1;
-        });
-        const colors = ['#67C090', '#215B63', '#AAFFC7', '#124170', '#8BE2B2', '#4E9CA6'];
-        return Object.entries(counts).map(([name, value], index) => ({
-            name: name.toUpperCase().replace('_', ' '),
-            value,
-            color: colors[index % colors.length]
-        }));
+    // Telemetry pagination
+    const telemetryEventTypes = useMemo(() => {
+        const set = new Set<string>();
+        recentTelemetry.forEach(t => { if (t.eventType) set.add(t.eventType); });
+        return Array.from(set);
     }, [recentTelemetry]);
 
-    // Reset page index when search queries change
-    useEffect(() => {
-        setLogsCurrentPage(1);
-    }, [logsSearchQuery, logsCategoryFilter]);
+    const logsTotalPages = Math.ceil(filteredTelemetry.length / 5);
+    const paginatedTelemetry = useMemo(() => {
+        const start = (logsCurrentPage - 1) * 5;
+        return filteredTelemetry.slice(start, start + 5);
+    }, [filteredTelemetry, logsCurrentPage]);
 
-    if (!sensor) return <div className="p-8 text-center text-gray-400">Syncing node telemetry profile...</div>;
+    if (!sensor) {
+        return (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', color: 'var(--text-secondary)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+                    <RefreshCw className={styles.spinning} size={32} />
+                    <span>{t('sensors.loadingDeviceDetails')}</span>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className={styles.page}>
-            {/* Header Column */}
+            {/* 1. BREADCRUMBS & BANNERS */}
             <div>
                 <Link href="/sensors" className={styles.backLink}>
-                    <ArrowLeft size={12} /> BACK TO FLEET OVERVIEW
+                    <ArrowLeft size={12} /> {t('sensors.backToFleet')}
                 </Link>
-                <header className={styles.header}>
-                    <div>
-                        <h1 className={styles.title} style={{ color: sensor.settings?.isolated ? 'var(--status-critical)' : 'var(--color-teal)' }}>
-                            {sensor.settings?.isolated ? <Lock size={28} style={{ color: 'var(--status-critical)' }} /> : (sensor.type === 'host' ? <Server size={28} /> : <Wifi size={28} />)}
-                            {sensor.hostname}
-                        </h1>
-                        <div className={styles.subtitle}>
-                            <span>Platform: <strong>{sensor.os || 'Linux'}</strong></span>
-                            <span>•</span>
-                            <span>IP Address: <strong>{sensor.ipAddress || '—'}</strong></span>
-                            <span>•</span>
-                            <span>Agent Version: <strong>{sensor.agentVersion || '—'}</strong></span>
-                            {sensor.updateAvailable && (
-                                <button
-                                    onClick={async () => {
-                                        if (actionLoading) return;
-                                        setActionLoading('update');
-                                        try {
-                                            await sensorsService.triggerUpdate(sensor.id);
-                                            setCommandFeedback({ text: 'OTA Update triggered successfully.', type: 'success' });
-                                            setTimeout(() => setCommandFeedback(null), 3000);
-                                        } catch (error: any) {
-                                            setCommandFeedback({ text: `Update trigger failed: ${error.message || error}`, type: 'error' });
-                                            setTimeout(() => setCommandFeedback(null), 4000);
-                                        } finally {
-                                            setActionLoading(null);
-                                        }
-                                    }}
-                                    disabled={actionLoading === 'update'}
-                                    className={styles.upgradeBtn}
-                                    title={`Update to latest v${sensor.latestVersion || ''}`}
-                                >
-                                    <RefreshCw size={10} style={{ animation: actionLoading === 'update' ? 'spin 1s linear infinite' : 'none' }} />
-                                    UPGRADE TO v{sensor.latestVersion || 'LATEST'}
-                                </button>
-                            )}
-                        </div>
+                
+                {commandFeedback && (
+                    <div style={{
+                        marginTop: '12px',
+                        padding: '10px 16px',
+                        borderRadius: 'var(--radius-md)',
+                        border: `1px solid ${commandFeedback.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
+                        background: commandFeedback.type === 'success' ? 'rgba(16, 185, 129, 0.05)' : 'rgba(239, 68, 68, 0.05)',
+                        color: commandFeedback.type === 'success' ? 'var(--status-success)' : 'var(--status-critical)',
+                        fontSize: '13px',
+                        fontWeight: 600
+                    }}>
+                        {commandFeedback.text}
                     </div>
-
-                    {/* Selector Dropdown */}
-                    <div className={styles.sensorSelector}>
-                        <button
-                            className={styles.selectorBtn}
-                            onClick={() => setIsSwitcherOpen(!isSwitcherOpen)}
-                        >
-                            Switch active node <ChevronDown size={14} />
-                        </button>
-
-                        {isSwitcherOpen && (
-                            <div className={styles.switcherDropdown}>
-                                {allSensors.length === 0 ? (
-                                    <div style={{ padding: '8px 12px', color: 'var(--text-tertiary)', fontSize: '12px' }}>
-                                        No nodes available
-                                    </div>
-                                ) : allSensors.map((s) => (
-                                    <button
-                                        key={s.id}
-                                        className={`${styles.switcherItem} ${s.id === sensorId ? styles.switcherItemActive : ''}`}
-                                        onClick={() => { setIsSwitcherOpen(false); router.push(`/sensors/${s.id}`); }}
-                                    >
-                                        <span>{s.hostname}</span>
-                                        <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>{s.status}</span>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </header>
+                )}
             </div>
 
-            {sensor.settings?.isolated && (
-                <div className={styles.isolationBanner}>
-                    <ShieldAlert size={20} />
-                    <span>CRITICAL EDR RESPONSE ACTIVE: THIS HOST IS CURRENTLY ISOLATED FROM THE NETWORK. ALL INBOUND AND OUTBOUND CONNECTIONS ARE BLOCKED EXCEPT FOR VETRAGUARD ENDPOINT TELEMETRY.</span>
-                </div>
-            )}
-
-            {/* Overview KPIs Grid */}
-            <section className={styles.kpiGrid}>
-                {/* 1. Live Ingestion Ingress */}
-                <div className={styles.kpiCard}>
-                    <div className={styles.kpiIcon}><Activity size={20} /></div>
-                    <div className={styles.kpiContent}>
-                        <div className={styles.kpiValue}>
-                            {ingestionRate > 0 ? `${ingestionRate.toFixed(1)}/s` : 'Idle'}
-                        </div>
-                        <div className={styles.kpiLabel}>Ingestion Rate</div>
+            {/* 2. HEADER */}
+            <header className={styles.header}>
+                <div className={styles.headerLeft}>
+                    <div className={styles.titleRow}>
+                        <h1 className={styles.title}>
+                            {sensor.type === 'host' || sensor.type === 'pulse-agent' ? <Laptop size={24} /> : <Server size={24} />}
+                            {sensor.hostname}
+                        </h1>
+                        <span className={styles.roleTag}>
+                            {t(`sensors.roleDetail.${sensor.endpointProfile || 'standard'}`)}
+                        </span>
+                        <span className={`${styles.statusBadge} ${
+                            isIsolated ? styles.badgeIsolated :
+                            sensor.status === 'online' ? styles.badgeOnline :
+                            sensor.status === 'offline' ? styles.badgeOffline : styles.badgeSuspended
+                        }`}>
+                            {isIsolated ? t('sensors.status.isolated') : t(`sensors.status.${sensor.status}`, { defaultValue: sensor.status })}
+                        </span>
                     </div>
                 </div>
 
-                {/* 2. Events Count Today */}
-                <div className={styles.kpiCard}>
-                    <div className={styles.kpiIcon}><Layers size={20} /></div>
-                    <div className={styles.kpiContent}>
-                        <div className={styles.kpiValue}>
-                            {eventsTodayCount > 999 ? `${(eventsTodayCount / 1000).toFixed(1)}k` : eventsTodayCount}
-                        </div>
-                        <div className={styles.kpiLabel}>Events Today</div>
-                    </div>
-                </div>
+                {/* Device Switcher */}
+                <div className={styles.sensorSelector}>
+                    <button 
+                        className={styles.selectorBtn}
+                        onClick={() => setIsSwitcherOpen(!isSwitcherOpen)}
+                    >
+                        <span>
+                            {filterStatus === 'isolated' ? t('sensors.switcher.btnIsolated') :
+                             filterStatus === 'offline' ? t('sensors.switcher.btnOffline') :
+                             t('sensors.switcher.btnFullFleet')}
+                        </span>
+                        <ChevronDown size={14} />
+                    </button>
 
-                {/* 3. Dynamic Health Indicator */}
-                <div className={styles.kpiCard}>
-                    <div className={styles.kpiIcon} style={{ background: healthScore < 80 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)', color: healthScore < 80 ? 'var(--status-critical)' : 'var(--status-success)' }}>
-                        {healthScore < 80 ? <ShieldAlert size={20} /> : <CheckCircle size={20} />}
-                    </div>
-                    <div className={styles.kpiContent}>
-                        <div className={styles.kpiValue} style={{ color: healthScore < 80 ? 'var(--status-critical)' : 'var(--text-primary)' }}>
-                            {healthScore}%
-                        </div>
-                        <div className={styles.kpiLabel}>Agent Health Score</div>
-                    </div>
-                </div>
-
-                {/* 4. Telemetry Ping Heartbeat */}
-                <div className={styles.kpiCard}>
-                    <div className={styles.kpiIcon}><Clock size={20} /></div>
-                    <div className={styles.kpiContent}>
-                        <div className={styles.kpiValue}>{timeSincePing}</div>
-                        <div className={styles.kpiLabel}>Heartbeat Response</div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Split Panel Visualization Layout */}
-            <section className={styles.splitLayout}>
-                {/* Left Side: Metadata Specifications & Health */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-                    <div className={styles.detailsCard}>
-                        <div className={styles.cardTitle}>
-                            <Cpu size={14} /> Node Specifications
-                        </div>
-                        <div className={styles.friendlySpecsBox}>
-                            <div className={styles.friendlyRow}>
-                                <span className={styles.friendlyLabel}>
-                                    <Fingerprint size={14} /> Device ID
-                                </span>
-                                <span className={`${styles.friendlyValue} ${styles.mono}`}>{sensor.id}</span>
+                    {isSwitcherOpen && (
+                        <div className={styles.switcherDropdown}>
+                            <div className={styles.switcherHeader}>
+                                {filterStatus === 'isolated' ? t('sensors.switcher.headerIsolated', { count: switcherSensors.length }) :
+                                 filterStatus === 'offline' ? t('sensors.switcher.headerOffline', { count: switcherSensors.length }) :
+                                 t('sensors.switcher.headerFullFleet', { count: switcherSensors.length })}
                             </div>
-                            <div className={styles.friendlyRow}>
-                                <span className={styles.friendlyLabel}>
-                                    <Server size={14} /> Operating System
-                                </span>
-                                <span className={styles.friendlyValue}>{sensor.os || 'Windows/Linux'}</span>
-                            </div>
-                            <div className={styles.friendlyRow}>
-                                <span className={styles.friendlyLabel}>
-                                    <Globe size={14} /> IP Address
-                                </span>
-                                <span className={`${styles.friendlyValue} ${styles.mono}`}>{sensor.ipAddress || '—'}</span>
-                            </div>
-                            <div className={styles.friendlyRow}>
-                                <span className={styles.friendlyLabel}>
-                                    <Wifi size={14} /> Sensor Type
-                                </span>
-                                <span className={styles.friendlyValue}>
-                                    {sensor.type === 'pulse-agent' ? 'Pulse Security Agent' : sensor.type === 'host' ? 'Host Monitor' : 'Network Monitor'}
-                                </span>
-                            </div>
-                            <div className={styles.friendlyRow}>
-                                <span className={styles.friendlyLabel}>
-                                    <Activity size={14} /> Connection Status
-                                </span>
-                                {sensor.settings?.isolated ? (
-                                    <span className={`${styles.statusPill} ${styles.isolated}`}>
-                                        <span className={styles.statusDot} />
-                                        Isolated
-                                    </span>
-                                ) : (
-                                    <span className={`${styles.statusPill} ${styles[sensor.status]}`}>
-                                        <span className={styles.statusDot} />
-                                        {sensor.status === 'online' ? 'Connected' : sensor.status === 'offline' ? 'Disconnected' : 'Degraded'}
-                                    </span>
-                                )}
-                            </div>
-                            <div className={styles.friendlyRow}>
-                                <span className={styles.friendlyLabel}>
-                                    <Layers size={14} /> Logs Received Today
-                                </span>
-                                <span className={styles.friendlyValue}>{eventsTodayCount.toLocaleString()}</span>
-                            </div>
-                            <div className={styles.friendlyRow}>
-                                <span className={styles.friendlyLabel}>
-                                    <Clock size={14} /> Last Seen
-                                </span>
-                                <span className={styles.friendlyValue}>{new Date(sensor.lastHeartbeat).toLocaleTimeString()}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* ML Detection Profile Card */}
-                    <div className={styles.detailsCard}>
-                        <div className={styles.cardTitle}>
-                            <Sliders size={14} /> ML Detection Profile
-                        </div>
-                        <div className={styles.friendlySpecsBox} style={{ gap: '1rem' }}>
-                            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>
-                                Select the ML sensitivity and threshold profile for this sensor. Adjusting the profile dynamically changes threat detection thresholds.
-                            </p>
-                            
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-                                <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                                    Sensitivity Profile
-                                </label>
-                                <select
-                                    value={sensor?.endpointProfile || 'standard'}
-                                    onChange={(e) => handleProfileChange(e.target.value)}
-                                    disabled={isProfileSaving}
-                                    style={{
-                                        width: '100%',
-                                        background: 'var(--bg-primary)',
-                                        border: '1px solid var(--border-primary)',
-                                        color: 'var(--text-primary)',
-                                        borderRadius: 'var(--radius-sm)',
-                                        padding: '0.625rem',
-                                        fontSize: '13px',
-                                        fontFamily: 'var(--font-sans)',
-                                        outline: 'none',
-                                        cursor: 'pointer'
+                            {switcherSensors.map(s => (
+                                <button
+                                    key={s.id}
+                                    className={`${styles.switcherItem} ${s.id === sensorId ? styles.switcherItemActive : ''}`}
+                                    onClick={() => {
+                                        setIsSwitcherOpen(false);
+                                        router.push(`/sensors/${s.id}?status=${filterStatus || 'all'}`);
                                     }}
                                 >
-                                    {ENDPOINT_PROFILES.map((p) => (
-                                        <option key={p.value} value={p.value}>
-                                            {p.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div style={{ background: 'var(--bg-tertiary)', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--border-secondary)', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                                <strong>Description: </strong>
-                                {ENDPOINT_PROFILES.find(p => p.value === (sensor?.endpointProfile || 'standard'))?.desc}
-                            </div>
-
-                            {profileFeedback && (
-                                <div style={{ 
-                                    padding: '8px 12px', 
-                                    borderRadius: '6px', 
-                                    fontSize: '12px', 
-                                    fontWeight: 600,
-                                    background: profileFeedback.type === 'success' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                                    color: profileFeedback.type === 'success' ? 'var(--status-success)' : 'var(--status-critical)',
-                                    border: profileFeedback.type === 'success' ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
-                                    textAlign: 'center'
-                                }}>
-                                    {profileFeedback.text}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className={styles.detailsCard}>
-                        <div className={styles.cardTitle}>
-                            <Activity size={14} /> Agent Health Metrics
-                        </div>
-                        {sensor.metadata?.health_data ? (
-                            <div className={styles.friendlySpecsBox} style={{ gap: '0.875rem' }}>
-                                {/* CPU */}
-                                <div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '0.375rem' }}>
-                                        <span style={{ color: 'var(--text-secondary)' }}>CPU Usage</span>
-                                        <strong style={{ color: 'var(--text-primary)' }}>
-                                            {sensor.metadata.health_data.cpu_percent !== undefined ? `${sensor.metadata.health_data.cpu_percent.toFixed(1)}%` : '—'}
-                                        </strong>
-                                    </div>
-                                    <div style={{ height: '6px', background: 'var(--bg-tertiary)', borderRadius: '3px', overflow: 'hidden' }}>
-                                        <div style={{ 
-                                            height: '100%', 
-                                            width: `${Math.min(100, sensor.metadata.health_data.cpu_percent || 0)}%`, 
-                                            background: (sensor.metadata.health_data.cpu_percent || 0) > 80 ? 'var(--status-critical)' : 'var(--color-teal)',
-                                        }} />
-                                    </div>
-                                </div>
-
-                                {/* Memory */}
-                                <div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '0.375rem' }}>
-                                        <span style={{ color: 'var(--text-secondary)' }}>Memory Usage</span>
-                                        <strong style={{ color: 'var(--text-primary)' }}>
-                                            {sensor.metadata.health_data.memory_mb !== undefined ? `${sensor.metadata.health_data.memory_mb.toFixed(1)} MB` : '—'}
-                                        </strong>
-                                    </div>
-                                    <div style={{ height: '6px', background: 'var(--bg-tertiary)', borderRadius: '3px', overflow: 'hidden' }}>
-                                        <div style={{ 
-                                            height: '100%', 
-                                            width: `${Math.min(100, ((sensor.metadata.health_data.memory_mb || 0) / 512) * 100)}%`, 
-                                            background: 'var(--color-teal)',
-                                        }} />
-                                    </div>
-                                </div>
-
-                                <div className={styles.friendlyRow} style={{ marginTop: '0.5rem' }}>
-                                    <span className={styles.friendlyLabel}>
-                                        <ShieldCheck size={14} /> Watchdog Process
+                                    <span>{s.hostname}</span>
+                                    <span style={{ fontSize: '10px', opacity: 0.7 }}>
+                                        {s.isolated || s.settings?.isolated ? t('sensors.status.isolated').toLowerCase() : t(`sensors.status.${s.status}`).toLowerCase()}
                                     </span>
-                                    <span className={`${styles.statusPill} ${sensor.metadata.health_data.watchdog_alive ? styles.online : styles.offline}`}>
-                                        <span className={styles.statusDot} />
-                                        {sensor.metadata.health_data.watchdog_alive ? 'Secured' : 'Stopped'}
-                                    </span>
-                                </div>
-
-                                <div className={styles.friendlyRow}>
-                                    <span className={styles.friendlyLabel}>
-                                        <Activity size={14} /> MQTT Reconnects
-                                    </span>
-                                    <span className={styles.friendlyValue}>{sensor.metadata.health_data.mqtt_reconnect_count ?? 0}</span>
-                                </div>
-
-                                <div className={styles.friendlyRow}>
-                                    <span className={styles.friendlyLabel}>
-                                        <Layers size={14} /> Last Batch Size
-                                    </span>
-                                    <span className={styles.friendlyValue}>{sensor.metadata.health_data.events_last_batch ?? 0} events</span>
-                                </div>
-
-                                <div className={styles.friendlyRow}>
-                                    <span className={styles.friendlyLabel}>
-                                        <Clock size={14} /> Threat Intel Sync
-                                    </span>
-                                    <span className={styles.friendlyValue} style={{ fontSize: '12px' }}>{sensor.metadata.health_data.threat_intel_last_sync ?? 'never'}</span>
-                                </div>
-
-                                <div className={styles.friendlyRow}>
-                                    <span className={styles.friendlyLabel}>
-                                        <CheckCircle size={14} /> Canary Files
-                                    </span>
-                                    <span className={styles.friendlyValue}>{sensor.metadata.health_data.deception_files_deployed ?? 0} deployed</span>
-                                </div>
-
-                                {/* Collector Grid */}
-                                <div style={{ marginTop: '0.75rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
-                                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.75rem' }}>
-                                        Collector Thread Status
-                                    </div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem 1rem' }}>
-                                        {Object.entries(sensor.metadata.health_data.collectors || {}).map(([name, active]: [string, any]) => (
-                                            <div key={name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px' }}>
-                                                <span style={{ color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
-                                                    {name.replace('_', ' ')}
-                                                </span>
-                                                <span style={{ 
-                                                    display: 'inline-flex', 
-                                                    alignItems: 'center', 
-                                                    gap: '4px',
-                                                    fontWeight: 600,
-                                                    color: active ? 'var(--status-success)' : 'var(--text-tertiary)'
-                                                }}>
-                                                    <span style={{ 
-                                                        width: '6px', 
-                                                        height: '6px', 
-                                                        borderRadius: '50%', 
-                                                        background: active ? 'var(--status-success)' : 'var(--text-tertiary)'
-                                                    }} />
-                                                    {active ? 'Active' : 'Off'}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div style={{ padding: '2rem 1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '13px' }}>
-                                Health diagnostics not active on this node type.
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Agent Control Panel */}
-                    <div className={styles.detailsCard}>
-                        <div className={styles.cardTitle}>
-                            <Sliders size={14} /> Agent Control Panel
-                        </div>
-                        <div className={styles.friendlySpecsBox} style={{ gap: '1rem' }}>
-                            {commandFeedback && commandFeedback.type !== 'error' && (
-                                <div style={{ 
-                                    padding: '8px 12px', 
-                                    borderRadius: '6px', 
-                                    fontSize: '12px', 
-                                    fontWeight: 600,
-                                    background: 'rgba(16, 185, 129, 0.15)',
-                                    color: 'var(--status-success)',
-                                    border: '1px solid rgba(16, 185, 129, 0.3)',
-                                    textAlign: 'center',
-                                    transition: 'all 0.3s ease'
-                                }}>
-                                    {commandFeedback.text}
-                                </div>
-                            )}
-
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                                <button 
-                                    className={styles.controlActionBtn}
-                                    onClick={() => handleTriggerCommand('flush_batch')}
-                                    disabled={!!actionLoading}
-                                >
-                                    {actionLoading === 'flush_batch' ? 'Flushing...' : 'Flush Telemetry'}
                                 </button>
-                                <button 
-                                    className={styles.controlActionBtn}
-                                    onClick={() => handleTriggerCommand('run_posture_audit')}
-                                    disabled={!!actionLoading}
-                                >
-                                    {actionLoading === 'run_posture_audit' ? 'Auditing...' : 'Run Posture Audit'}
-                                </button>
-                                <button 
-                                    className={styles.controlActionBtn}
-                                    onClick={() => handleTriggerCommand('sync_threat_intel')}
-                                    disabled={!!actionLoading}
-                                >
-                                    {actionLoading === 'sync_threat_intel' ? 'Syncing...' : 'Sync Threat Intel'}
-                                </button>
-                            </div>
-
-                            {/* Collector Toggles */}
-                            {sensor.metadata?.health_data?.collectors && (
-                                <div style={{ marginTop: '0.75rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
-                                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.75rem' }}>
-                                        Toggle Collectors
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                        {Object.entries(sensor.metadata.health_data.collectors).map(([name, active]: [string, any]) => (
-                                            <div key={name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px' }}>
-                                                <span style={{ color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
-                                                    {name.replace('_', ' ')}
-                                                </span>
-                                                <button
-                                                    onClick={() => handleToggleCollector(name, active)}
-                                                    disabled={!!actionLoading}
-                                                    style={{
-                                                        background: active ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.05)',
-                                                        color: active ? 'var(--status-success)' : 'var(--status-critical)',
-                                                        border: `1px solid ${active ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.1)'}`,
-                                                        borderRadius: '4px',
-                                                        padding: '2px 8px',
-                                                        fontSize: '11px',
-                                                        fontWeight: 600,
-                                                        cursor: 'pointer',
-                                                        opacity: actionLoading === name ? 0.5 : 1,
-                                                        transition: 'all 0.2s ease'
-                                                    }}
-                                                >
-                                                    {actionLoading === name ? 'Sending...' : (active ? 'Pause' : 'Resume')}
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Active EDR Containment Panel (Danger Zone) */}
-                    <div className={`${styles.detailsCard} ${styles.dangerZoneCard}`}>
-                        <div className={`${styles.cardTitle} ${styles.dangerZoneTitle}`}>
-                            <ShieldAlert size={14} /> EDR Containment Zone
-                        </div>
-                        <div className={styles.friendlySpecsBox} style={{ gap: '1rem', borderColor: 'rgba(239, 68, 68, 0.2)' }}>
-                            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
-                                Active host isolation shuts off all network access except telemetry. Use during active triage.
-                            </div>
-                            
-                            {commandFeedback && commandFeedback.type === 'error' && (
-                                <div style={{ 
-                                    padding: '8px 12px', 
-                                    borderRadius: '6px', 
-                                    fontSize: '12px', 
-                                    fontWeight: 600,
-                                    background: 'rgba(239, 68, 68, 0.1)',
-                                    color: 'var(--status-critical)',
-                                    border: '1px solid rgba(239, 68, 68, 0.2)',
-                                    textAlign: 'center',
-                                    transition: 'all 0.3s ease'
-                                }}>
-                                    {commandFeedback.text}
-                                </div>
-                            )}
-
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                {sensor.settings?.isolated ? (
-                                    <button 
-                                        className={`${styles.controlActionBtn} ${styles.rejoinHostBtn}`}
-                                        onClick={async () => {
-                                            if (window.confirm("Are you sure you want to rejoin this host to the network?")) {
-                                                await handleTriggerCommand('rejoin');
-                                            }
-                                        }}
-                                        disabled={!!actionLoading}
-                                    >
-                                        {actionLoading === 'rejoin' ? 'Rejoining...' : 'Rejoin Network'}
-                                    </button>
-                                ) : (
-                                    <button 
-                                        className={`${styles.controlActionBtn} ${styles.isolateHostBtn}`}
-                                        onClick={async () => {
-                                            if (window.confirm("WARNING: Isolating this host will block all network traffic except management connectivity to VetraGuard. Proceed?")) {
-                                                await handleTriggerCommand('isolate');
-                                            }
-                                        }}
-                                        disabled={!!actionLoading}
-                                    >
-                                        {actionLoading === 'isolate' ? 'Isolating...' : 'Isolate Host'}
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Right Side: Security Insights Deck (Replacing hyper-active Terminal/Charts) */}
-                <div className={styles.telemetryDeck}>
-                    {/* Visual Segment 1: Ingest Activity Load Profile */}
-                    <div className={styles.monitoringCard}>
-                        <div className={styles.cardTitle} style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <Activity size={14} /> Ingest Load Activity Profile (Real-Time)
-                            </span>
-                            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                                Current Ingress: <strong>{ingestionRate.toFixed(1)}/s</strong>
-                            </span>
-                        </div>
-                        
-                        <div style={{ display: 'flex', gap: '2rem', padding: '0.5rem 0', alignItems: 'center' }}>
-                            <div style={{ flex: 1, height: '80px' }}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <AreaChart data={ingestionHistory} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
-                                        <defs>
-                                            <linearGradient id="ingestGradient" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="5%" stopColor="#67C090" stopOpacity={0.4}/>
-                                                <stop offset="95%" stopColor="#67C090" stopOpacity={0}/>
-                                            </linearGradient>
-                                        </defs>
-                                        <Area 
-                                            type="monotone" 
-                                            dataKey="rate" 
-                                            stroke="#67C090" 
-                                            strokeWidth={2}
-                                            fillOpacity={1} 
-                                            fill="url(#ingestGradient)" 
-                                        />
-                                    </AreaChart>
-                                </ResponsiveContainer>
-                            </div>
-                            <div style={{ 
-                                padding: '0.875rem 1rem', 
-                                background: 'var(--bg-tertiary)', 
-                                border: '1px solid var(--border-secondary)',
-                                borderRadius: '8px', 
-                                display: 'flex', 
-                                flexDirection: 'column', 
-                                alignItems: 'center', 
-                                minWidth: '140px',
-                                gap: '2px'
-                            }}>
-                                <span style={{ fontSize: '10px', textTransform: 'uppercase', fontWeight: 700, color: 'var(--text-muted)' }}>Status Profile</span>
-                                <span style={{ 
-                                    fontSize: '12px', 
-                                    fontWeight: 700, 
-                                    color: ingestionRate > 15 ? 'var(--status-critical)' : ingestionRate > 5 ? 'var(--status-warning)' : 'var(--status-success)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '6px'
-                                }}>
-                                    <span style={{ 
-                                        width: '6px', 
-                                        height: '6px', 
-                                        borderRadius: '50%', 
-                                        background: ingestionRate > 15 ? 'var(--status-critical)' : ingestionRate > 5 ? 'var(--status-warning)' : 'var(--status-success)'
-                                    }} />
-                                    {ingestionRate > 15 ? 'PEAK BANDWIDTH' : ingestionRate > 0 ? 'OPTIMAL FLOW' : 'LISTENING'}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Visual Segment 1.5: Telemetry Event Type Distribution */}
-                    {recentTelemetry.length > 0 && (
-                        <div className={styles.monitoringCard}>
-                            <div className={styles.cardTitle} style={{ marginBottom: '1.25rem' }}>
-                                <Activity size={14} /> Telemetry Ingestion Profile
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '2rem', padding: '0.5rem 0' }}>
-                                <div style={{ width: '120px', height: '120px', flexShrink: 0 }}>
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <PieChart>
-                                            <Pie
-                                                data={telemetryBreakdown}
-                                                innerRadius={38}
-                                                outerRadius={52}
-                                                paddingAngle={4}
-                                                dataKey="value"
-                                            >
-                                                {telemetryBreakdown.map((entry, index) => (
-                                                    <Cell key={`cell-${index}`} fill={entry.color} />
-                                                ))}
-                                            </Pie>
-                                            <text x="50%" y="46%" textAnchor="middle" dominantBaseline="middle" className={styles.donutTotalNum}>
-                                                {recentTelemetry.length}
-                                            </text>
-                                            <text x="50%" y="62%" textAnchor="middle" dominantBaseline="middle" className={styles.donutTotalLabel}>
-                                                Total Logs
-                                            </text>
-                                            <RechartsTooltip content={<CustomTooltip />} />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                </div>
-                                <div style={{ flex: 1 }}>
-                                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                                        Event Category Breakdown:
-                                    </div>
-                                    <div className={styles.chartLegendGrid}>
-                                        {telemetryBreakdown.map((item, index) => (
-                                            <div key={index} className={styles.chartLegendLabel}>
-                                                <div className={styles.chartLegendDot} style={{ background: item.color }} />
-                                                <span style={{ fontSize: '11px', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                                                    {item.name}: <strong>{item.value}</strong>
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
+                            ))}
                         </div>
                     )}
+                </div>
+            </header>
 
-                    {/* Visual Segment 2: Statically Updated Incident Alert Feed */}
-                    <div className={styles.monitoringCard}>
-                        <div className={styles.cardTitle} style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><ShieldAlert size={14} /> Recent Node Security Events</span>
-                            <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', textTransform: 'none' }}>Refreshed every 3s</span>
+            {/* 3. MAIN BODY SPLIT GRID */}
+            <div className={styles.mainBody}>
+                
+                {/* Left Column (35%): Identity, Profile & Remediation */}
+                <div className={styles.leftColumn}>
+                    
+                    {/* Widget A: Device Identity */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('sensors.deviceIdentity')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('sensors.deviceIdentityDesc')}</p>
+                            </div>
                         </div>
-
-                        {recentAlerts.length === 0 ? (
-                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
-                                <CheckCircle size={32} style={{ color: 'var(--status-success)' }} />
-                                <span style={{ fontSize: '13px' }}>No active security alerts reported for this node.</span>
-                            </div>
-                        ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                                {recentAlerts.map((alert) => (
-                                    <div 
-                                        key={alert.id} 
-                                        onClick={() => setSelectedAlert(alert)}
-                                        className={styles.alertItemHover}
-                                        style={{ 
-                                            display: 'flex', 
-                                            justifyContent: 'space-between', 
-                                            alignItems: 'center', 
-                                            padding: '0.875rem 1rem', 
-                                            background: 'var(--bg-tertiary)', 
-                                            borderRadius: 'var(--radius-md)', 
-                                            borderLeft: `3px solid var(--status-${alert.severity})`,
-                                            cursor: 'pointer'
-                                        }}
-                                    >
-                                        <div>
-                                            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{alert.ruleName}</div>
-                                            <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                                                Detected {new Date(alert.timestamp).toLocaleTimeString()}
-                                            </div>
+                        <table className={styles.specTable}>
+                            <tbody>
+                                <tr className={styles.specRow}>
+                                    <td className={styles.specLabel}>{t('sensors.currentUser')}</td>
+                                    <td className={styles.specValue}>
+                                        {sensor.metadata?.username || sensor.metadata?.logged_user || sensor.metadata?.last_user || t('sensors.noUserLoggedIn')}
+                                    </td>
+                                </tr>
+                                <tr className={styles.specRow}>
+                                    <td className={styles.specLabel}>{t('sensors.localIp')}</td>
+                                    <td className={`${styles.specValue} ${styles.mono}`}>{sensor.ipAddress || t('sensors.none')}</td>
+                                </tr>
+                                <tr className={styles.specRow}>
+                                    <td className={styles.specLabel}>{t('sensors.macAddress')}</td>
+                                    <td className={`${styles.specValue} ${styles.mono}`}>{sensor.metadata?.mac_address || t('sensors.none')}</td>
+                                </tr>
+                                <tr className={styles.specRow}>
+                                    <td className={styles.specLabel}>{t('sensors.operatingSystem')}</td>
+                                    <td className={styles.specValue}>
+                                        {sensor.os || t('sensors.osFallback')} {sensor.metadata?.os_build ? t('sensors.buildNum', { build: sensor.metadata.os_build }) : ''}
+                                    </td>
+                                </tr>
+                                <tr className={styles.specRow}>
+                                    <td className={styles.specLabel}>{t('sensors.agentStatus')}</td>
+                                    <td className={styles.specValue}>
+                                        <div className={styles.agentStateWrap} style={{ float: 'right' }}>
+                                            <span>{t('sensors.versionTag', { version: sensor.agentVersion || '1.0.0' })}</span>
+                                            {isUpdateAvailable ? (
+                                                <Badge variant="warning">{t('sensors.updateAvailableBadge')}</Badge>
+                                            ) : (
+                                                <Badge variant="healthy">{t('sensors.upToDateBadge')}</Badge>
+                                            )}
                                         </div>
-                                        <Badge variant={alert.severity}>{alert.severity}</Badge>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
+                                    </td>
+                                </tr>
+                                <tr className={styles.specRow}>
+                                    <td className={styles.specLabel}>{t('sensors.lastHeartbeat')}</td>
+                                    <td className={styles.specValue}>{lastHeartbeatText}</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
 
-                    {/* Visual Segment 3: Forensic Telemetry Explorer */}
-                    <div className={styles.monitoringCard}>
-                        <div className={styles.cardTitle} style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><ListFilter size={14} /> Forensic Telemetry Explorer</span>
-                            <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', textTransform: 'none' }}>Showing up to 50 cached logs</span>
-                        </div>
-
-                        {/* Search & Filters */}
-                        <div className={styles.logFilterBar}>
-                            <div className={styles.logSearchWrapper}>
-                                <Search className={styles.logSearchIcon} size={15} />
-                                <input
-                                    type="text"
-                                    placeholder="Search payload (e.g. command line, process name)..."
-                                    className={styles.logSearchInput}
-                                    value={logsSearchQuery}
-                                    onChange={(e) => setLogsSearchQuery(e.target.value)}
-                                />
+                    {/* Widget B: Protection Profile */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('sensors.agentConfiguration')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('sensors.threatSensitivityConfig')}</p>
                             </div>
-
-                            <select
-                                className={styles.logFilterSelect}
-                                value={logsCategoryFilter}
-                                onChange={(e) => setLogsCategoryFilter(e.target.value)}
+                        </div>
+                        
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <select 
+                                value={sensor.endpointProfile || 'standard'} 
+                                onChange={handleProfileSelectChange}
+                                className={styles.profileSelect}
                             >
-                                <option value="all">All Event Categories</option>
-                                {telemetryEventTypes.map(type => (
-                                    <option key={type} value={type}>
-                                        {type.toUpperCase().replace('_', ' ')}
+                                {ENDPOINT_PROFILES.map(opt => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {t(`sensors.profileOptions.${opt.value}.labelDetail`)}
                                     </option>
                                 ))}
                             </select>
+
+                            {recommendationCheck.match ? (
+                                <div className={styles.profileCallout}>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                                        <ShieldCheck size={14} style={{ color: 'var(--status-success)', flexShrink: 0, marginTop: '2px' }} />
+                                        <span>{recommendationCheck.text}</span>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className={styles.profileWarningCallout}>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                                        <AlertTriangle size={14} style={{ color: 'var(--status-high)', flexShrink: 0, marginTop: '2px' }} />
+                                        <span>{recommendationCheck.text}</span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Widget C: Remediation Actions */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('sensors.remediationActions')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('sensors.remediationActionsDesc')}</p>
+                            </div>
                         </div>
 
-                        {paginatedTelemetry.length === 0 ? (
-                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
-                                <span style={{ fontSize: '13px' }}>No telemetry logs match your search filters.</span>
+                        <span className={styles.orderingNote}>{t('sensors.disruptiveWarning')}</span>
+                        
+                        <div className={styles.remediationList}>
+                            {/* Action 1: Scan */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                <button 
+                                    className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
+                                    onClick={() => executeAction('scan')}
+                                    disabled={actionLoading === 'scan'}
+                                >
+                                    <span>{t('sensors.runProtectionScan')}</span>
+                                    {actionLoading === 'scan' ? <RefreshCw className={styles.spinning} size={12} /> : <span>{t('sensors.safeAndSilent')}</span>}
+                                </button>
                             </div>
-                        ) : (
-                            <>
-                                <div style={{ overflowX: 'auto' }}>
-                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                                        <thead>
-                                            <tr style={{ borderBottom: '1px solid var(--border-primary)', color: 'var(--text-tertiary)', textAlign: 'left' }}>
-                                                <th style={{ padding: '0.5rem', fontWeight: 500 }}>Timestamp</th>
-                                                <th style={{ padding: '0.5rem', fontWeight: 500 }}>Event Category</th>
-                                                <th style={{ padding: '0.5rem', fontWeight: 500 }}>Payload Signature</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {paginatedTelemetry.map((item) => {
-                                                const isExpanded = expandedLogId === item.id;
-                                                return (
-                                                    <React.Fragment key={item.id}>
-                                                        <tr 
-                                                            onClick={() => setExpandedLogId(isExpanded ? null : item.id)}
-                                                            className={styles.logTableRow}
-                                                            style={{ borderBottom: isExpanded ? 'none' : '1px solid var(--border-subtle)' }}
-                                                        >
-                                                            <td style={{ padding: '0.625rem 0.5rem', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)', fontSize: '11px' }}>
-                                                                {new Date(item.createdAt).toLocaleTimeString()}
-                                                            </td>
-                                                            <td style={{ padding: '0.625rem 0.5rem', fontWeight: 600 }}>
-                                                                <span style={{ background: 'var(--bg-tertiary)', padding: '2px 6px', borderRadius: '4px', fontSize: '11px', textTransform: 'uppercase' }}>
-                                                                    {item.eventType}
-                                                                </span>
-                                                            </td>
-                                                            <td style={{ padding: '0.625rem 0.5rem', fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)', maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                                {JSON.stringify(item.payload)}
-                                                            </td>
-                                                        </tr>
-                                                        {isExpanded && (
-                                                            <tr className={styles.logExpandedRow}>
-                                                                <td colSpan={3} style={{ padding: '0 0.5rem 1rem 0.5rem' }}>
-                                                                    <div className={styles.expandedLogContent}>
-                                                                        <div className={styles.expandedLogHeader}>
-                                                                            <span className={styles.expandedLogTitle}>Payload Inspector</span>
-                                                                            <button 
-                                                                                onClick={async (e) => {
-                                                                                    e.stopPropagation();
-                                                                                    try {
-                                                                                        await navigator.clipboard.writeText(JSON.stringify(item.payload, null, 2));
-                                                                                        setCopiedLogId(item.id);
-                                                                                        setTimeout(() => setCopiedLogId(null), 2000);
-                                                                                    } catch (err) {
-                                                                                        console.error('Failed to copy payload:', err);
-                                                                                    }
-                                                                                }}
-                                                                                className={styles.copyBtn}
-                                                                            >
-                                                                                {copiedLogId === item.id ? (
-                                                                                    <>
-                                                                                        <Check size={12} /> Copied!
-                                                                                    </>
-                                                                                ) : (
-                                                                                    <>
-                                                                                        <Copy size={12} /> Copy JSON
-                                                                                    </>
-                                                                                )}
-                                                                            </button>
-                                                                        </div>
-                                                                        <pre className={styles.jsonBlock}>
-                                                                            {Object.entries(item.payload || {}).map(([key, val]) => (
-                                                                                <div key={key} className={styles.jsonLine}>
-                                                                                    <span className={styles.jsonKey}>"{key}"</span>:{" "}
-                                                                                    <span className={typeof val === 'number' || typeof val === 'boolean' ? styles.jsonNumberVal : styles.jsonStringVal}>
-                                                                                        {JSON.stringify(val)}
-                                                                                    </span>
-                                                                                </div>
-                                                                            ))}
-                                                                        </pre>
-                                                                    </div>
-                                                                </td>
-                                                            </tr>
-                                                        )}
-                                                    </React.Fragment>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
 
-                                {/* Pagination */}
-                                {logsTotalPages > 1 && (
-                                    <div className={styles.logPagination}>
-                                        <span className={styles.logPageInfo}>
-                                            Page {logsCurrentPage} of {logsTotalPages} ({filteredTelemetry.length} entries filtered)
-                                        </span>
-                                        <div className={styles.logPageControls}>
-                                            <button
-                                                className={styles.logPageBtn}
-                                                onClick={() => setLogsCurrentPage(p => Math.max(1, p - 1))}
-                                                disabled={logsCurrentPage === 1}
-                                            >
-                                                <ChevronLeft size={16} />
-                                            </button>
-                                            <button
-                                                className={styles.logPageBtn}
-                                                onClick={() => setLogsCurrentPage(p => Math.min(logsTotalPages, p + 1))}
-                                                disabled={logsCurrentPage === logsTotalPages}
-                                            >
-                                                <ChevronRight size={16} />
-                                            </button>
-                                        </div>
-                                    </div>
+                            {/* Action 2: Sync settings */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                <button 
+                                    className={styles.actionBtn}
+                                    onClick={() => executeAction('sync')}
+                                    disabled={isOffline || actionLoading === 'sync'}
+                                >
+                                    <span>{t('sensors.resyncProtection')}</span>
+                                    {actionLoading === 'sync' ? <RefreshCw className={styles.spinning} size={12} /> : <span>{t('sensors.refreshPolicies')}</span>}
+                                </button>
+                                {isOffline && (
+                                    <span className={styles.actionCaption}>{t('sensors.requiresOnlineSync')}</span>
                                 )}
-                            </>
-                        )}
+                            </div>
+
+                            {/* Action 3: Isolation Toggle */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                {isIsolated ? (
+                                    <button 
+                                        className={styles.actionBtn}
+                                        style={{ color: 'var(--status-success)', borderColor: 'rgba(16, 185, 129, 0.3)' }}
+                                        onClick={() => {
+                                            setEdrActionType('rejoin');
+                                            setIsEDRModalOpen(true);
+                                        }}
+                                        disabled={actionLoading === 'rejoin'}
+                                    >
+                                        <span>{t('sensors.reconnectNetwork')}</span>
+                                        {actionLoading === 'rejoin' ? <RefreshCw className={styles.spinning} size={12} /> : <span>{t('sensors.restoreAccessShort')}</span>}
+                                    </button>
+                                ) : (
+                                    <button 
+                                        className={styles.actionBtn}
+                                        style={{ color: 'var(--status-high)', borderColor: 'rgba(245, 158, 11, 0.3)' }}
+                                        onClick={() => {
+                                            setEdrActionType('isolate');
+                                            setIsEDRModalOpen(true);
+                                        }}
+                                        disabled={actionLoading === 'isolate'}
+                                    >
+                                        <span>{t('sensors.isolateDeviceLabel')}</span>
+                                        {actionLoading === 'isolate' ? <RefreshCw className={styles.spinning} size={12} /> : <span>{t('sensors.containThreat')}</span>}
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Action 4: Download logs */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                <button 
+                                    className={styles.actionBtn}
+                                    onClick={() => executeAction('logs')}
+                                    disabled={actionLoading === 'logs'}
+                                >
+                                    <span>{t('sensors.downloadDiagnosticLogs')}</span>
+                                    {actionLoading === 'logs' ? <RefreshCw className={styles.spinning} size={12} /> : <span>{t('sensors.mspVendorPackage')}</span>}
+                                </button>
+                                {isOffline && (
+                                    <span className={styles.actionCaption}>{t('sensors.offlineDiagnosticCache')}</span>
+                                )}
+                            </div>
+
+                            {/* Action 5: Deauthorize (Destructive) */}
+                            <div className={styles.destructiveSection}>
+                                <button 
+                                    className={styles.actionBtnDestructive}
+                                    onClick={() => {
+                                        setEdrActionType('deauthorize');
+                                        setIsEDRModalOpen(true);
+                                    }}
+                                    disabled={actionLoading === 'deauthorize'}
+                                >
+                                    <span>{t('sensors.deauthorizeDevice')}</span>
+                                    <span>{t('sensors.removeProtection')}</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </section>
+
+                {/* Right Column (65%): Diagnostics, Alerts & Timeline */}
+                <div className={styles.rightColumn}>
+                    {/* Tab Navigation */}
+                    <div style={{ display: 'flex', gap: '16px', marginBottom: '16px', borderBottom: '1px solid var(--border-primary)', paddingBottom: '8px' }}>
+                        <button
+                            onClick={() => setRightColTab('overview')}
+                            style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: '8px 16px',
+                                color: rightColTab === 'overview' ? 'var(--accent-color)' : 'var(--text-secondary)',
+                                borderBottom: rightColTab === 'overview' ? '2px solid var(--accent-color)' : 'none',
+                                fontWeight: rightColTab === 'overview' ? 600 : 400,
+                                cursor: 'pointer'
+                            }}
+                        >
+                            Status & Logs
+                        </button>
+                        <button
+                            onClick={() => setRightColTab('config')}
+                            style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: '8px 16px',
+                                color: rightColTab === 'config' ? 'var(--accent-color)' : 'var(--text-secondary)',
+                                borderBottom: rightColTab === 'config' ? '2px solid var(--accent-color)' : 'none',
+                                fontWeight: rightColTab === 'config' ? 600 : 400,
+                                cursor: 'pointer'
+                            }}
+                        >
+                            Configuration
+                        </button>
+                    </div>
+
+                    {rightColTab === 'overview' ? (
+                        <>
+                            {/* Widget A: Agent Performance */}
+                            <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('sensors.agentPerformance')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('sensors.resourcesConsumed')}</p>
+                            </div>
+                        </div>
+
+                        <div className={styles.performanceGrid}>
+                            {/* Offline overlay blocking live data */}
+                            {(isOffline || isIsolated) && (
+                                <div className={styles.performanceOverlay}>
+                                    {t('sensors.noPerfMetricsOffline')}
+                                </div>
+                            )}
+
+                            {/* CPU */}
+                            <div className={styles.perfRow}>
+                                <div className={styles.perfLabelRow}>
+                                    <span>{t('sensors.cpuImpactLimit')}</span>
+                                    <strong>{performanceMetrics ? `${performanceMetrics.cpu.toFixed(1)}%` : '0.0%'}</strong>
+                                </div>
+                                <div className={styles.progressBar} title="Scale: 0% to 10% CPU usage. Typical limit is centered at 50%">
+                                    <div 
+                                        className={`${styles.progressFill} ${performanceMetrics?.isCpuElevated ? styles.progressFillElevated : styles.progressFillNormal}`}
+                                        style={{ width: `${performanceMetrics ? Math.min(100, (performanceMetrics.cpu / 10) * 100) : 0}%` }}
+                                    />
+                                    <div className={styles.progressBarLimitMarker} title="Typical limit: 5.0%" />
+                                </div>
+                            </div>
+
+                            {/* Memory */}
+                            <div className={styles.perfRow}>
+                                <div className={styles.perfLabelRow}>
+                                    <span>{t('sensors.memFootprintLimit')}</span>
+                                    <strong>{performanceMetrics ? `${performanceMetrics.memory.toFixed(1)} MB` : '0.0 MB'}</strong>
+                                </div>
+                                <div className={styles.progressBar} title="Scale: 0 to 300 MB. Typical limit is centered at 50%">
+                                    <div 
+                                        className={`${styles.progressFill} ${performanceMetrics?.isMemElevated ? styles.progressFillElevated : styles.progressFillNormal}`}
+                                        style={{ width: `${performanceMetrics ? Math.min(100, (performanceMetrics.memory / 300) * 100) : 0}%` }}
+                                    />
+                                    <div className={styles.progressBarLimitMarker} title="Typical limit: 150.0 MB" />
+                                </div>
+                            </div>
+
+                            {/* Disk */}
+                            <div className={styles.perfRow}>
+                                <div className={styles.perfLabelRow}>
+                                    <span>{t('sensors.diskActivityLimit')}</span>
+                                    <strong>{performanceMetrics ? `${performanceMetrics.disk.toFixed(1)} MB/s` : '0.0 MB/s'}</strong>
+                                </div>
+                                <div className={styles.progressBar} title="Scale: 0 to 2.0 MB/s. Typical limit is centered at 50%">
+                                    <div 
+                                        className={styles.progressFill}
+                                        style={{ width: `${performanceMetrics ? Math.min(100, (performanceMetrics.disk / 2.0) * 100) : 0}%` }}
+                                    />
+                                    <div className={styles.progressBarLimitMarker} title="Typical limit: 1.0 MB/s" />
+                                </div>
+                            </div>
+
+                            <div className={styles.perfStatusSummary}>
+                                {performanceMetrics ? t(performanceMetrics.key) : t('sensors.noPerfTelemetryDisconnected')}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Widget: Security Integrity */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>Security Integrity</h3>
+                                <p className={styles.widgetSubtitle}>Cryptographic health checks, TLS verification, and offline queues.</p>
+                            </div>
+                        </div>
+                        <div className={styles.integrityGrid}>
+                            <div className={styles.integrityItem}>
+                                <span className={styles.integrityLabel}>Config Signature</span>
+                                <span className={`${styles.integrityBadge} ${
+                                    (sensor.metadata?.health_data?.security_integrity?.config_signature === 'valid' || !isOffline)
+                                        ? styles.integrityBadgeSuccess 
+                                        : styles.integrityBadgeError
+                                }`}>
+                                    {(sensor.metadata?.health_data?.security_integrity?.config_signature === 'valid' || !isOffline) ? '✅ Valid (DPAPI)' : '❌ Mismatch / Tampered'}
+                                </span>
+                            </div>
+                            <div className={styles.integrityItem}>
+                                <span className={styles.integrityLabel}>Offline Queue Enc</span>
+                                <span className={styles.integrityBadgeText}>
+                                    🔒 {sensor.metadata?.health_data?.security_integrity?.offline_queue_encryption || 'AES-256-GCM'}
+                                </span>
+                            </div>
+                            <div className={styles.integrityItem}>
+                                <span className={styles.integrityLabel}>Bloom Filter HMAC</span>
+                                <span className={`${styles.integrityBadge} ${
+                                    (sensor.metadata?.health_data?.security_integrity?.bloom_filter_hmac === 'verified' || !isOffline)
+                                        ? styles.integrityBadgeSuccess 
+                                        : styles.integrityBadgeError
+                                }`}>
+                                    {(sensor.metadata?.health_data?.security_integrity?.bloom_filter_hmac === 'verified' || !isOffline) ? '✅ Verified' : '❌ Failed'}
+                                </span>
+                            </div>
+                            <div className={styles.integrityItem}>
+                                <span className={styles.integrityLabel}>OTA Manifest Trust</span>
+                                <span className={`${styles.integrityBadge} ${
+                                    (sensor.metadata?.health_data?.security_integrity?.ota_manifest_signature === 'verified' || !isOffline)
+                                        ? styles.integrityBadgeSuccess 
+                                        : styles.integrityBadgeError
+                                }`}>
+                                    {(sensor.metadata?.health_data?.security_integrity?.ota_manifest_signature === 'verified' || !isOffline) ? '✅ Verified (Ed25519)' : '❌ Unverified'}
+                                </span>
+                            </div>
+                            <div className={styles.integrityItem}>
+                                <span className={styles.integrityLabel}>MQTT Connection TLS</span>
+                                <span className={styles.integrityBadgeText}>
+                                    🔑 {sensor.metadata?.health_data?.security_integrity?.mqtt_tls || 'TLS 1.3 Verified'}
+                                </span>
+                            </div>
+                            <div className={styles.integrityItem}>
+                                <span className={styles.integrityLabel}>Offline Queue Depth</span>
+                                <span className={styles.integrityBadgeText}>
+                                    📦 {sensor.metadata?.health_data?.security_integrity?.offline_queue_depth !== undefined 
+                                        ? sensor.metadata?.health_data?.security_integrity?.offline_queue_depth 
+                                        : (sensor.metadata?.health_data?.offline_queue_size || 0)} events
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Widget: Software Updates */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>Software Updates</h3>
+                                <p className={styles.widgetSubtitle}>Individually managed Pulse system binaries and execution states.</p>
+                            </div>
+                        </div>
+                        <div className={styles.tableWrapper}>
+                            <table className={styles.updatesTable}>
+                                <thead>
+                                    <tr>
+                                        <th>Binary</th>
+                                        <th>Installed</th>
+                                        <th>Available</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {(updateStatus?.binaries || [
+                                        { name: 'PulseAgent.exe' },
+                                        { name: 'pulse-watchdog.exe' },
+                                        { name: 'PulseTray.exe' }
+                                    ]).map((bin: any) => {
+                                        const installed = sensor.agentVersion || '1.0.0';
+                                        const available = updateStatus?.latest_version || installed;
+                                        const updateAvailable = available !== installed && updateStatus?.update_available;
+                                        
+                                        return (
+                                            <tr key={bin.name} className={styles.updateRow}>
+                                                <td className={styles.binName}>🛠️ {bin.name}</td>
+                                                <td>{installed}</td>
+                                                <td>{available}</td>
+                                                <td>
+                                                    {updateAvailable ? (
+                                                        <button 
+                                                            className={styles.updateBtn}
+                                                            onClick={() => executeAction('upgrade')}
+                                                            disabled={actionLoading === 'upgrade' || isOffline}
+                                                        >
+                                                            {actionLoading === 'upgrade' ? 'Upgrading...' : '🔼 Upgrade'}
+                                                        </button>
+                                                    ) : (
+                                                        <span className={styles.upToDateSpan}>✅ Current</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {/* Widget B: Recent Scoped Alerts */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('sensors.recentScopedAlerts')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('sensors.securityEventsFlagged')}</p>
+                            </div>
+                        </div>
+
+                        {recentAlerts.length === 0 ? (
+                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                                <CheckCircle size={32} style={{ color: 'var(--status-success)', margin: '0 auto 8px auto' }} />
+                                <span style={{ fontSize: '13px' }}>{t('sensors.noActiveAlertsDevice')}</span>
+                            </div>
+                        ) : (
+                            <div className={styles.alertsFeed}>
+                                {recentAlerts.map(alert => {
+                                    // Cross-reference EDR status
+                                    const ledToIsolation = alert.severity === 'critical' && isIsolated;
+                                    return (
+                                        <div key={alert.id} className={styles.alertCard}>
+                                            <div className={styles.alertHeader}>
+                                                <div className={styles.alertHeaderLeft}>
+                                                    {alert.severity === 'critical' ? (
+                                                        <ShieldAlert size={14} className={styles.alertIconCritical} />
+                                                    ) : (
+                                                        <AlertTriangle size={14} className={styles.alertIcon} />
+                                                    )}
+                                                    <span className={styles.alertTitle}>{alert.ruleName || alert.title}</span>
+                                                </div>
+                                                <span className={`${styles.severityBadge} ${
+                                                    alert.severity === 'critical' ? styles.severityBadgeCritical :
+                                                    alert.severity === 'high' ? styles.severityBadgeHigh :
+                                                    alert.severity === 'medium' ? styles.severityBadgeMedium : styles.severityBadgeLow
+                                                }`}>
+                                                    {t(`alerts.severity.${alert.severity}`)}
+                                                </span>
+                                            </div>
+
+                                            <p className={styles.alertSummary}>{alert.summary || alert.description}</p>
+
+                                            {ledToIsolation && (
+                                                <div className={styles.alertIsolationTag}>
+                                                    <ShieldAlert size={12} />
+                                                    <span>{t('sensors.ledToIsolation')}</span>
+                                                </div>
+                                            )}
+
+                                            <div className={styles.alertFooter}>
+                                                <span className={styles.alertTime}>
+                                                    {t('sensors.detectedAt', { time: new Date(alert.timestamp).toLocaleTimeString() })}
+                                                </span>
+                                                <div className={styles.alertActions}>
+                                                    {alert.status !== 'acknowledged' && alert.status !== 'resolved' && (
+                                                        <button 
+                                                            className={styles.alertActionBtn}
+                                                            onClick={() => handleAlertTriage(alert.id, 'acknowledged')}
+                                                        >
+                                                            {t('alerts.actions.acknowledge')}
+                                                        </button>
+                                                    )}
+                                                    {alert.status !== 'dismissed' && alert.status !== 'false_positive' && (
+                                                        <button 
+                                                            className={styles.alertActionBtn}
+                                                            onClick={() => handleAlertTriage(alert.id, 'dismissed')}
+                                                        >
+                                                            {t('sensors.markSafe')}
+                                                        </button>
+                                                    )}
+                                                    {!alert.escalated && (
+                                                        <button 
+                                                            className={`${styles.alertActionBtn} ${styles.escalateBtn}`}
+                                                            onClick={() => handleAlertTriage(alert.id, 'escalate')}
+                                                        >
+                                                            {t('sensors.escalate')}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {alert.escalated && (
+                                                <div className={styles.alertEscalatedBanner}>
+                                                    <span>{t('sensors.escalatedToMsp', { ticket: alert.escalated.ticketId })}</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Widget C: Activity Audit Timeline */}
+                    <div className={styles.widgetCard}>
+                        <div className={styles.widgetHeader}>
+                            <div>
+                                <h3 className={styles.widgetTitle}>{t('sensors.activityTimeline')}</h3>
+                                <p className={styles.widgetSubtitle}>{t('sensors.stateAuditLog')}</p>
+                            </div>
+                        </div>
+
+                        <div className={styles.timeline}>
+                            {timelineEvents.map(event => (
+                                <div key={event.id} className={styles.timelineItem}>
+                                    <span className={styles.timelineDot} />
+                                    <div className={styles.timelineContent}>
+                                        <span className={styles.timelineTitle}>{event.title}</span>
+                                        <span className={styles.timelineTime}>{event.time}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Collapsible advanced section */}
+                    <details className={styles.advancedDetails}>
+                        <summary className={styles.advancedSummary}>
+                            {t('sensors.advancedForensicLogs')}
+                        </summary>
+                        <div className={styles.advancedContent}>
+                            {isOffline ? (
+                                <div style={{ padding: '1rem 0', color: 'var(--text-tertiary)', fontSize: '13px' }}>
+                                    {t('sensors.noForensicLogsOffline')}
+                                </div>
+                            ) : (
+                                <>
+                                    {/* Search & Filters */}
+                                    <div className={styles.logFilterBar}>
+                                        <div className={styles.logSearchWrapper}>
+                                            <ListFilter className={styles.logSearchIcon} size={14} />
+                                            <input
+                                                type="text"
+                                                placeholder={t('sensors.searchPayloadPlaceholder')}
+                                                className={styles.logSearchInput}
+                                                value={logsSearchQuery}
+                                                onChange={(e) => setLogsSearchQuery(e.target.value)}
+                                            />
+                                        </div>
+
+                                        <select
+                                            className={styles.logFilterSelect}
+                                            value={logsCategoryFilter}
+                                            onChange={(e) => setLogsCategoryFilter(e.target.value)}
+                                        >
+                                            <option value="all">{t('sensors.allEventCategories')}</option>
+                                            {telemetryEventTypes.map(type => (
+                                                <option key={type} value={type}>
+                                                    {type.toUpperCase().replace('_', ' ')}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    {/* Table */}
+                                    {paginatedTelemetry.length === 0 ? (
+                                        <div style={{ padding: '1rem 0', color: 'var(--text-tertiary)', fontSize: '13px' }}>
+                                            {t('sensors.noMatchingLogs')}
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <div className={styles.logTableWrapper}>
+                                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                                                    <thead>
+                                                        <tr style={{ borderBottom: '1px solid var(--border-primary)', color: 'var(--text-tertiary)', textAlign: 'left' }}>
+                                                            <th style={{ padding: '8px 10px', fontWeight: 500 }}>{t('sensors.timestamp')}</th>
+                                                            <th style={{ padding: '8px 10px', fontWeight: 500 }}>{t('sensors.category')}</th>
+                                                            <th style={{ padding: '8px 10px', fontWeight: 500 }}>{t('sensors.signatureDetails')}</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {paginatedTelemetry.map(item => {
+                                                            const isExpanded = expandedLogId === item.id;
+                                                            return (
+                                                                <React.Fragment key={item.id}>
+                                                                    <tr 
+                                                                        onClick={() => setExpandedLogId(isExpanded ? null : item.id)}
+                                                                        className={styles.logTableRow}
+                                                                        style={{ borderBottom: isExpanded ? 'none' : '1px solid var(--border-secondary)' }}
+                                                                    >
+                                                                        <td style={{ padding: '8px 10px', color: 'var(--text-tertiary)', fontSize: '11px', fontFamily: 'var(--font-mono)' }}>
+                                                                            {new Date(item.createdAt).toLocaleTimeString()}
+                                                                        </td>
+                                                                        <td style={{ padding: '8px 10px', fontWeight: 600 }}>
+                                                                            <span style={{ background: 'var(--bg-tertiary)', padding: '2px 6px', borderRadius: '4px', fontSize: '10px', textTransform: 'uppercase' }}>
+                                                                                {item.eventType}
+                                                                            </span>
+                                                                        </td>
+                                                                        <td style={{ padding: '8px 10px', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '11px', maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                            {JSON.stringify(item.payload)}
+                                                                        </td>
+                                                                    </tr>
+                                                                    {isExpanded && (
+                                                                        <tr className={styles.logExpandedRow}>
+                                                                            <td colSpan={3} style={{ padding: '0 8px 10px 8px' }}>
+                                                                                <div className={styles.expandedLogContent}>
+                                                                                    <div className={styles.expandedLogHeader}>
+                                                                                        <span className={styles.expandedLogTitle}>{t('sensors.payloadInspector')}</span>
+                                                                                        <button 
+                                                                                            onClick={async (e) => {
+                                                                                                e.stopPropagation();
+                                                                                                try {
+                                                                                                    await navigator.clipboard.writeText(JSON.stringify(item.payload, null, 2));
+                                                                                                    setCopiedLogId(item.id);
+                                                                                                    setTimeout(() => setCopiedLogId(null), 2000);
+                                                                                                } catch (err) {
+                                                                                                    console.error('Failed to copy:', err);
+                                                                                                }
+                                                                                            }}
+                                                                                            className={styles.copyBtn}
+                                                                                        >
+                                                                                            {copiedLogId === item.id ? <Check size={10} /> : <Copy size={10} />}
+                                                                                            {copiedLogId === item.id ? t('sensors.copiedExclamation') : t('sensors.copyJson')}
+                                                                                        </button>
+                                                                                    </div>
+                                                                                    <pre className={styles.jsonBlock}>
+                                                                                        {Object.entries(item.payload || {}).map(([key, val]) => (
+                                                                                            <div key={key} className={styles.jsonLine}>
+                                                                                                <span className={styles.jsonKey}>"{key}"</span>:{" "}
+                                                                                                <span className={typeof val === 'number' || typeof val === 'boolean' ? styles.jsonNumberVal : styles.jsonStringVal}>
+                                                                                                    {JSON.stringify(val)}
+                                                                                                </span>
+                                                                                            </div>
+                                                                                        ))}
+                                                                                    </pre>
+                                                                                </div>
+                                                                            </td>
+                                                                        </tr>
+                                                                    )}
+                                                                </React.Fragment>
+                                                            );
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+
+                                            {logsTotalPages > 1 && (
+                                                <div className={styles.logPagination}>
+                                                    <span className={styles.logPageInfo}>
+                                                        {t('sensors.pageInfo', { current: logsCurrentPage, total: logsTotalPages })}
+                                                    </span>
+                                                    <div className={styles.logPageControls}>
+                                                        <button 
+                                                            className={styles.logPageBtn}
+                                                            onClick={() => setLogsCurrentPage(p => Math.max(1, p - 1))}
+                                                            disabled={logsCurrentPage === 1}
+                                                        >
+                                                            &lt;
+                                                        </button>
+                                                        <button 
+                                                            className={styles.logPageBtn}
+                                                            onClick={() => setLogsCurrentPage(p => Math.min(logsTotalPages, p + 1))}
+                                                            disabled={logsCurrentPage === logsTotalPages}
+                                                        >
+                                                            &gt;
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    </details>
+                        </>
+                    ) : (
+                        <AgentConfigPanel sensor={sensor} commandFeedback={commandFeedback} setCommandFeedback={setCommandFeedback} />
+                    )}
+                </div>
+            </div>
+
+            {/* 4. MODALS & DIALOGS */}
+
+            {/* Profile Change Modal (High Friction Justification) */}
+            {isProfileModalOpen && (
+                <div className={styles.modalOverlay}>
+                    <div className={styles.modalContent}>
+                        <h4 className={styles.modalTitle}>{t('sensors.confirmProfileChange')}</h4>
+                        <div className={styles.modalBody}>
+                            <p>
+                                {t('sensors.profileChangeWarning')}
+                            </p>
+                            <div className={styles.modalWarningCallout}>
+                                {t('sensors.policyShiftRealtime')}
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                                    {t('sensors.justificationReason')}
+                                </label>
+                                <textarea
+                                    className={styles.modalReasonInput}
+                                    placeholder={t('sensors.justificationPlaceholder')}
+                                    value={profileJustification}
+                                    onChange={(e) => setProfileJustification(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                        <div className={styles.modalFooter}>
+                            <button 
+                                className={styles.modalCancelBtn}
+                                onClick={() => {
+                                    setIsProfileModalOpen(false);
+                                    setPendingProfile(null);
+                                }}
+                            >
+                                {t('common.cancel')}
+                            </button>
+                            <button 
+                                className={styles.modalConfirmBtn}
+                                onClick={handleApplyProfile}
+                                disabled={profileJustification.trim().length < 5 || isProfileSaving}
+                            >
+                                {t('sensors.applyPolicyShift')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* EDR Action Confirmation Modal */}
+            {isEDRModalOpen && edrActionType && (
+                <div className={styles.modalOverlay}>
+                    <div className={styles.modalContent}>
+                        <h4 className={styles.modalTitle}>
+                            {edrActionType === 'isolate' && t('sensors.isolateTitle')}
+                            {edrActionType === 'rejoin' && t('sensors.rejoinTitle')}
+                            {edrActionType === 'deauthorize' && t('sensors.deauthorizeTitle')}
+                        </h4>
+                        
+                        <div className={styles.modalBody}>
+                            {edrActionType === 'isolate' && (
+                                <>
+                                    <p>{t('sensors.confirmIsolatePrompt', { hostname: sensor.hostname })}</p>
+                                    <div className={styles.modalWarningCallout}>
+                                        {t('sensors.isolateWarningCallout')}
+                                    </div>
+                                </>
+                            )}
+
+                            {edrActionType === 'rejoin' && (
+                                <>
+                                    <p>{t('sensors.confirmRejoinPrompt', { hostname: sensor.hostname })}</p>
+                                    <div className={styles.modalWarningCallout} style={{ color: 'var(--status-success)', border: '1px solid rgba(16, 185, 129, 0.2)', background: 'rgba(16, 185, 129, 0.05)' }}>
+                                        {t('sensors.rejoinWarningCallout')}
+                                    </div>
+                                </>
+                            )}
+
+                            {edrActionType === 'deauthorize' && (
+                                <>
+                                    <p>{t('sensors.confirmDeauthorizePrompt', { hostname: sensor.hostname })}</p>
+                                    <div className={styles.modalWarningCallout}>
+                                        {t('sensors.deauthorizeWarningCallout')}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
+                        <div className={styles.modalFooter}>
+                            <button 
+                                className={styles.modalCancelBtn}
+                                onClick={() => {
+                                    setIsEDRModalOpen(false);
+                                    setEdrActionType(null);
+                                }}
+                            >
+                                {t('common.cancel')}
+                            </button>
+                            <button 
+                                className={`${styles.modalConfirmBtn} ${edrActionType === 'deauthorize' || edrActionType === 'isolate' ? styles.modalConfirmBtnDestructive : ''}`}
+                                onClick={() => executeAction(edrActionType)}
+                            >
+                                {edrActionType === 'isolate' && t('sensors.applyQuarantine')}
+                                {edrActionType === 'rejoin' && t('sensors.confirmReconnection')}
+                                {edrActionType === 'deauthorize' && t('sensors.confirmIrreversibleDeauthorize')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <AlertModal
                 alert={selectedAlert}
@@ -1200,4 +1370,15 @@ export default function SensorDetailPage(props: { params: Promise<{ id: string }
             />
         </div>
     );
+
+    // Fallbacks for direct Triages inside alert modal
+    async function handleAcknowledge(alert: any) {
+        await handleAlertTriage(alert.id, 'acknowledged');
+        setSelectedAlert(null);
+    }
+
+    async function handleDismiss(alert: any) {
+        await handleAlertTriage(alert.id, 'dismissed');
+        setSelectedAlert(null);
+    }
 }

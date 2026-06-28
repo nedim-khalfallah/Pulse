@@ -11,11 +11,11 @@ def main():
         ssh.connect(hostname, username=username, password=password, timeout=15)
         print("Connected to VPS!")
         
-        print("\n--- pulse-engine logs ---")
-        stdin, stdout, stderr = ssh.exec_command("docker logs --tail 100 pulse-engine")
+        print("\n--- DB Update ---")
+        stdin, stdout, stderr = ssh.exec_command('docker exec pulse-db psql -U postgres -d pulse -c "UPDATE clients SET deleted_at = NULL WHERE id = 1;"')
         stdout.channel.recv_exit_status()
-        print(stdout.read().decode('utf-8', errors='ignore').encode('ascii', errors='replace').decode('ascii'))
-        print(stderr.read().decode('utf-8', errors='ignore').encode('ascii', errors='replace').decode('ascii'))
+        print(stdout.read().decode('utf-8', errors='ignore'))
+        print(stderr.read().decode('utf-8', errors='ignore'))
     except Exception as e:
         print(f"Error: {e}")
     finally:

@@ -40,11 +40,13 @@ struct FileMonitoringConfig {
     bool                     enabled = true;
     std::vector<std::string> monitored_directories;
     std::vector<std::string> exclude_patterns;
+    int                      max_pending_events = 10000;
 };
 
 struct HostNetworkMonitoringConfig {
     bool enabled                     = true;
     int  polling_interval_seconds    = 5;
+    int  max_pending_events          = 10000;
 };
 
 struct HostCollectorsConfig {
@@ -66,6 +68,7 @@ struct TcpAnalyzerConfig {
 struct UdpAnalyzerConfig {
     bool enabled             = true;
     int  polling_interval_seconds = 5;
+    int  max_pending_events  = 10000;
 };
 
 struct NetworkAnalyzersConfig {
@@ -76,11 +79,13 @@ struct NetworkAnalyzersConfig {
 
 // ── Logging ──────────────────────────────────────────────────────────────────
 struct LoggingConfig {
-    std::string level        = "INFO";
+    std::string level        = "WARNING";
     bool        log_to_file  = true;
     // Canonical paths per SKILL.md
     std::string log_file_path =
         "C:\\ProgramData\\MediteraSec\\Pulse\\logs\\agent.log";
+    int         max_file_size_mb = 10;
+    int         max_files        = 5;
 };
 
 // ── Alert Policy ─────────────────────────────────────────────────────────────
@@ -92,10 +97,16 @@ struct AlertPolicyConfig {
 
 // ── Feature Flags ─────────────────────────────────────────────────────────────
 struct FeatureFlagsConfig {
-    bool deception_manager = true;
-    bool dns_proxy         = true;
-    bool file_monitoring   = true;
-    bool threat_intel_sync = true;
+    bool deception_manager      = true;
+    bool dns_proxy              = true;
+    bool file_monitoring        = true;
+    bool threat_intel_sync      = true;
+    bool deception_auto_respond = false;
+};
+
+// ── Agent Runtime ────────────────────────────────────────────────────────────
+struct AgentRuntimeConfig {
+    int heartbeat_interval_seconds = 15;
 };
 
 // ── Root agent config (written by WPF wizard) ────────────────────────────────
@@ -106,7 +117,9 @@ struct AgentConfig {
     std::string tenant_id;
     std::string api_key;
     std::string api_url;
-    std::string dashboard_url; // Wait, dashboard_url is also here in C#
+    std::string dashboard_url;
+    std::string config_hmac_secret_dpapi;
+    std::string queue_encryption_key;
 
     // MQTT (from provisioning response)
     MqttConfig mqtt;
@@ -119,6 +132,7 @@ struct AgentConfig {
     LoggingConfig            logging;
     AlertPolicyConfig        alert_policy;
     FeatureFlagsConfig       feature_flags;
+    AgentRuntimeConfig       runtime;
 };
 
 
@@ -132,6 +146,10 @@ public:
     static bool       ValidateConfig(const AgentConfig& config);
     static AgentConfig GetDefaultConfig();
     static bool       IsConfigTampered();
+    static std::string DpapiDecrypt(const std::string& base64_input);
+    static std::string DpapiEncrypt(const std::string& input);
+    static bool       ReSignConfig(const std::string& config_path, const std::string& config_data);
+    static bool       MergeAndSaveConfig(const std::string& config_path, const std::string& new_config_overrides_json);
 
 
 private:

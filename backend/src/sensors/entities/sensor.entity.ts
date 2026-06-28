@@ -62,6 +62,12 @@ export class Sensor {
     @Column({ type: 'jsonb', nullable: true })
     settings: any;
 
+    @Column({ name: 'config_overrides', type: 'jsonb', default: {} })
+    configOverrides: any;
+
+    @Column({ name: 'proposed_config', type: 'jsonb', nullable: true })
+    proposedConfig: any | null;
+
     // Relations
     @ManyToOne(() => Client, (client) => client.sensors)
     @JoinColumn({ name: 'client_id' })

@@ -36,42 +36,126 @@ public sealed class InstallService
         string sourceDir      = Path.GetDirectoryName(agentExeSource) ?? AppContext.BaseDirectory;
         string agentExeDest   = Path.Combine(InstallDir, AgentExeName);
 
+        // Pre-flight checks (3.1)
+        string baseUrl = _customBaseUrl ?? BaseUrl;
+        await PreFlightService.RunChecksAsync(baseUrl, ignoreNetworkErrors: true, ct);
+
+        // Delete any existing mqtt_connected.flag
+        string flagPath = Path.Combine(InstallDir, "mqtt_connected.flag");
+        try { if (File.Exists(flagPath)) File.Delete(flagPath); } catch { }
+
         // 1. Stop existing service if already running to release the file lock
         await StopExistingServiceAsync(ct);
 
-        // 2. Copy all files co-located with PulseAgent.exe (except the wizard itself, debug symbols, and text sidecars)
-        Directory.CreateDirectory(InstallDir);
-        foreach (string file in Directory.GetFiles(sourceDir))
+        var rollbackStack = new System.Collections.Generic.Stack<Func<Task>>();
+
+        try
         {
-            string fileName = Path.GetFileName(file);
-            if (fileName.Equals("PulseWizard.exe", StringComparison.OrdinalIgnoreCase) ||
-                fileName.Equals("PulseSetup.exe", StringComparison.OrdinalIgnoreCase) ||
-                fileName.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) ||
-                fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            // 2. Copy all files co-located with PulseAgent.exe (except the wizard itself, debug symbols, and text sidecars)
+            Directory.CreateDirectory(InstallDir);
+            var copiedFiles = new System.Collections.Generic.List<string>();
+            foreach (string file in Directory.GetFiles(sourceDir))
             {
-                continue;
+                string fileName = Path.GetFileName(file);
+                if (fileName.Equals("PulseWizard.exe", StringComparison.OrdinalIgnoreCase) ||
+                    fileName.Equals("PulseSetup.exe", StringComparison.OrdinalIgnoreCase) ||
+                    fileName.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) ||
+                    fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    string destFile = Path.Combine(InstallDir, fileName);
+                    File.Copy(file, destFile, overwrite: true);
+                    copiedFiles.Add(destFile);
+                }
+                catch { /* ignore lock errors on non-critical files */ }
             }
 
-            try
+            rollbackStack.Push(async () =>
             {
-                string destFile = Path.Combine(InstallDir, fileName);
-                File.Copy(file, destFile, overwrite: true);
-            }
-            catch { /* ignore lock errors on non-critical files */ }
+                System.Diagnostics.Debug.WriteLine("[Rollback] Deleting copied agent files...");
+                foreach (var file in copiedFiles)
+                {
+                    try { if (File.Exists(file)) File.Delete(file); } catch { }
+                }
+                await Task.CompletedTask;
+            });
+
+            // 3. Add Windows Defender exclusions so the agent, watchdog, and tray
+            //    are not blocked by AV when launched from the service context.
+            await AddDefenderExclusionsAsync(ct);
+
+            // 4. Register via PulseAgent.exe --install
+            await RunAgentCommandAsync(agentExeDest, "--install", ct);
+            rollbackStack.Push(async () =>
+            {
+                System.Diagnostics.Debug.WriteLine("[Rollback] Running agent --uninstall command...");
+                try { await RunAgentCommandAsync(agentExeDest, "--uninstall", CancellationToken.None); } catch { }
+            });
+
+            // 4.5 Configure automatic service recovery options on failure
+            await ConfigureServiceRecoveryAsync(ct);
+
+            // 4.7 Auto-enable process creation audit policy
+            await EnableAuditPolicyAsync(ct);
+
+            // 5. Start service
+            await StartServiceAsync(ct);
+            rollbackStack.Push(async () =>
+            {
+                System.Diagnostics.Debug.WriteLine("[Rollback] Stopping agent service...");
+                try { await StopExistingServiceAsync(CancellationToken.None); } catch { }
+            });
+
+            // 6. Wait for MQTT connection flag (3.10)
+            await WaitForMqttConnectionAsync(flagPath, ct);
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[InstallService] Installation failed: {ex.Message}. Rolling back...");
+            while (rollbackStack.Count > 0)
+            {
+                var rollbackAction = rollbackStack.Pop();
+                try
+                {
+                    await rollbackAction();
+                }
+                catch (Exception rex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Rollback] Action failed: {rex.Message}");
+                }
+            }
+            throw new InstallException("Install failed and was fully rolled back. " + ex.Message, ex);
+        }
+    }
 
-        // 3. Add Windows Defender exclusions so the agent, watchdog, and tray
-        //    are not blocked by AV when launched from the service context.
-        await AddDefenderExclusionsAsync(ct);
+    /// <summary>
+    /// Checks and enables the success process creation auditing policy via auditpol.exe.
+    /// </summary>
+    private static async Task EnableAuditPolicyAsync(CancellationToken ct)
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName               = "auditpol.exe",
+                Arguments              = "/set /subcategory:\"Process Creation\" /success:enable",
+                UseShellExecute        = false,
+                CreateNoWindow         = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError  = true,
+            };
 
-        // 4. Register via PulseAgent.exe --install
-        await RunAgentCommandAsync(agentExeDest, "--install", ct);
-
-        // 4.5 Configure automatic service recovery options on failure
-        await ConfigureServiceRecoveryAsync(ct);
-
-        // 5. Start service
-        await StartServiceAsync(ct);
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc != null)
+            {
+                await proc.WaitForExitAsync(ct);
+            }
+        }
+        catch { /* ignore auditpol execution errors */ }
     }
 
     /// <summary>
@@ -202,10 +286,18 @@ public sealed class InstallService
         }
         catch { }
 
+        string? installDir = null;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"Software\MediteraSec\Pulse");
+            installDir = key?.GetValue("InstallDir") as string;
+        }
+        catch { }
+
         string[] candidates = new[] {
             Path.Combine(baseDir, AgentExeName),
             !string.IsNullOrEmpty(mainModuleDir) ? Path.Combine(mainModuleDir, AgentExeName) : "",
-            @"C:\VetraGuard\pulse-agent\dist\PulseAgent.exe",
+            !string.IsNullOrEmpty(installDir) ? Path.Combine(installDir, AgentExeName) : "",
             Path.Combine(InstallDir, AgentExeName)
         };
 
@@ -302,6 +394,25 @@ public sealed class InstallService
         }
     }
 
+    private static async Task WaitForMqttConnectionAsync(string flagPath, CancellationToken ct)
+    {
+        int totalWaitSeconds = 60;
+        int pollIntervalMs = 1000;
+        int maxAttempts = totalWaitSeconds * 1000 / pollIntervalMs;
+
+        for (int i = 0; i < maxAttempts; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (File.Exists(flagPath))
+            {
+                return;
+            }
+            await Task.Delay(pollIntervalMs, ct);
+        }
+
+        throw new InstallException("Could not connect to backend. Check your API key and network connectivity.");
+    }
+ 
     private sealed record AgentStatusResponse(string Status);
 }
 

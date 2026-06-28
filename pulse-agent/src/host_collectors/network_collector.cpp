@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define _WINSOCKAPI_
 #include "host_collectors/network_collector.h"
+#include "service.h"
 #include <windows.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -16,9 +17,10 @@ namespace pulse {
 NetworkCollector::NetworkCollector() = default;
 NetworkCollector::~NetworkCollector() { Stop(); }
 
-void NetworkCollector::Start(int interval_sec) {
+void NetworkCollector::Start(int interval_sec, int max_pending_events) {
     if (running_) return;
     polling_interval_seconds_ = interval_sec;
+    max_pending_events_ = max_pending_events;
     running_ = true;
     poll_thread_ = std::make_unique<std::thread>(&NetworkCollector::PollLoop, this);
 }
@@ -77,6 +79,16 @@ void NetworkCollector::SnapshotConnections() {
             ev.state          = "ESTABLISHED";
 
             std::lock_guard<std::mutex> lk(events_mutex_);
+            if (pending_events_.size() >= static_cast<size_t>(max_pending_events_)) {
+                pending_events_.erase(pending_events_.begin());
+                static uint64_t last_log_time = 0;
+                uint64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                if (now - last_log_time >= 60) {
+                    WindowsService::LogWarning("[NetworkCollector] Event queue full. Dropped oldest event.");
+                    last_log_time = now;
+                }
+            }
             pending_events_.push_back(ev);
         }
     }
@@ -102,6 +114,16 @@ void NetworkCollector::SnapshotConnections() {
             ev.state         = "LISTENING";
 
             std::lock_guard<std::mutex> lk(events_mutex_);
+            if (pending_events_.size() >= static_cast<size_t>(max_pending_events_)) {
+                pending_events_.erase(pending_events_.begin());
+                static uint64_t last_log_time = 0;
+                uint64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                if (now - last_log_time >= 60) {
+                    WindowsService::LogWarning("[NetworkCollector] Event queue full. Dropped oldest event.");
+                    last_log_time = now;
+                }
+            }
             pending_events_.push_back(ev);
         }
     }

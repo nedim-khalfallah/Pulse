@@ -21,7 +21,7 @@ public:
     NetworkCollector();
     ~NetworkCollector();
 
-    void Start(int polling_interval_seconds = 5);
+    void Start(int polling_interval_seconds = 5, int max_pending_events = 10000);
     void Stop();
     bool IsRunning() const { return running_; }
 
@@ -30,6 +30,7 @@ public:
 private:
     std::atomic<bool> running_{ false };
     int polling_interval_seconds_{ 5 };
+    int max_pending_events_{ 10000 };
 
     std::unique_ptr<std::thread> poll_thread_;
 

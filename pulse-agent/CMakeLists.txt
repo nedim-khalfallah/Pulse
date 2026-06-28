@@ -25,6 +25,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(eclipse-paho-mqtt-c REQUIRED)
 find_package(PahoMqttCpp REQUIRED)
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 if(TARGET eclipse-paho-mqtt-c::paho-mqtt3as-static)
     set(PAHO_C_LIB eclipse-paho-mqtt-c::paho-mqtt3as-static)
@@ -41,9 +42,7 @@ endif()
 option(BUILD_TESTS "Build unit tests" OFF)
 
 # ─── Sources ──────────────────────────────────────────────────────────────────
-set(SOURCES
-    src/main.cpp
-    # Core
+set(SOURCES_LIB
     src/core/config.cpp
     src/core/telemetry.cpp
     src/core/batcher.cpp
@@ -60,11 +59,9 @@ set(SOURCES
     src/core/health_reporter.cpp
     src/core/offline_queue.cpp
     src/core/audit_log.cpp
-    # Host collectors
     src/host_collectors/process_collector.cpp
     src/host_collectors/file_collector.cpp
     src/host_collectors/network_collector.cpp
-    # Network analyzers (ETW / iphlpapi — no Npcap)
     src/network_analyzers/dns_collector.cpp
     src/network_analyzers/tcp_analyzer.cpp
     src/network_analyzers/udp_analyzer.cpp
@@ -97,7 +94,8 @@ set(HEADERS
     include/dns_proxy.h
 )
 
-add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS})
+# Core Static Library
+add_library(pulse_core_lib STATIC ${SOURCES_LIB} ${HEADERS})
 
 # Watchdog target
 add_executable(pulse-watchdog src/watchdog/watchdog.cpp)
@@ -107,55 +105,69 @@ if(MSVC)
 endif()
 
 # ─── Include paths ────────────────────────────────────────────────────────────
-target_include_directories(${PROJECT_NAME} PRIVATE
+target_include_directories(pulse_core_lib PUBLIC
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/include/host_collectors
     ${CMAKE_SOURCE_DIR}/include/network_analyzers
 )
 
 # ─── Compile definitions ──────────────────────────────────────────────────────
-target_compile_definitions(${PROJECT_NAME} PRIVATE
+target_compile_definitions(pulse_core_lib PUBLIC
     WIN32_LEAN_AND_MEAN
     _WINSOCK_DEPRECATED_NO_WARNINGS
     NOMINMAX
     PULSE_AGENT_VERSION="${PROJECT_VERSION}"
+    $<$<CONFIG:Debug>:PULSE_DEBUG_BUILD>
 )
 
 # ─── Link libraries ───────────────────────────────────────────────────────────
-target_link_libraries(${PROJECT_NAME} PRIVATE
+target_link_libraries(pulse_core_lib PUBLIC
     ZLIB::ZLIB
     nlohmann_json::nlohmann_json
     unofficial::sqlite3::sqlite3
     ${PAHO_C_LIB}
     ${PAHO_CPP_LIB}
-    # Windows system libraries
     tdh          # ETW — process events, DNS-Client provider
-    iphlpapi     # TCP/UDP connection enumeration (GetExtendedTcpTable, GetExtendedUdpTable)
+    iphlpapi     # TCP/UDP connection enumeration
     ws2_32       # Winsock
     advapi32     # Windows Services + Registry
     userenv      # User environment queries
-    winhttp      # HTTPS download for update checker
+    winhttp      # HTTPS download
     bcrypt       # Hashing helper
     wintrust     # Signature helper
     version      # Publisher info helper
+    OpenSSL::Crypto
 )
 
 # ─── Compiler flags ───────────────────────────────────────────────────────────
 if(MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE
+    target_compile_options(pulse_core_lib PRIVATE
         /W4
         /WX-
         /MP
         /permissive-
     )
-    # WINDOWS subsystem — no console window when running as a service, using standard main entry point
+endif()
+ 
+# PulseAgent Executable
+add_executable(${PROJECT_NAME} src/main.cpp)
+target_link_libraries(${PROJECT_NAME} PRIVATE pulse_core_lib)
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/include)
+if(MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE /W4 /WX- /MP /permissive-)
     target_link_options(${PROJECT_NAME} PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
 endif()
 
 # ─── Tests ────────────────────────────────────────────────────────────────────
 if(BUILD_TESTS)
     enable_testing()
-    find_package(GTest REQUIRED)
+    include(FetchContent)
+    FetchContent_Declare(
+      googletest
+      URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.zip
+    )
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
     add_subdirectory(tests)
 endif()
 

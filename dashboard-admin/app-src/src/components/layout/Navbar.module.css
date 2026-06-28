@@ -191,3 +191,37 @@
     0%, 100% { opacity: 1; transform: scale(1); }
     50%       { opacity: 0.7; transform: scale(1.15); }
 }
+
+.settingsLink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.settingsLink:hover {
+    background: rgba(103, 192, 144, 0.08);
+    color: var(--color-teal);
+}
+
+[data-theme='dark'] .settingsLink:hover {
+    color: var(--color-mint);
+}
+
+.notificationsPopup {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 8px;
+    z-index: 1000;
+    width: 320px;
+    box-shadow: var(--shadow-xl);
+    animation: dropFade 0.2s ease-out;
+}

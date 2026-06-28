@@ -238,6 +238,8 @@ export function adaptSensor(apiSensor: ApiSensor | SensorWithMetadata): Sensor {
         // T4.1 — Pulse agent version
         agentVersion: apiSensor.agentVersion ?? null,
         updateAvailable: apiSensor.settings?.pendingUpdate === true,
+        endpointProfile: (apiSensor as any).endpointProfile || (apiSensor as any).endpoint_profile || 'standard',
+        isolated: apiSensor.settings?.isolated === true,
         metadata: (apiSensor as any).metadata?.metadata || (apiSensor as any).metadata || null,
     };
 }

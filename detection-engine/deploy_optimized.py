@@ -123,6 +123,14 @@ def main():
             local_path = os.path.join(repo_root, rel_path).replace("\\", "/")
             remote_path = f"/home/ubuntu/pulse/{rel_path}"
             
+            if not os.path.exists(local_path):
+                logger.info(f"Local file deleted. Removing remote file: {remote_path}")
+                try:
+                    sftp.remove(remote_path)
+                except IOError:
+                    pass
+                continue
+
             # Ensure remote directory exists
             remote_dir = os.path.dirname(remote_path).replace("\\", "/")
             make_remote_dir(sftp, remote_dir)
@@ -182,8 +190,8 @@ def main():
         compose_cmd = "docker compose" if exit_code == 0 else "docker-compose"
         
         # 4. Rebuild and restart modified services
-        logger.info("Rebuilding and restarting pulse-backend, pulse-admin, and pulse-engine...")
-        build_cmd = f"cd /home/ubuntu/pulse && {compose_cmd} up --build -d pulse-backend pulse-admin pulse-engine"
+        logger.info("Rebuilding and restarting pulse-backend, pulse-admin, pulse-superadmin, and pulse-engine...")
+        build_cmd = f"cd /home/ubuntu/pulse && {compose_cmd} up --build -d pulse-backend pulse-admin pulse-superadmin pulse-engine"
         run_ssh_command(ssh, build_cmd)
 
         # 4.5 Reload Nginx proxy configuration to refresh upstream IP resolution

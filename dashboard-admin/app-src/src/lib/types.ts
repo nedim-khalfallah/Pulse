@@ -74,6 +74,8 @@ export interface Sensor {
     // T4.1 — Pulse agent version fields
     agentVersion?: string | null;       // set on first heartbeat, null until then
     updateAvailable?: boolean;          // true when backend knows a newer version exists
+    endpointProfile?: string;
+    isolated?: boolean;
     metadata?: any;
 }
 

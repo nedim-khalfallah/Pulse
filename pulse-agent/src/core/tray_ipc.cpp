@@ -21,11 +21,15 @@ bool TrayIpcServer::Start() {
 void TrayIpcServer::Stop() {
     m_running = false;
 
-    // Force disconnect and close pipe handle to break blocked ConnectNamedPipe call
-    if (m_pipeHandle != INVALID_HANDLE_VALUE) {
-        DisconnectNamedPipe(m_pipeHandle);
-        CloseHandle(m_pipeHandle);
-        m_pipeHandle = INVALID_HANDLE_VALUE;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        // Force disconnect and close pipe handle to break blocked ConnectNamedPipe call
+        if (m_pipeHandle != INVALID_HANDLE_VALUE) {
+            DisconnectNamedPipe(m_pipeHandle);
+            CloseHandle(m_pipeHandle);
+            m_pipeHandle = INVALID_HANDLE_VALUE;
+        }
+        m_clientConnected = false;
     }
 
     if (m_thread.joinable()) {
@@ -79,7 +83,7 @@ void TrayIpcServer::RunServer() {
             WindowsService::LogError("[TrayIpc] ConvertStringSecurityDescriptorToSecurityDescriptorA failed. Error: " + std::to_string(GetLastError()));
         }
 
-        m_pipeHandle = CreateNamedPipeA(
+        HANDLE hPipe = CreateNamedPipeA(
             "\\\\.\\pipe\\Global\\PulseTrayPipe",
             PIPE_ACCESS_OUTBOUND, // Outbound only
             PIPE_TYPE_BYTE | PIPE_WAIT,
@@ -90,11 +94,16 @@ void TrayIpcServer::RunServer() {
             &sa
         );
 
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_pipeHandle = hPipe;
+        }
+
         if (pSD) {
             LocalFree(pSD);
         }
 
-        if (m_pipeHandle == INVALID_HANDLE_VALUE) {
+        if (hPipe == INVALID_HANDLE_VALUE) {
             WindowsService::LogError("[TrayIpc] CreateNamedPipeA failed. Error: " + std::to_string(GetLastError()));
             std::this_thread::sleep_for(std::chrono::seconds(2));
             continue;
@@ -108,7 +117,10 @@ void TrayIpcServer::RunServer() {
 
         if (connected && m_running) {
             WindowsService::LogInfo("[TrayIpc] Client connected successfully!");
-            m_clientConnected = true;
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                m_clientConnected = true;
+            }
             
             int heartbeatCounter = 0;
             // Loop while client remains connected and server is running
@@ -127,9 +139,13 @@ void TrayIpcServer::RunServer() {
             WindowsService::LogWarning("[TrayIpc] ConnectNamedPipe returned false/aborted. Error: " + std::to_string(GetLastError()));
         }
 
-        if (m_pipeHandle != INVALID_HANDLE_VALUE) {
-            CloseHandle(m_pipeHandle);
-            m_pipeHandle = INVALID_HANDLE_VALUE;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (m_pipeHandle != INVALID_HANDLE_VALUE) {
+                CloseHandle(m_pipeHandle);
+                m_pipeHandle = INVALID_HANDLE_VALUE;
+            }
+            m_clientConnected = false;
         }
     }
     WindowsService::LogInfo("[TrayIpc] Server thread exiting");

@@ -6,10 +6,12 @@ import { Mail, Lock, Eye, EyeOff, ArrowLeft, CheckCircle } from 'lucide-react';
 import Image from 'next/image';
 import styles from './login.module.css';
 import { useAuth } from '@/lib/auth-context';
+import { useTranslation } from '@/i18n/provider';
 
 // ─── Forgot Password Panel ────────────────────────────────────────────────────
 
 function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
+    const { t } = useTranslation();
     const [email, setEmail] = useState('');
     const [loading, setLoading] = useState(false);
     const [sent, setSent] = useState(false);
@@ -27,7 +29,7 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
             // Dev mode: backend returns the reset URL directly when email isn't sent
             if (res.resetUrl) setDevResetUrl(res.resetUrl);
         } catch (err: any) {
-            const msg = err?.response?.data?.message || err?.message || 'Something went wrong. Please try again.';
+            const msg = err?.response?.data?.message || err?.message || t('auth.somethingWentWrong');
             setError(msg);
         } finally {
             setLoading(false);
@@ -40,29 +42,29 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
                 <div className={styles.successIcon}>
                     <CheckCircle size={36} />
                 </div>
-                <h2 className={styles.forgotTitle}>Check your email</h2>
+                <h2 className={styles.forgotTitle}>{t('auth.checkYourEmail')}</h2>
                 <p className={styles.forgotSubtitle}>
-                    If an account exists for <strong>{email}</strong>, a password reset link has been sent. Check your inbox and follow the instructions.
+                    {t('auth.resetLinkSentBefore')}<strong>{email}</strong>{t('auth.resetLinkSentAfter')}
                 </p>
-                {devResetUrl && (
+                 {devResetUrl && (
                     <div style={{
-                        background: 'rgba(255,255,255,0.04)',
-                        border: '1px solid rgba(255,255,255,0.12)',
+                        background: 'var(--bg-tertiary)',
+                        border: '1px solid var(--border-secondary)',
                         borderRadius: '10px',
                         padding: '0.875rem 1rem',
                     }}>
-                        <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', marginBottom: '0.5rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                            ⚙️ Dev mode — Email not configured
+                        <p style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '0.5rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            {t('auth.devModeEmailNotConfigured')}
                         </p>
-                        <p style={{ fontSize: '0.8125rem', color: 'rgba(255,255,255,0.5)', marginBottom: '0.625rem', lineHeight: 1.5 }}>
-                            Use this link to reset the password directly:
+                        <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginBottom: '0.625rem', lineHeight: 1.5 }}>
+                            {t('auth.useLinkToResetDirectly')}
                         </p>
                         <a
                             href={devResetUrl}
                             style={{
                                 display: 'block',
                                 fontSize: '0.8rem',
-                                color: 'rgba(255,255,255,0.7)',
+                                color: 'var(--color-sage)',
                                 wordBreak: 'break-all',
                                 textDecoration: 'underline',
                                 lineHeight: 1.6,
@@ -73,7 +75,7 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
                     </div>
                 )}
                 <button onClick={onBack} className={styles.submitButton} style={{ marginTop: devResetUrl ? '0' : '1.5rem' }}>
-                    Back to Sign In
+                    {t('auth.backToSignIn')}
                 </button>
             </div>
         );
@@ -82,15 +84,15 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
     return (
         <div className={styles.forgotPanel}>
             <button onClick={onBack} className={styles.backLink}>
-                <ArrowLeft size={16} /> Back to Sign In
+                <ArrowLeft size={16} /> {t('auth.backToSignIn')}
             </button>
-            <h2 className={styles.forgotTitle}>Reset your password</h2>
+            <h2 className={styles.forgotTitle}>{t('auth.resetYourPassword')}</h2>
             <p className={styles.forgotSubtitle}>
-                Enter the email address associated with your account and we'll send you a reset link.
+                {t('auth.enterEmailResetLink')}
             </p>
             <form onSubmit={handleSubmit} className={styles.form}>
                 <div className={styles.inputGroup}>
-                    <label htmlFor="reset-email" className={styles.label}>Email Address</label>
+                    <label htmlFor="reset-email" className={styles.label}>{t('auth.emailAddress')}</label>
                     <div className={styles.inputWrapper}>
                         <Mail size={18} className={styles.inputIcon} />
                         <input
@@ -100,7 +102,7 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
                             value={email}
                             onChange={e => setEmail(e.target.value)}
                             className={styles.input}
-                            placeholder="admin@company.com"
+                            placeholder={t('auth.emailPlaceholder')}
                             required
                             autoComplete="email"
                         />
@@ -108,7 +110,7 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
                 </div>
                 {error && <div className={styles.errorBox}>{error}</div>}
                 <button type="submit" disabled={loading} className={styles.submitButton}>
-                    {loading ? 'Sending…' : 'Send Reset Link'}
+                    {loading ? t('auth.sending') : t('auth.sendResetLink')}
                 </button>
             </form>
         </div>
@@ -118,6 +120,7 @@ function ForgotPasswordPanel({ onBack }: { onBack: () => void }) {
 // ─── Login Form ───────────────────────────────────────────────────────────────
 
 export default function LoginPage() {
+    const { t } = useTranslation();
     const router = useRouter();
     const { login } = useAuth();
     const [email, setEmail] = useState('');
@@ -127,8 +130,6 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const [shake, setShake] = useState(false);
     const [showForgot, setShowForgot] = useState(false);
-
-
 
     const triggerShake = () => {
         setShake(true);
@@ -145,7 +146,7 @@ export default function LoginPage() {
 
             router.push('/');
         } catch (err: any) {
-            const msg = err.response?.data?.message || 'Invalid email or password. Please try again.';
+            const msg = err.response?.data?.message || t('auth.invalidEmailOrPassword');
             setError(msg);
             setIsLoading(false);
             triggerShake();
@@ -160,14 +161,14 @@ export default function LoginPage() {
                     <div className={styles.logo}>
                         <Image
                             src="/pulse-logo-icon.png"
-                            alt="Pulse"
+                            alt={t('auth.brandName')}
                             width={64}
                             height={64}
                             className="object-contain"
                         />
                     </div>
-                    <h1 className={styles.title}>Pulse</h1>
-                    <p className={styles.subtitle}>Security Operations Platform</p>
+                    <h1 className={styles.title}>{t('auth.brandName')}</h1>
+                    <p className={styles.subtitle}>{t('auth.securityOperationsPlatform')}</p>
                 </div>
 
                 {showForgot ? (
@@ -175,7 +176,7 @@ export default function LoginPage() {
                 ) : (
                     <form onSubmit={handleSubmit} className={styles.form} noValidate>
                         <div className={styles.inputGroup}>
-                            <label htmlFor="email" className={styles.label}>Email Address</label>
+                            <label htmlFor="email" className={styles.label}>{t('auth.emailAddress')}</label>
                             <div className={styles.inputWrapper}>
                                 <Mail size={18} className={styles.inputIcon} />
                                 <input
@@ -185,7 +186,7 @@ export default function LoginPage() {
                                     value={email}
                                     onChange={e => setEmail(e.target.value)}
                                     className={styles.input}
-                                    placeholder="admin@company.com"
+                                    placeholder={t('auth.emailPlaceholder')}
                                     required
                                     autoComplete="username"
                                 />
@@ -194,13 +195,13 @@ export default function LoginPage() {
 
                         <div className={styles.inputGroup}>
                             <div className={styles.labelRow}>
-                                <label htmlFor="password" className={styles.label}>Password</label>
+                                <label htmlFor="password" className={styles.label}>{t('auth.passwordLabel')}</label>
                                 <button
                                     type="button"
                                     onClick={() => setShowForgot(true)}
                                     className={styles.forgotLink}
                                 >
-                                    Forgot password?
+                                    {t('auth.forgotPasswordLink')}
                                 </button>
                             </div>
                             <div className={styles.inputWrapper}>
@@ -212,7 +213,7 @@ export default function LoginPage() {
                                     value={password}
                                     onChange={e => setPassword(e.target.value)}
                                     className={styles.input}
-                                    placeholder="••••••••"
+                                    placeholder={t('auth.passwordPlaceholder')}
                                     required
                                     autoComplete="current-password"
                                 />
@@ -220,7 +221,7 @@ export default function LoginPage() {
                                     type="button"
                                     onClick={() => setShowPassword(v => !v)}
                                     className={styles.passwordToggle}
-                                    title={showPassword ? 'Hide password' : 'Show password'}
+                                    title={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                                 >
                                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
@@ -238,13 +239,13 @@ export default function LoginPage() {
                             className={styles.submitButton}
                             disabled={isLoading}
                         >
-                            {isLoading ? 'Signing in…' : 'Sign In'}
+                            {isLoading ? t('auth.signingIn') : t('auth.signIn')}
                         </button>
                     </form>
                 )}
 
                 <div className={styles.footer}>
-                    <p>Secure access for authorized personnel only</p>
+                    <p>{t('auth.secureAccessOnly')}</p>
                 </div>
             </div>
         </div>

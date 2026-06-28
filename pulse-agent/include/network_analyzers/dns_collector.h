@@ -24,12 +24,14 @@ public:
     void Start();
     void Stop();
     bool IsRunning() const { return running_; }
+    std::string GetStatusString() const { return status_.load(); }
 
     std::vector<DnsQueryEvent> GetEvents();
     void OnDnsEvent(const DnsQueryEvent& ev);
 
 private:
     std::atomic<bool> running_{ false };
+    std::atomic<const char*> status_{ "stopped" };
     std::unique_ptr<std::thread> etw_thread_;
 
     mutable std::mutex         events_mutex_;

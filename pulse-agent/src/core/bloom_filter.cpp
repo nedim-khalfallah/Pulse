@@ -55,7 +55,7 @@ bool BloomFilter::LoadFromFile(const std::string& filepath) {
     if (!file.read(reinterpret_cast<char*>(&m), 4)) return false;
     if (!file.read(reinterpret_cast<char*>(&k), 4)) return false;
 
-    if (m == 0 || k == 0 || k > SEEDS.size()) {
+    if (m == 0 || k == 0 || k > 100) {
         std::cerr << "[BloomFilter] Invalid parameters in header: m=" << m << ", k=" << k << std::endl;
         return false;
     }
@@ -91,8 +91,11 @@ bool BloomFilter::Contains(const std::string& item) {
         return false;
     }
 
+    uint32_t h1 = Fnv1a(normalized, 0x811c9dc5);
+    uint32_t h2 = Fnv1a(normalized, 0x811c9dc6);
+
     for (uint32_t i = 0; i < k_; ++i) {
-        uint32_t hash = Fnv1a(normalized, SEEDS[i]);
+        uint32_t hash = h1 + i * h2;
         uint32_t bitIndex = hash % m_;
         uint32_t byteIndex = bitIndex / 8;
         uint32_t bitOffset = bitIndex % 8;

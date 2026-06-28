@@ -40,12 +40,12 @@ int main(int argc, char* argv[]) {
         std::cout << "[Watchdog] Monitoring PulseAgent PID: " << pid << "\n";
 
         // Record start time to measure uptime
-        DWORD monitorStart = GetTickCount();
+        ULONGLONG monitorStart = GetTickCount64();
 
         DWORD waitResult = WaitForSingleObject(hProcess, INFINITE);
         DWORD exitCode = 0;
         bool isCleanExit = false;
-        DWORD uptimeMs = GetTickCount() - monitorStart;
+        ULONGLONG uptimeMs = GetTickCount64() - monitorStart;
 
         if (waitResult == WAIT_OBJECT_0) {
             if (GetExitCodeProcess(hProcess, &exitCode)) {

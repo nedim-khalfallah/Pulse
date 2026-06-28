@@ -57,6 +57,10 @@ namespace PulseUninstaller
             KillProcess("PulseTray");
             KillProcess("PulseAgent");
 
+            // Step 3.5: Restore backup DNS if any exists
+            Console.WriteLine("Restoring original DNS settings...");
+            RestoreBackupDns();
+
             // Step 4: Clean up decoy/canary files
             CleanDecoyFiles();
 
@@ -113,6 +117,17 @@ namespace PulseUninstaller
             catch (Exception ex)
             {
                 Console.WriteLine($"Warning: Folder cleanup partially failed: {ex.Message}");
+            }
+
+            Console.WriteLine("Cleaning up ARP registry keys...");
+            try
+            {
+                Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{E8C78FA2-C32A-4D78-9B9D-1F0A805D2D5B}", false);
+                Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{E8C78FA2-C32A-4D78-9B9D-1F0A805D2D5B}", false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to clean up ARP registry keys: {ex.Message}");
             }
 
             Console.WriteLine("Uninstall sequence complete.");
@@ -265,12 +280,7 @@ namespace PulseUninstaller
 
                 string[] lines = {
                     "@echo off",
-                    ":loop",
-                    "tasklist | find /i \"PulseUninstaller\" >nul",
-                    "if not errorlevel 1 (",
-                    "    timeout /t 1 /nobreak >nul",
-                    "    goto loop",
-                    ")",
+                    "timeout /t 3 /nobreak >nul",
                     $"rmdir /s /q \"{dir}\"",
                     $"del \"{batchPath}\""
                 };
@@ -287,6 +297,79 @@ namespace PulseUninstaller
             catch (Exception ex)
             {
                 Console.WriteLine($"Warning: Self delete batch spawn failed: {ex.Message}");
+            }
+        }
+
+        static void RestoreBackupDns()
+        {
+            try
+            {
+                using (RegistryKey? backupRoot = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\MediteraSec\Pulse\DnsBackup"))
+                {
+                    if (backupRoot == null) return;
+                    foreach (string guid in backupRoot.GetSubKeyNames())
+                    {
+                        using (RegistryKey? adapterBackup = backupRoot.OpenSubKey(guid))
+                        {
+                            if (adapterBackup == null) continue;
+                            int isDhcp = (int)(adapterBackup.GetValue("IsDhcp", 1) ?? 1);
+                            string nameServer = (string)(adapterBackup.GetValue("NameServer", "") ?? "");
+
+                            string adapterPath = $@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{guid}";
+                            using (RegistryKey? adapterKey = Registry.LocalMachine.OpenSubKey(adapterPath, true))
+                            {
+                                if (adapterKey != null)
+                                {
+                                    string currentDns = adapterKey.GetValue("NameServer") as string ?? "";
+                                    if (currentDns.Contains("127.0.0.1"))
+                                    {
+                                        if (isDhcp == 1)
+                                        {
+                                            adapterKey.SetValue("NameServer", "", RegistryValueKind.String);
+                                            Console.WriteLine($"Restored DNS for adapter {guid} to DHCP");
+                                        }
+                                        else
+                                        {
+                                            adapterKey.SetValue("NameServer", nameServer, RegistryValueKind.String);
+                                            Console.WriteLine($"Restored DNS for adapter {guid} to static: {nameServer}");
+                                        }
+                                        NotifyDnsChange(guid);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Delete backup key entirely
+                Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\MediteraSec\Pulse\DnsBackup", false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to restore backup DNS: {ex.Message}");
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("dhcpcsvc.dll", EntryPoint = "DhcpNotifyConfigChange", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        private static extern bool DhcpNotifyConfigChange(
+            string serverName,
+            string adapterName,
+            bool isNewIpAddress,
+            uint ipIndex,
+            uint ipAddress,
+            uint subnetMask,
+            int serviceOption
+        );
+
+        static void NotifyDnsChange(string adapterGuid)
+        {
+            try
+            {
+                DhcpNotifyConfigChange(null, adapterGuid, false, 0, 0, 0, 0);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to notify DNS config change for {adapterGuid}: {ex.Message}");
             }
         }
     }

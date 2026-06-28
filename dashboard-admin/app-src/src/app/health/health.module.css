@@ -1,247 +1,326 @@
-.page {
-    padding: var(--page-padding);
-    max-width: 1400px;
+/* Security Health Score Page Styles */
+
+.container {
+    padding: var(--space-6);
+    max-width: var(--page-max-width);
     margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    animation: fadeIn 0.4s ease-out;
 }
 
+/* Header */
 .header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 2rem;
-}
-
-.title {
-    font-size: 1.875rem;
-    font-weight: var(--font-semibold);
-    margin-bottom: 0.25rem;
-}
-
-.subtitle {
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-}
-
-.lastUpdate {
-    display: flex;
     align-items: center;
-    gap: 0.5rem;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: var(--space-4);
+}
+
+.headerTitle h1 {
+    font-family: var(--font-display);
+    font-size: 2.2rem;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin-bottom: var(--space-1);
+}
+
+.headerTitle p {
+    font-family: var(--font-sans);
+    font-size: 14px;
     color: var(--text-tertiary);
-    font-size: 0.8125rem;
 }
 
-.loading {
-    text-align: center;
-    padding: 3rem;
-    color: var(--text-secondary);
-}
-
-/* Status Card */
-.statusCard {
-    display: flex;
+.exportBtn {
+    display: inline-flex;
     align-items: center;
-    gap: 1.5rem;
-    padding: 1.5rem;
-    background: var(--bg-secondary);
-    border: 2px solid;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-primary);
     border-radius: var(--radius-lg);
-    margin-bottom: 2rem;
+    padding: 8px 16px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
 }
 
-.statusCard.success {
-    border-color: var(--status-success);
-    background: rgba(16, 185, 129, 0.05);
+.exportBtn:hover {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-color: var(--border-secondary);
 }
 
-.statusCard.warning {
-    border-color: var(--status-warning);
-    background: rgba(251, 191, 36, 0.05);
+/* Top Grid (Gauge + Chart) */
+.topGrid {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: var(--space-6);
 }
 
-.statusCard.error {
-    border-color: var(--status-error);
-    background: rgba(239, 68, 68, 0.05);
+@media (max-width: 900px) {
+    .topGrid {
+        grid-template-columns: 1fr;
+    }
 }
 
-.statusIcon {
+.scoreCard, .chartCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-xl);
+    padding: var(--space-5);
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.scoreCard {
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+}
+
+.cardTitle {
+    align-self: flex-start;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Gauge Speedometer */
+.gaugeContainer {
+    position: relative;
+    width: 160px;
+    height: 160px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-.iconSuccess {
-    color: var(--status-success);
+.gaugeSvg {
+    position: absolute;
+    top: 0;
+    left: 0;
 }
 
-.iconWarning {
-    color: var(--status-warning);
+.gaugeTrack {
+    fill: none;
+    stroke: var(--bg-tertiary);
 }
 
-.iconError {
-    color: var(--status-error);
+.gaugeIndicator {
+    fill: none;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s ease-in-out;
 }
 
-.statusLabel {
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    margin-bottom: 0.25rem;
-}
-
-.statusValue {
-    font-size: 1.5rem;
-    font-weight: var(--font-bold);
-}
-
-.uptimeSection {
-    margin-left: auto;
-    text-align: right;
-}
-
-.uptimeLabel {
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-    margin-bottom: 0.25rem;
-}
-
-.uptimeValue {
-    font-size: 1.125rem;
-    font-weight: var(--font-semibold);
-}
-
-/* Services Grid */
-.servicesGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 1.25rem;
-    margin-bottom: 2rem;
-}
-
-.serviceCard {
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 1.25rem;
-}
-
-.serviceHeader {
+.gaugeText {
     display: flex;
+    align-items: baseline;
+    justify-content: center;
+}
+
+.gaugeNumber {
+    font-family: var(--font-display);
+    font-size: 3rem;
+    font-weight: 300;
+    color: var(--text-primary);
+}
+
+.gaugeUnit {
+    font-family: var(--font-sans);
+    font-size: 1.2rem;
+    color: var(--text-tertiary);
+    margin-left: 2px;
+}
+
+.badgeWrapper {
+    display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
-    padding-bottom: 1rem;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* Sparkline Trend Chart */
+.chartContainer {
+    width: 100%;
+    height: 200px;
+}
+
+/* Section Title */
+.sectionTitle {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin-top: var(--space-4);
     border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: var(--space-2);
 }
 
-.serviceHeader h3 {
-    font-size: 1rem;
-    font-weight: var(--font-semibold);
+/* Pillars Grid */
+.pillarsGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-6);
 }
 
-.serviceBody {
+.pillarCard {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-xl);
+    padding: var(--space-5);
+    box-shadow: var(--shadow-sm);
     display: flex;
     flex-direction: column;
-    gap: 0.875rem;
+    gap: var(--space-3);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.metric {
+.pillarCard:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--border-secondary);
+}
+
+.pillarHeader {
     display: flex;
     justify-content: space-between;
     align-items: center;
 }
 
-.metricLabel {
-    font-size: 0.8125rem;
-    color: var(--text-secondary);
-}
-
-.metricValue {
-    font-size: 0.875rem;
-    font-weight: var(--font-medium);
-}
-
-.badge {
-    padding: 0.25rem 0.625rem;
-    border-radius: var(--radius-full);
-    font-size: 0.75rem;
-    font-weight: var(--font-semibold);
-    text-transform: capitalize;
-}
-
-.badge.success {
-    background: rgba(16, 185, 129, 0.1);
-    color: var(--status-success);
-}
-
-.badge.warning {
-    background: rgba(251, 191, 36, 0.1);
-    color: var(--status-warning);
-}
-
-.badge.error {
-    background: rgba(239, 68, 68, 0.1);
-    color: var(--status-error);
-}
-
-.badge.neutral {
-    background: var(--bg-elevated);
-    color: var(--text-secondary);
-}
-
-/* Metrics Section */
-.metricsSection {
-    margin-bottom: 2rem;
-}
-
-.sectionTitle {
-    font-size: 1.25rem;
-    font-weight: var(--font-semibold);
-    margin-bottom: 1rem;
-}
-
-.metricsGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1rem;
-}
-
-.metricCard {
-    background: var(--bg-secondary);
+.iconBox {
+    background: var(--bg-tertiary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 1.25rem;
-    text-align: center;
+    border-radius: var(--radius-lg);
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.metricCardLabel {
-    font-size: 0.8125rem;
+.pillarScore {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 400;
+}
+
+.pillarTitle {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.pillarDesc {
+    font-family: var(--font-sans);
+    font-size: 13px;
     color: var(--text-secondary);
-    margin-bottom: 0.5rem;
+    line-height: 1.5;
+    flex-grow: 1;
 }
 
-.metricCardValue {
-    font-size: 2rem;
-    font-weight: var(--font-bold);
+.pillarActionBtn {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    background: none;
+    border: none;
+    padding: 0;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: color var(--transition-fast);
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
-/* Refresh Button */
-.refreshButton {
-    display: block;
-    margin: 0 auto;
-    padding: 0.75rem 2rem;
-    background: var(--accent-primary);
-    color: white;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    font-weight: var(--font-medium);
-    transition: all var(--transition-fast);
+.pillarActionBtn:hover {
+    color: var(--text-secondary);
 }
 
-.refreshButton:hover:not(:disabled) {
-    background: var(--accent-secondary);
-    transform: translateY(-1px);
+/* Loading & Error States */
+.loadingContainer, .errorContainer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 400px;
+    text-align: center;
+    gap: var(--space-4);
 }
 
-.refreshButton:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+.loader {
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border-subtle);
+    border-top: 3px solid var(--text-primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+.errorContainer h3 {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    color: var(--text-primary);
+}
+
+.errorContainer p {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--text-secondary);
+}
+
+.retryBtn {
+    background: var(--text-primary);
+    color: var(--bg-primary);
+    border: none;
+    padding: 10px 20px;
+    border-radius: var(--radius-lg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.retryBtn:hover {
+    opacity: 0.9;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Printing styling */
+@media print {
+    .container {
+        padding: 0;
+    }
+    .exportBtn {
+        display: none;
+    }
+    .pillarCard {
+        break-inside: avoid;
+        box-shadow: none !important;
+        border: 1px solid #ccc !important;
+    }
 }

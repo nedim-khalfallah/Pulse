@@ -6,6 +6,10 @@ AppId={{E8C78FA2-C32A-4D78-9B9D-1F0A805D2D5B}
 AppName=VetraGuard Pulse
 AppVersion=1.0.0
 AppPublisher=MediteraSec
+VersionInfoVersion=1.0.0
+VersionInfoCompany=MediteraSec
+VersionInfoDescription=VetraGuard Pulse Agent Installer
+VersionInfoProductName=VetraGuard Pulse
 DefaultDirName={commonpf}\MediteraSec\Pulse
 DefaultGroupName=VetraGuard Pulse
 DisableProgramGroupPage=yes
@@ -25,6 +29,7 @@ Source: "..\pulse-agent\dist\PulseUninstaller.exe"; DestDir: "{app}"; Flags: ign
 
 [Registry]
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PulseTray"; ValueData: """{app}\PulseTray.exe"""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\MediteraSec\Pulse"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
 
 [Run]
 ; Silent mode run: if installer is running silently and token is supplied, run silent provisioning
@@ -35,7 +40,7 @@ Filename: "{app}\PulseSetup.exe"; Description: "Configure and activate VetraGuar
 
 [UninstallRun]
 ; Run the uninstaller to clean up service, watchdog, tray, decoy honey tokens, and database associations
-Filename: "{app}\PulseUninstaller.exe"; Flags: runhidden
+Filename: "{app}\PulseUninstaller.exe"; Flags: runhidden waituntilterminated
 
 [Code]
 function IsSilentAndTokenProvided: Boolean;

@@ -4,9 +4,11 @@ import { useState, useEffect } from 'react';
 import { User, Mail, Key, Save, AlertCircle, CheckCircle, Edit2, X } from 'lucide-react';
 import { getUser } from '@/lib/api-client';
 import { authService } from '@/lib/api-services';
+import { useTranslation } from '@/i18n/provider';
 import styles from './profile.module.css';
 
 export default function ProfilePage() {
+    const { t } = useTranslation();
     const [user, setUser] = useState<any>(null);
 
     // Profile edit state
@@ -59,7 +61,7 @@ export default function ProfilePage() {
         setProfileSuccess('');
 
         if (!editEmail.trim()) {
-            setProfileError('Email cannot be empty');
+            setProfileError(t('profile.emailEmptyError'));
             return;
         }
 
@@ -67,10 +69,10 @@ export default function ProfilePage() {
         try {
             await authService.updateProfile({ fullName: editName.trim(), email: editEmail.trim() });
             setUser((prev: any) => ({ ...prev, fullName: editName.trim(), email: editEmail.trim() }));
-            setProfileSuccess('Profile updated successfully');
+            setProfileSuccess(t('profile.updateSuccess'));
             setEditingProfile(false);
         } catch (err: any) {
-            setProfileError(err.response?.data?.message || 'Failed to update profile');
+            setProfileError(err.response?.data?.message || t('profile.updateError'));
         } finally {
             setProfileLoading(false);
         }
@@ -82,23 +84,23 @@ export default function ProfilePage() {
         setPwSuccess('');
 
         if (newPassword.length < 8) {
-            setPwError('New password must be at least 8 characters long');
+            setPwError(t('profile.passwordLengthError'));
             return;
         }
         if (newPassword !== confirmPassword) {
-            setPwError('New password and confirmation do not match');
+            setPwError(t('profile.passwordMatchError'));
             return;
         }
 
         setPwLoading(true);
         try {
             await authService.changePassword(currentPassword, newPassword);
-            setPwSuccess('Password changed successfully');
+            setPwSuccess(t('profile.passwordChangeSuccess'));
             setCurrentPassword('');
             setNewPassword('');
             setConfirmPassword('');
         } catch (err: any) {
-            setPwError(err.response?.data?.message || 'Failed to change password');
+            setPwError(err.response?.data?.message || t('profile.passwordChangeError'));
         } finally {
             setPwLoading(false);
         }
@@ -108,7 +110,7 @@ export default function ProfilePage() {
         return (
             <div className={styles.page}>
                 <div className={styles.header}>
-                    <h1 className={styles.title}>Loading...</h1>
+                    <h1 className={styles.title}>{t('profile.loading')}</h1>
                 </div>
             </div>
         );
@@ -117,18 +119,18 @@ export default function ProfilePage() {
     return (
         <div className={styles.page}>
             <div className={styles.header}>
-                <h1 className={styles.title}>Account Settings</h1>
-                <p className={styles.subtitle}>Manage your profile and security preferences</p>
+                <h1 className={styles.title}>{t('profile.title')}</h1>
+                <p className={styles.subtitle}>{t('profile.subtitle')}</p>
             </div>
 
             <div className={styles.content}>
                 {/* Profile Info */}
                 <div className={styles.section}>
                     <div className={styles.sectionHeader}>
-                        <h2 className={styles.sectionTitle}>Profile Information</h2>
+                        <h2 className={styles.sectionTitle}>{t('profile.sectionTitle')}</h2>
                         {!editingProfile && (
                             <button className={styles.editBtn} onClick={handleStartEdit}>
-                                <Edit2 size={14} /> Edit
+                                <Edit2 size={14} /> {t('profile.editBtn')}
                             </button>
                         )}
                     </div>
@@ -147,18 +149,18 @@ export default function ProfilePage() {
                     {editingProfile ? (
                         <form onSubmit={handleSaveProfile} className={styles.form}>
                             <div className={styles.formGroup}>
-                                <label className={styles.label}>Full Name</label>
+                                <label className={styles.label}>{t('profile.fullName')}</label>
                                 <input
                                     type="text"
                                     className={styles.input}
                                     value={editName}
                                     onChange={(e) => setEditName(e.target.value)}
                                     disabled={profileLoading}
-                                    placeholder="Your full name"
+                                    placeholder={t('profile.placeholderFullName')}
                                 />
                             </div>
                             <div className={styles.formGroup}>
-                                <label className={styles.label}>Email</label>
+                                <label className={styles.label}>{t('profile.email')}</label>
                                 <input
                                     type="email"
                                     className={styles.input}
@@ -170,11 +172,11 @@ export default function ProfilePage() {
                             </div>
                             <div className={styles.formActions}>
                                 <button type="button" className={styles.cancelEditBtn} onClick={handleCancelEdit} disabled={profileLoading}>
-                                    <X size={14} /> Cancel
+                                    <X size={14} /> {t('profile.cancelBtn')}
                                 </button>
                                 <button type="submit" className={styles.submitBtn} disabled={profileLoading}>
                                     <Save size={16} />
-                                    {profileLoading ? 'Saving...' : 'Save Changes'}
+                                    {profileLoading ? t('profile.saving') : t('profile.saveChanges')}
                                 </button>
                             </div>
                         </form>
@@ -183,21 +185,21 @@ export default function ProfilePage() {
                             <div className={styles.infoRow}>
                                 <div className={styles.infoLabel}>
                                     <User size={16} />
-                                    Full Name
+                                    {t('profile.fullName')}
                                 </div>
-                                <div className={styles.infoValue}>{user.fullName || 'N/A'}</div>
+                                <div className={styles.infoValue}>{user.fullName || t('profile.notAvailable')}</div>
                             </div>
                             <div className={styles.infoRow}>
                                 <div className={styles.infoLabel}>
                                     <Mail size={16} />
-                                    Email
+                                    {t('profile.email')}
                                 </div>
                                 <div className={styles.infoValue}>{user.email}</div>
                             </div>
                             <div className={styles.infoRow}>
                                 <div className={styles.infoLabel}>
                                     <Key size={16} />
-                                    User ID
+                                    {t('profile.userId')}
                                 </div>
                                 <div className={styles.infoValue}>{user.userId}</div>
                             </div>
@@ -207,7 +209,7 @@ export default function ProfilePage() {
 
                 {/* Change Password */}
                 <div className={styles.section}>
-                    <h2 className={styles.sectionTitle}>Security</h2>
+                    <h2 className={styles.sectionTitle}>{t('profile.securityTitle')}</h2>
 
                     {pwError && (
                         <div className={styles.alertError}>
@@ -222,7 +224,7 @@ export default function ProfilePage() {
 
                     <form onSubmit={handleChangePassword} className={styles.form}>
                         <div className={styles.formGroup}>
-                            <label className={styles.label}>Current Password</label>
+                            <label className={styles.label}>{t('profile.currentPassword')}</label>
                             <input
                                 type="password"
                                 className={styles.input}
@@ -233,7 +235,7 @@ export default function ProfilePage() {
                             />
                         </div>
                         <div className={styles.formGroup}>
-                            <label className={styles.label}>New Password (min 8 characters)</label>
+                            <label className={styles.label}>{t('profile.newPasswordLabel')}</label>
                             <input
                                 type="password"
                                 className={styles.input}
@@ -245,7 +247,7 @@ export default function ProfilePage() {
                             />
                         </div>
                         <div className={styles.formGroup}>
-                            <label className={styles.label}>Confirm New Password</label>
+                            <label className={styles.label}>{t('profile.confirmNewPassword')}</label>
                             <input
                                 type="password"
                                 className={styles.input}
@@ -257,7 +259,7 @@ export default function ProfilePage() {
                         </div>
                         <button type="submit" className={styles.submitBtn} disabled={pwLoading}>
                             <Save size={16} />
-                            {pwLoading ? 'Updating...' : 'Update Password'}
+                            {pwLoading ? t('profile.updating') : t('profile.updatePassword')}
                         </button>
                     </form>
                 </div>

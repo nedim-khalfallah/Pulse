@@ -15,7 +15,7 @@ public sealed class ProvisionResponse
     public string MqttHost { get; init; } = string.Empty;
 
     [JsonPropertyName("mqtt_port")]
-    public int MqttPort { get; init; } = 443;
+    public int MqttPort { get; init; } = 8883;
 
     [JsonPropertyName("mqtt_username")]
     public string MqttUsername { get; init; } = string.Empty;
@@ -35,6 +35,12 @@ public sealed class ProvisionResponse
     [JsonPropertyName("dashboard_url")]
     public string DashboardUrl { get; init; } = string.Empty;
 
+    [JsonPropertyName("config_hmac_secret")]
+    public string ConfigHmacSecret { get; init; } = string.Empty;
+
+    [JsonPropertyName("queue_encryption_key")]
+    public string QueueEncryptionKey { get; init; } = string.Empty;
+
     [JsonPropertyName("feature_flags")]
     public FeatureFlagsSection FeatureFlags { get; init; } = new();
 }
@@ -52,14 +58,24 @@ public sealed class AgentConfig
     [JsonPropertyName("tenant_id")]
     public string TenantId { get; set; } = string.Empty;
 
+    [JsonPropertyName("api_key_dpapi")]
+    public string? ApiKeyDpapi { get; set; }
+
     [JsonPropertyName("api_key")]
-    public string ApiKey { get; set; } = string.Empty;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ApiKey { get; set; }
 
     [JsonPropertyName("api_url")]
     public string ApiUrl { get; set; } = string.Empty;
 
     [JsonPropertyName("dashboard_url")]
     public string DashboardUrl { get; set; } = string.Empty;
+
+    [JsonPropertyName("config_hmac_secret_dpapi")]
+    public string ConfigHmacSecretDpapi { get; set; } = string.Empty;
+
+    [JsonPropertyName("queue_encryption_key_dpapi")]
+    public string? QueueEncryptionKeyDpapi { get; set; }
 
     [JsonPropertyName("mqtt")]
     public MqttSection Mqtt { get; set; } = new();
@@ -74,13 +90,17 @@ public sealed class MqttSection
     public string MqttHost { get; set; } = string.Empty;
 
     [JsonPropertyName("mqtt_port")]
-    public int MqttPort { get; set; } = 443;
+    public int MqttPort { get; set; } = 8883;
 
     [JsonPropertyName("mqtt_username")]
     public string MqttUsername { get; set; } = string.Empty;
 
+    [JsonPropertyName("mqtt_password_dpapi")]
+    public string? MqttPasswordDpapi { get; set; }
+
     [JsonPropertyName("mqtt_password")]
-    public string MqttPassword { get; set; } = string.Empty;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MqttPassword { get; set; }
 
     [JsonPropertyName("mqtt_tls")]
     public bool MqttTls { get; set; } = true;

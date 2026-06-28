@@ -71,6 +71,118 @@ std::vector<DnsQueryEvent> DnsProxy::GetEvents() {
     return std::exchange(pending_events_, {});
 }
 
+static bool SetRegistryString(HKEY hRoot, const std::wstring& subkey, const std::wstring& valueName, const std::wstring& valueData) {
+    HKEY hKey;
+    if (RegCreateKeyExW(hRoot, subkey.c_str(), 0, nullptr, REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hKey, nullptr) == ERROR_SUCCESS) {
+        LONG res = RegSetValueExW(hKey, valueName.c_str(), 0, REG_SZ, (const BYTE*)valueData.c_str(), (DWORD)((valueData.length() + 1) * sizeof(wchar_t)));
+        RegCloseKey(hKey);
+        return res == ERROR_SUCCESS;
+    }
+    return false;
+}
+
+static bool SetRegistryDword(HKEY hRoot, const std::wstring& subkey, const std::wstring& valueName, DWORD valueData) {
+    HKEY hKey;
+    if (RegCreateKeyExW(hRoot, subkey.c_str(), 0, nullptr, REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hKey, nullptr) == ERROR_SUCCESS) {
+        LONG res = RegSetValueExW(hKey, valueName.c_str(), 0, REG_DWORD, (const BYTE*)&valueData, sizeof(DWORD));
+        RegCloseKey(hKey);
+        return res == ERROR_SUCCESS;
+    }
+    return false;
+}
+
+static bool GetRegistryString(HKEY hRoot, const std::wstring& subkey, const std::wstring& valueName, std::wstring& outValue) {
+    HKEY hKey;
+    if (RegOpenKeyExW(hRoot, subkey.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+        wchar_t buf[2048]{};
+        DWORD bufSize = sizeof(buf);
+        DWORD type = 0;
+        LONG res = RegQueryValueExW(hKey, valueName.c_str(), nullptr, &type, (BYTE*)buf, &bufSize);
+        RegCloseKey(hKey);
+        if (res == ERROR_SUCCESS && (type == REG_SZ || type == REG_EXPAND_SZ)) {
+            outValue = buf;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool GetRegistryDword(HKEY hRoot, const std::wstring& subkey, const std::wstring& valueName, DWORD& outValue) {
+    HKEY hKey;
+    if (RegOpenKeyExW(hRoot, subkey.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+        DWORD val = 0;
+        DWORD valSize = sizeof(val);
+        DWORD type = 0;
+        LONG res = RegQueryValueExW(hKey, valueName.c_str(), nullptr, &type, (BYTE*)&val, &valSize);
+        RegCloseKey(hKey);
+        if (res == ERROR_SUCCESS && type == REG_DWORD) {
+            outValue = val;
+            return true;
+        }
+    }
+    return false;
+}
+
+typedef BOOL(WINAPI* LPFN_DhcpNotifyConfigChange)(
+    LPWSTR lpwszServerName,
+    LPWSTR lpwszAdapterName,
+    BOOL bNewIpAddress,
+    DWORD dwIpIndex,
+    DWORD dwIpAddress,
+    DWORD dwSubNetMask,
+    int nServiceOption
+);
+
+void DnsProxy::NotifyDnsChange(const std::wstring& adapterGuid) {
+    HMODULE hModule = LoadLibraryW(L"dhcpcsvc.dll");
+    if (hModule) {
+        LPFN_DhcpNotifyConfigChange pfnDhcpNotifyConfigChange = 
+            (LPFN_DhcpNotifyConfigChange)GetProcAddress(hModule, "DhcpNotifyConfigChange");
+        if (pfnDhcpNotifyConfigChange) {
+            pfnDhcpNotifyConfigChange(nullptr, const_cast<LPWSTR>(adapterGuid.c_str()), FALSE, 0, 0, 0, 0);
+        }
+        FreeLibrary(hModule);
+    }
+}
+
+void DnsProxy::CheckAndRestoreBackupDNS() {
+    std::wstring backupRoot = L"SOFTWARE\\MediteraSec\\Pulse\\DnsBackup";
+    HKEY hKey;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, backupRoot.c_str(), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+        wchar_t subkeyName[256]{};
+        DWORD subkeyNameSize = 256;
+        DWORD index = 0;
+        std::vector<std::wstring> adapterGuids;
+        while (RegEnumKeyExW(hKey, index, subkeyName, &subkeyNameSize, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS) {
+            adapterGuids.push_back(subkeyName);
+            index++;
+            subkeyNameSize = 256;
+        }
+        RegCloseKey(hKey);
+
+        for (const auto& wguid : adapterGuids) {
+            std::wstring backupSubkey = backupRoot + L"\\" + wguid;
+            DWORD isDhcp = 1;
+            std::wstring nameServer = L"";
+            
+            GetRegistryDword(HKEY_LOCAL_MACHINE, backupSubkey, L"IsDhcp", isDhcp);
+            GetRegistryString(HKEY_LOCAL_MACHINE, backupSubkey, L"NameServer", nameServer);
+
+            std::wstring adapterSubkey = L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\" + wguid;
+            if (isDhcp) {
+                SetRegistryString(HKEY_LOCAL_MACHINE, adapterSubkey, L"NameServer", L"");
+                WindowsService::LogInfo("[DnsProxy] Crash recovery: Restored DNS for adapter " + std::string(wguid.begin(), wguid.end()) + " to DHCP");
+            } else {
+                SetRegistryString(HKEY_LOCAL_MACHINE, adapterSubkey, L"NameServer", nameServer);
+                WindowsService::LogInfo("[DnsProxy] Crash recovery: Restored DNS for adapter " + std::string(wguid.begin(), wguid.end()) + " to static: " + std::string(nameServer.begin(), nameServer.end()));
+            }
+            NotifyDnsChange(wguid);
+
+            RegDeleteTreeW(HKEY_LOCAL_MACHINE, backupSubkey.c_str());
+        }
+    }
+}
+
 void DnsProxy::HijackDns() {
     ULONG outBufLen = 15000;
     PIP_ADAPTER_ADDRESSES addresses = nullptr;
@@ -101,9 +213,13 @@ void DnsProxy::HijackDns() {
                 std::wstring wname = curr->FriendlyName ? curr->FriendlyName : L"";
                 if (wname.empty()) continue;
 
+                std::string guidStr = curr->AdapterName;
+                std::wstring wguid(guidStr.begin(), guidStr.end());
+
                 AdapterDnsInfo info;
                 info.friendly_name = wname;
-                info.is_dhcp = true;
+                info.adapter_guid = wguid;
+                info.is_dhcp = (curr->Dhcpv4Enabled != 0);
 
                 IP_ADAPTER_DNS_SERVER_ADDRESS* dns = curr->FirstDnsServerAddress;
                 while (dns != nullptr) {
@@ -118,13 +234,31 @@ void DnsProxy::HijackDns() {
                     dns = dns->Next;
                 }
 
+                // Read current NameServer to back up
+                std::wstring nameServerRegVal;
+                std::wstring interfaceSubkey = L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\" + wguid;
+                if (!GetRegistryString(HKEY_LOCAL_MACHINE, interfaceSubkey, L"NameServer", nameServerRegVal)) {
+                    // Fallback to building from dns_servers list
+                    for (size_t i = 0; i < info.dns_servers.size(); ++i) {
+                        if (i > 0) nameServerRegVal += L" ";
+                        nameServerRegVal += std::wstring(info.dns_servers[i].begin(), info.dns_servers[i].end());
+                    }
+                }
+
+                // Write backup registry key
+                std::wstring backupSubkey = L"SOFTWARE\\MediteraSec\\Pulse\\DnsBackup\\" + wguid;
+                SetRegistryString(HKEY_LOCAL_MACHINE, backupSubkey, L"FriendlyName", wname);
+                SetRegistryDword(HKEY_LOCAL_MACHINE, backupSubkey, L"IsDhcp", info.is_dhcp ? 1 : 0);
+                SetRegistryString(HKEY_LOCAL_MACHINE, backupSubkey, L"NameServer", info.is_dhcp ? L"" : nameServerRegVal);
+
+                // Overwrite with 127.0.0.1
+                SetRegistryString(HKEY_LOCAL_MACHINE, interfaceSubkey, L"NameServer", L"127.0.0.1");
+
+                // Notify configuration changes
+                NotifyDnsChange(wguid);
+
                 original_dns_settings_[wname] = info;
 
-                // Hijack to 127.0.0.1 using unicode-safe _wsystem
-                std::wstring cmd = L"netsh interface ipv4 set dns name=\"" + wname + L"\" static 127.0.0.1 primary";
-                _wsystem(cmd.c_str());
-
-                // Convert friendlyName for ANSI logger logging
                 int len = WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), nullptr, 0, nullptr, nullptr);
                 std::string logName(len, 0);
                 WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), &logName[0], len, nullptr, nullptr);
@@ -142,27 +276,28 @@ void DnsProxy::HijackDns() {
 
 void DnsProxy::RestoreDns() {
     for (auto const& [wname, info] : original_dns_settings_) {
-        // Convert friendlyName for ANSI logger logging
         int len = WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), nullptr, 0, nullptr, nullptr);
         std::string logName(len, 0);
         WideCharToMultiByte(CP_UTF8, 0, wname.c_str(), static_cast<int>(wname.length()), &logName[0], len, nullptr, nullptr);
 
-        std::wstring cmd;
-        if (info.dns_servers.empty()) {
-            cmd = L"netsh interface ipv4 set dns name=\"" + wname + L"\" dhcp";
-            _wsystem(cmd.c_str());
+        std::wstring interfaceSubkey = L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\" + info.adapter_guid;
+        if (info.is_dhcp) {
+            SetRegistryString(HKEY_LOCAL_MACHINE, interfaceSubkey, L"NameServer", L"");
             WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + logName + " to DHCP");
         } else {
-            std::wstring wDns0(info.dns_servers[0].begin(), info.dns_servers[0].end());
-            cmd = L"netsh interface ipv4 set dns name=\"" + wname + L"\" static " + wDns0 + L" primary";
-            _wsystem(cmd.c_str());
-            for (size_t i = 1; i < info.dns_servers.size(); ++i) {
-                std::wstring wDnsI(info.dns_servers[i].begin(), info.dns_servers[i].end());
-                std::wstring cmdAdd = L"netsh interface ipv4 add dns name=\"" + wname + L"\" " + wDnsI + L" index=" + std::to_wstring(i + 1);
-                _wsystem(cmdAdd.c_str());
+            std::wstring nameServerRegVal;
+            for (size_t i = 0; i < info.dns_servers.size(); ++i) {
+                if (i > 0) nameServerRegVal += L" ";
+                nameServerRegVal += std::wstring(info.dns_servers[i].begin(), info.dns_servers[i].end());
             }
+            SetRegistryString(HKEY_LOCAL_MACHINE, interfaceSubkey, L"NameServer", nameServerRegVal);
             WindowsService::LogInfo("[DnsProxy] Restored DNS for adapter: " + logName + " to original static servers");
         }
+        NotifyDnsChange(info.adapter_guid);
+
+        // Delete backup registry key
+        std::wstring backupSubkey = L"SOFTWARE\\MediteraSec\\Pulse\\DnsBackup\\" + info.adapter_guid;
+        RegDeleteTreeW(HKEY_LOCAL_MACHINE, backupSubkey.c_str());
     }
     original_dns_settings_.clear();
 }

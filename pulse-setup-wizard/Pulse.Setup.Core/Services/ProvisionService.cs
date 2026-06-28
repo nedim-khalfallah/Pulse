@@ -45,6 +45,7 @@ public sealed class ProvisionService
         Exception? lastEx = null;
 
         string? existingAgentId = null;
+        string? existingQueueKeyDpapi = null;
         if (File.Exists(ConfigPath))
         {
             try 
@@ -53,6 +54,7 @@ public sealed class ProvisionService
                 var existingConfig = JsonSerializer.Deserialize<AgentConfig>(existingJson, 
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 existingAgentId = existingConfig?.AgentId;
+                existingQueueKeyDpapi = existingConfig?.QueueEncryptionKeyDpapi;
             } 
             catch { /* corrupted or old format, ignore */ }
         }
@@ -126,28 +128,88 @@ public sealed class ProvisionService
                 lastEx);
 
         // Persist config
-        await WriteConfigAsync(response, ct);
+        await WriteConfigAsync(response, existingQueueKeyDpapi, ct);
         return response;
     }
 
     /// <summary>Writes agent_config.json to ProgramData.</summary>
-    private static async Task WriteConfigAsync(ProvisionResponse r, CancellationToken ct)
+    private static async Task WriteConfigAsync(ProvisionResponse r, string? existingQueueKeyDpapi, CancellationToken ct)
     {
         Directory.CreateDirectory(ConfigDir);
+
+        string hmacSecret = r.ConfigHmacSecret;
+        if (string.IsNullOrEmpty(hmacSecret))
+        {
+            var bytes = new byte[32];
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+            }
+            hmacSecret = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+        }
+
+        string hmacSecretDpapi = string.Empty;
+        string? apiKeyDpapi = null;
+        string? mqttPasswordDpapi = null;
+        string? queueEncryptionKeyDpapi = existingQueueKeyDpapi;
+
+        if (OperatingSystem.IsWindows())
+        {
+            byte[] secretBytes = System.Text.Encoding.UTF8.GetBytes(hmacSecret);
+            byte[] protectedBytes = System.Security.Cryptography.ProtectedData.Protect(secretBytes, null, System.Security.Cryptography.DataProtectionScope.LocalMachine);
+            hmacSecretDpapi = Convert.ToBase64String(protectedBytes);
+
+            if (!string.IsNullOrEmpty(r.ApiKey))
+            {
+                byte[] apiBytes = System.Text.Encoding.UTF8.GetBytes(r.ApiKey);
+                byte[] protectedApiBytes = System.Security.Cryptography.ProtectedData.Protect(apiBytes, null, System.Security.Cryptography.DataProtectionScope.LocalMachine);
+                apiKeyDpapi = Convert.ToBase64String(protectedApiBytes);
+            }
+
+            if (!string.IsNullOrEmpty(r.MqttPassword))
+            {
+                byte[] pwdBytes = System.Text.Encoding.UTF8.GetBytes(r.MqttPassword);
+                byte[] protectedPwdBytes = System.Security.Cryptography.ProtectedData.Protect(pwdBytes, null, System.Security.Cryptography.DataProtectionScope.LocalMachine);
+                mqttPasswordDpapi = Convert.ToBase64String(protectedPwdBytes);
+            }
+
+            if (string.IsNullOrEmpty(queueEncryptionKeyDpapi))
+            {
+                byte[] queueKeyBytes;
+                if (!string.IsNullOrEmpty(r.QueueEncryptionKey))
+                {
+                    queueKeyBytes = Convert.FromHexString(r.QueueEncryptionKey);
+                }
+                else
+                {
+                    queueKeyBytes = new byte[32];
+                    using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+                    {
+                        rng.GetBytes(queueKeyBytes);
+                    }
+                }
+                byte[] protectedQueueBytes = System.Security.Cryptography.ProtectedData.Protect(queueKeyBytes, null, System.Security.Cryptography.DataProtectionScope.LocalMachine);
+                queueEncryptionKeyDpapi = Convert.ToBase64String(protectedQueueBytes);
+            }
+        }
 
         var config = new AgentConfig
         {
             AgentId  = r.AgentId,
             TenantId = r.TenantId,
-            ApiKey   = r.ApiKey,
+            ApiKeyDpapi = apiKeyDpapi,
+            ApiKey   = apiKeyDpapi != null ? null : r.ApiKey,
             ApiUrl   = r.ApiUrl,
             DashboardUrl = r.DashboardUrl,
+            ConfigHmacSecretDpapi = hmacSecretDpapi,
+            QueueEncryptionKeyDpapi = queueEncryptionKeyDpapi,
             Mqtt = new MqttSection
             {
                 MqttHost     = r.MqttHost,
                 MqttPort     = r.MqttPort,
                 MqttUsername = r.MqttUsername,
-                MqttPassword = r.MqttPassword,
+                MqttPasswordDpapi = mqttPasswordDpapi,
+                MqttPassword = mqttPasswordDpapi != null ? null : r.MqttPassword,
                 MqttTls      = r.MqttTls,
             },
             FeatureFlags = r.FeatureFlags
@@ -156,6 +218,18 @@ public sealed class ProvisionService
         var opts = new JsonSerializerOptions { WriteIndented = true };
         var json = JsonSerializer.Serialize(config, opts);
         await File.WriteAllTextAsync(ConfigPath, json, ct);
+
+        // Also write tray_info.json (non-sensitive fields for the Tray UI)
+        string trayInfoPath = ConfigDir + @"\tray_info.json";
+        var trayInfo = new
+        {
+            agent_id = r.AgentId,
+            tenant_id = r.TenantId,
+            dashboard_url = r.DashboardUrl,
+            api_url = r.ApiUrl
+        };
+        var trayJson = JsonSerializer.Serialize(trayInfo, opts);
+        await File.WriteAllTextAsync(trayInfoPath, trayJson, ct);
 
         if (OperatingSystem.IsWindows())
         {

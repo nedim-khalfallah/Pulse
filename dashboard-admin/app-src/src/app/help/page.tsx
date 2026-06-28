@@ -1,15 +1,18 @@
 'use client';
 
 import { Info, Shield, Scale, Book, HelpCircle } from 'lucide-react';
+import { useTranslation } from '@/i18n/provider';
 import styles from './help.module.css';
 
 export default function HelpPage() {
+    const { t } = useTranslation();
+
     return (
         <div className={styles.page}>
             <header className={styles.header}>
-                <h1 className={styles.title}>Help & About</h1>
+                <h1 className={styles.title}>{t('help.title')}</h1>
                 <p className={styles.subtitle}>
-                    System information, capabilities, and terminology guide for Pulse.
+                    {t('help.subtitle')}
                 </p>
             </header>
 
@@ -19,16 +22,20 @@ export default function HelpPage() {
                 <section className={styles.section}>
                     <div className={styles.sectionHeader}>
                         <Shield className={styles.icon} size={24} />
-                        <h2>System Overview</h2>
+                        <h2>{t('help.systemOverviewTitle')}</h2>
                     </div>
                     <div className={styles.description}>
                         <p>
-                            Pulse is an advanced Intrusion Detection System (IDS) designed to provide visibility into network and host-based threats.
-                            It combines deterministic rules with behavioral analysis to identify anomalies across your infrastructure.
+                            {t('help.systemOverviewDesc1')}
                         </p>
                         <p>
-                            The system operates by collecting telemetry from lightweight sensors deployed on hosts and network monitoring points.
-                            This data is analyzed in real-time by a central detection engine to identify patterns indicative of malicious activity.
+                            {t('help.systemOverviewDesc2')}
+                        </p>
+                        <p>
+                            {t('help.systemOverviewDesc3')}
+                        </p>
+                        <p>
+                            {t('help.systemOverviewDesc4')}
                         </p>
                     </div>
                 </section>
@@ -37,27 +44,27 @@ export default function HelpPage() {
                 <section className={styles.section}>
                     <div className={styles.sectionHeader}>
                         <Scale className={styles.icon} size={24} />
-                        <h2>Capabilities & Limitations</h2>
+                        <h2>{t('help.capabilitiesTitle')}</h2>
                     </div>
                     <div className={styles.comparisonGrid}>
                         <div className={styles.capabilityCard}>
-                            <h3>What Pulse Can Do</h3>
+                            <h3>{t('help.whatPulseCanDo')}</h3>
                             <ul>
-                                <li>Detect known attack signatures and payloads</li>
-                                <li>Identify anomalous network traffic patterns</li>
-                                <li>Monitor file integrity variances on critical systems</li>
-                                <li>Correlate events across multiple sensors</li>
-                                <li>Generate AI-assisted security summaries</li>
+                                <li>{t('help.canDoItem1')}</li>
+                                <li>{t('help.canDoItem2')}</li>
+                                <li>{t('help.canDoItem3')}</li>
+                                <li>{t('help.canDoItem4')}</li>
+                                <li>{t('help.canDoItem5')}</li>
                             </ul>
                         </div>
                         <div className={`${styles.capabilityCard} ${styles.limitations}`}>
-                            <h3>What It Cannot Do</h3>
+                            <h3>{t('help.whatPulseCannotDo')}</h3>
                             <ul>
-                                <li>Automatically block malicious traffic (IDS only, not IPS)</li>
-                                <li>Decrypt SSL/TLS traffic without defined keys</li>
-                                <li>Guarantee 100% detection of zero-day exploits</li>
-                                <li>Replace human decision-making in critical incidents</li>
-                                <li>Execute remediation commands on endpoints</li>
+                                <li>{t('help.cannotDoItem1')}</li>
+                                <li>{t('help.cannotDoItem2')}</li>
+                                <li>{t('help.cannotDoItem3')}</li>
+                                <li>{t('help.cannotDoItem4')}</li>
+                                <li>{t('help.cannotDoItem5')}</li>
                             </ul>
                         </div>
                     </div>
@@ -67,28 +74,28 @@ export default function HelpPage() {
                 <section className={styles.section}>
                     <div className={styles.sectionHeader}>
                         <Book className={styles.icon} size={24} />
-                        <h2>Glossary</h2>
+                        <h2>{t('help.glossaryTitle')}</h2>
                     </div>
                     <div className={styles.glossaryGrid}>
                         <div className={styles.term}>
-                            <dt>Telemetry</dt>
-                            <dd>Raw data collected from sensors (packets, logs, metrics) used for analysis.</dd>
+                            <dt>{t('help.termTelemetry')}</dt>
+                            <dd>{t('help.descTelemetry')}</dd>
                         </div>
                         <div className={styles.term}>
-                            <dt>Detection Engine</dt>
-                            <dd>The central processing unit that analyzes incoming telemetry against defined rules.</dd>
+                            <dt>{t('help.termDetectionEngine')}</dt>
+                            <dd>{t('help.descDetectionEngine')}</dd>
                         </div>
                         <div className={styles.term}>
-                            <dt>SLM (Small Language Model)</dt>
-                            <dd>Local AI model used to generate human-readable narratives from alert data.</dd>
+                            <dt>{t('help.termSLM')}</dt>
+                            <dd>{t('help.descSLM')}</dd>
                         </div>
                         <div className={styles.term}>
-                            <dt>Host Sensor</dt>
-                            <dd>Agent deployed on endpoints to monitor system-level activity and file integrity.</dd>
+                            <dt>{t('help.termHostSensor')}</dt>
+                            <dd>{t('help.descHostSensor')}</dd>
                         </div>
                         <div className={styles.term}>
-                            <dt>Network Sensor</dt>
-                            <dd>Passive monitoring component that inspects network traffic flows and packet data.</dd>
+                            <dt>{t('help.termNetworkSensor')}</dt>
+                            <dd>{t('help.descNetworkSensor')}</dd>
                         </div>
                     </div>
                 </section>
@@ -97,19 +104,19 @@ export default function HelpPage() {
                 <section className={styles.section}>
                     <div className={styles.sectionHeader}>
                         <Info className={styles.icon} size={24} />
-                        <h2>System Information</h2>
+                        <h2>{t('help.systemInfoTitle')}</h2>
                     </div>
                     <div className={styles.versionInfo}>
                         <div className={styles.versionRow}>
-                            <span>Dashboard Version</span>
+                            <span>{t('help.dashboardVersion')}</span>
                             <span className={styles.versionNumber}>v1.2.0</span>
                         </div>
                         <div className={styles.versionRow}>
-                            <span>Detection Engine</span>
+                            <span>{t('help.detectionEngineLabel')}</span>
                             <span className={styles.versionNumber}>v2.4.1</span>
                         </div>
                         <div className={styles.versionRow}>
-                            <span>Sensor Protocol</span>
+                            <span>{t('help.sensorProtocol')}</span>
                             <span className={styles.versionNumber}>v3.0</span>
                         </div>
                     </div>

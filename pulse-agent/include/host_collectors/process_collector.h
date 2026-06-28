@@ -5,6 +5,7 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include <condition_variable>
 
 namespace pulse {
 
@@ -21,17 +22,27 @@ public:
     void Start();
     void Stop();
     bool IsRunning() const { return running_; }
+    std::string GetStatusString() const { return status_.load(); }
 
     // Drain the internal event queue — called by the collection loop
     std::vector<ProcessEvent> GetEvents();
     void OnProcessEvent(const ProcessEvent& ev);
+    void EnqueueEvent(const ProcessEvent& ev);
 
 private:
+    void WorkerLoop();
+
     std::atomic<bool>         running_{ false };
+    std::atomic<const char*>  status_{ "stopped" };
     void*                     subscription_{ nullptr };
 
     mutable std::mutex        events_mutex_;
     std::vector<ProcessEvent> pending_events_;
+
+    std::mutex                queue_mutex_;
+    std::condition_variable   queue_cv_;
+    std::vector<ProcessEvent> queue_;
+    std::unique_ptr<std::thread> worker_thread_;
 };
 
 } // namespace pulse

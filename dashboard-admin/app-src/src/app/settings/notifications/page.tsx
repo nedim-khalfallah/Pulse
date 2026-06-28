@@ -4,9 +4,12 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Bell, Mail, Shield, Smartphone, Zap } from 'lucide-react';
+import { useTranslation } from '@/i18n/provider';
 import styles from './notifications.module.css';
 
 export default function NotificationSettingsPage() {
+    const { t } = useTranslation();
+
     // Default state
     const defaultPreferences = {
         pauseAll: false,
@@ -36,7 +39,7 @@ export default function NotificationSettingsPage() {
             try {
                 setPreferences(JSON.parse(saved));
             } catch (e) {
-                console.error('Failed to parse saved preferences');
+                console.error(t('settings.errors.parsePreferencesFailed'));
             }
         }
         setIsLoaded(true);
@@ -71,11 +74,11 @@ export default function NotificationSettingsPage() {
             <header className={styles.header}>
                 <Link href="/" className={styles.backLink}>
                     <ArrowLeft size={16} />
-                    Back to Dashboard
+                    {t('settings.notifications.backToDashboard')}
                 </Link>
                 <div className={styles.titleWrapper}>
-                    <h1 className={styles.title}>Notification Preferences</h1>
-                    <p className={styles.subtitle}>Manage how and when you receive alerts and updates.</p>
+                    <h1 className={styles.title}>{t('settings.notifications.title')}</h1>
+                    <p className={styles.subtitle}>{t('settings.notifications.subtitle')}</p>
                 </div>
             </header>
 
@@ -84,8 +87,8 @@ export default function NotificationSettingsPage() {
                 <section className={styles.section}>
                     <div className={styles.settingRow}>
                         <div className={styles.settingInfo}>
-                            <h3>Pause all notifications</h3>
-                            <p>Temporarily silence all alerts and notifications.</p>
+                            <h3>{t('settings.notifications.pauseAllTitle')}</h3>
+                            <p>{t('settings.notifications.pauseAllSubtitle')}</p>
                         </div>
                         <label className={styles.toggle}>
                             <input
@@ -104,16 +107,16 @@ export default function NotificationSettingsPage() {
                     <section className={styles.section}>
                         <div className={styles.sectionHeader}>
                             <div className={styles.sectionIcon}><Shield size={20} /></div>
-                            <h2>Security Alerts</h2>
+                            <h2>{t('settings.notifications.securityAlertsTitle')}</h2>
                         </div>
 
                         <div className={styles.gridHeader}>
                             <span></span>
                             <div className={styles.channelHeader}>
-                                <Bell size={16} /> In-App
+                                <Bell size={16} /> {t('settings.notifications.inApp')}
                             </div>
                             <div className={styles.channelHeader}>
-                                <Mail size={16} /> Email
+                                <Mail size={16} /> {t('settings.notifications.email')}
                             </div>
                         </div>
 
@@ -121,7 +124,7 @@ export default function NotificationSettingsPage() {
                             <div key={severity} className={styles.settingGridRow}>
                                 <div className={styles.rowLabel}>
                                     <span className={`${styles.severityDot} ${styles[severity]}`}></span>
-                                    {severity.charAt(0).toUpperCase() + severity.slice(1)} Severity
+                                    {t('settings.notifications.severities.' + severity)}
                                 </div>
                                 <div className={styles.channelToggle}>
                                     <label className={styles.toggle}>
@@ -151,13 +154,13 @@ export default function NotificationSettingsPage() {
                     <section className={styles.section}>
                         <div className={styles.sectionHeader}>
                             <div className={styles.sectionIcon}><Zap size={20} /></div>
-                            <h2>System Events</h2>
+                            <h2>{t('settings.notifications.systemEventsTitle')}</h2>
                         </div>
 
                         {Object.entries(preferences.system).map(([event, channels]) => (
                             <div key={event} className={styles.settingGridRow}>
                                 <div className={styles.rowLabel}>
-                                    {event.charAt(0).toUpperCase() + event.slice(1)}
+                                    {t('settings.notifications.systemEvents.' + event)}
                                 </div>
                                 <div className={styles.channelToggle}>
                                     <label className={styles.toggle}>

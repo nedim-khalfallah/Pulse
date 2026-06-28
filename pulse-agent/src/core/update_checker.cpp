@@ -10,6 +10,8 @@
 #include <chrono>
 
 #pragma comment(lib, "winhttp.lib")
+#include <openssl/evp.h>
+#include <vector>
 
 // SHA-256 via Windows CNG (no OpenSSL dependency)
 #include <bcrypt.h>
@@ -47,7 +49,7 @@ UpdateChecker::UpdateChecker(const std::string& agent_id,
 
 bool UpdateChecker::CheckAndApply() {
     // Build URL: GET /api/agents/update-check?agent_id=...&current_version=...
-    std::string url = backend_url_ + "/api/agents/update-check"
+    std::string url = backend_url_ + "/api/v1/agents/update-check"
                     + "?agent_id=" + agent_id_
                     + "&current_version=" + current_version_;
 
@@ -79,6 +81,10 @@ bool UpdateChecker::CheckAndApply() {
                                        nullptr, WINHTTP_NO_REFERER,
                                        WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
     if (!req) { WinHttpCloseHandle(conn); WinHttpCloseHandle(session); return false; }
+    if (req) {
+        DWORD dwEnableSSLRevocation = WINHTTP_ENABLE_SSL_REVOCATION;
+        WinHttpSetOption(req, WINHTTP_OPTION_ENABLE_FEATURE, &dwEnableSSLRevocation, sizeof(dwEnableSSLRevocation));
+    }
 
     bool sent = WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
                                    WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
@@ -105,11 +111,16 @@ bool UpdateChecker::CheckAndApply() {
         json j = json::parse(response_body);
         if (!j.value("update_available", false)) return false;
 
-        std::string version      = j.value("latest_version", "");
-        std::string download_url = j.value("download_url",   "");
-        std::string checksum     = j.value("checksum",       "");
+        std::string version   = j.value("latest_version", "");
+        std::string signature = j.value("signature",      "");
 
-        return ApplyCommandUpdate(version, download_url, checksum);
+        if (j.contains("binaries") && j["binaries"].is_array()) {
+            return ApplyMultiBinaryUpdate(version, j["binaries"], signature);
+        } else {
+            std::string download_url = j.value("download_url",   "");
+            std::string checksum     = j.value("checksum",       "");
+            return ApplyCommandUpdate(version, download_url, checksum, signature);
+        }
     } catch (...) {
         return false;
     }
@@ -117,9 +128,72 @@ bool UpdateChecker::CheckAndApply() {
 
 // ── Public: command-driven flow ───────────────────────────────────────────────
 
+static bool VerifyEd25519Signature(const std::string& version,
+                                   const std::string& download_url,
+                                   const std::string& checksum,
+                                   const std::string& signature_hex) {
+    if (signature_hex.length() != 128) {
+        WindowsService::LogError("[UpdateChecker] Ed25519 signature hex must be 128 characters.");
+        return false;
+    }
+
+    // Decode hex signature
+    std::vector<unsigned char> sig(64);
+    for (size_t i = 0; i < 64; ++i) {
+        std::string byteString = signature_hex.substr(i * 2, 2);
+        sig[i] = static_cast<unsigned char>(strtol(byteString.c_str(), nullptr, 16));
+    }
+
+    // Hardcoded public key (32 bytes)
+    static const unsigned char pubkey_bytes[32] = {
+        0x38, 0x03, 0x3f, 0xc4, 0xd2, 0xc9, 0x8a, 0x77,
+        0xbe, 0x7d, 0xdc, 0x83, 0x88, 0x0b, 0xe7, 0x84,
+        0xa3, 0xd9, 0xc1, 0xbc, 0x33, 0xef, 0xeb, 0xff,
+        0x9c, 0xe1, 0x5b, 0x91, 0xf5, 0x0b, 0x14, 0x56
+    };
+
+    // Load raw public key
+    EVP_PKEY* pkey = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, pubkey_bytes, 32);
+    if (!pkey) {
+        WindowsService::LogError("[UpdateChecker] Failed to create EVP_PKEY from raw public key.");
+        return false;
+    }
+
+    // Construct message to verify
+    std::string msg = version + "|" + download_url + "|" + checksum;
+
+    EVP_MD_CTX* md_ctx = EVP_MD_CTX_new();
+    if (!md_ctx) {
+        EVP_PKEY_free(pkey);
+        WindowsService::LogError("[UpdateChecker] Failed to create EVP_MD_CTX.");
+        return false;
+    }
+
+    bool verified = false;
+    if (EVP_DigestVerifyInit(md_ctx, nullptr, nullptr, nullptr, pkey) > 0) {
+        if (EVP_DigestVerify(md_ctx, sig.data(), sig.size(),
+                              reinterpret_cast<const unsigned char*>(msg.data()), msg.size()) == 1) {
+            verified = true;
+        }
+    }
+
+    EVP_MD_CTX_free(md_ctx);
+    EVP_PKEY_free(pkey);
+    return verified;
+}
+
 bool UpdateChecker::ApplyCommandUpdate(const std::string& version,
                                        const std::string& download_url,
-                                       const std::string& checksum) {
+                                       const std::string& checksum,
+                                       const std::string& signature) {
+    bool sig_ok = VerifyEd25519Signature(version, download_url, checksum, signature);
+    extern bool g_ota_manifest_signature_valid;
+    g_ota_manifest_signature_valid = sig_ok;
+    if (!sig_ok) {
+        WindowsService::LogError("[UpdateChecker] Manifest signature invalid");
+        return false;
+    }
+
     std::string tmp_path = std::string("C:\\ProgramData\\MediteraSec\\Pulse\\")
                          + "PulseAgent_" + version + ".exe";
 
@@ -176,6 +250,10 @@ bool UpdateChecker::DownloadFile(const std::string& url,
             ? WinHttpOpenRequest(conn, L"GET", wpath.c_str(), nullptr,
                                  WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags)
             : nullptr;
+        if (req) {
+            DWORD dwEnableSSLRevocation = WINHTTP_ENABLE_SSL_REVOCATION;
+            WinHttpSetOption(req, WINHTTP_OPTION_ENABLE_FEATURE, &dwEnableSSLRevocation, sizeof(dwEnableSSLRevocation));
+        }
 
         bool sent = req &&
                     WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
@@ -300,7 +378,7 @@ bool UpdateChecker::LaunchUpdater(const std::string& /*new_binary_path*/,
     PROCESS_INFORMATION pi{};
     std::string cmd = std::string(UPDATER_PATH) + " --manifest \"" + MANIFEST_PATH + "\"";
 
-    bool ok = CreateProcessA(nullptr, const_cast<char*>(cmd.c_str()),
+bool ok = CreateProcessA(nullptr, const_cast<char*>(cmd.c_str()),
                              nullptr, nullptr, FALSE,
                              CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS,
                              nullptr, nullptr, &si, &pi) != 0;
@@ -313,6 +391,123 @@ bool UpdateChecker::LaunchUpdater(const std::string& /*new_binary_path*/,
                                  + std::to_string(GetLastError()));
     }
     return ok;
+}
+
+bool UpdateChecker::ApplyMultiBinaryUpdate(const std::string& version,
+                                           const json& binaries,
+                                           const std::string& signature) {
+    // 1. Construct message for signature verification
+    std::string msg = version;
+    for (const auto& bin : binaries) {
+        std::string name = bin.value("name", "");
+        std::string url = bin.value("url", "");
+        std::string checksum = bin.value("checksum", "");
+        msg += "|" + name + "|" + url + "|" + checksum;
+    }
+
+    // 2. Verify signature
+    if (signature.length() != 128) {
+        WindowsService::LogError("[UpdateChecker] Ed25519 signature hex must be 128 characters.");
+        return false;
+    }
+    std::vector<unsigned char> sig(64);
+    for (size_t i = 0; i < 64; ++i) {
+        std::string byteString = signature.substr(i * 2, 2);
+        sig[i] = static_cast<unsigned char>(strtol(byteString.c_str(), nullptr, 16));
+    }
+    static const unsigned char pubkey_bytes[32] = {
+        0x38, 0x03, 0x3f, 0xc4, 0xd2, 0xc9, 0x8a, 0x77,
+        0xbe, 0x7d, 0xdc, 0x83, 0x88, 0x0b, 0xe7, 0x84,
+        0xa3, 0xd9, 0xc1, 0xbc, 0x33, 0xef, 0xeb, 0xff,
+        0x9c, 0xe1, 0x5b, 0x91, 0xf5, 0x0b, 0x14, 0x56
+    };
+    EVP_PKEY* pkey = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, pubkey_bytes, 32);
+    if (!pkey) {
+        WindowsService::LogError("[UpdateChecker] Failed to load Ed25519 raw public key.");
+        return false;
+    }
+    EVP_MD_CTX* md_ctx = EVP_MD_CTX_new();
+    if (!md_ctx) {
+        EVP_PKEY_free(pkey);
+        WindowsService::LogError("[UpdateChecker] Failed to create EVP_MD_CTX.");
+        return false;
+    }
+    bool verified = false;
+    if (EVP_DigestVerifyInit(md_ctx, nullptr, nullptr, nullptr, pkey) > 0) {
+        if (EVP_DigestVerify(md_ctx, sig.data(), sig.size(),
+                              reinterpret_cast<const unsigned char*>(msg.data()), msg.size()) == 1) {
+            verified = true;
+        }
+    }
+    EVP_MD_CTX_free(md_ctx);
+    EVP_PKEY_free(pkey);
+
+    extern bool g_ota_manifest_signature_valid;
+    g_ota_manifest_signature_valid = verified;
+    if (!verified) {
+        WindowsService::LogError("[UpdateChecker] Multi-binary update manifest signature invalid");
+        return false;
+    }
+
+    // 3. Download and verify each binary
+    json manifest_binaries = json::array();
+    for (const auto& bin : binaries) {
+        std::string name = bin.value("name", "");
+        std::string url = bin.value("url", "");
+        std::string checksum = bin.value("checksum", "");
+
+        std::string tmp_path = std::string("C:\\ProgramData\\MediteraSec\\Pulse\\")
+                             + name + "_" + version + ".tmp";
+
+        WindowsService::LogInfo("UpdateChecker: downloading binary " + name + " v" + version);
+        if (!DownloadFile(url, tmp_path)) {
+            WindowsService::LogError("UpdateChecker: download failed for " + url);
+            // Clean up already downloaded temp files
+            for (const auto& mb : manifest_binaries) {
+                DeleteFileA(mb["local_temp_path"].get<std::string>().c_str());
+            }
+            return false;
+        }
+
+        std::string expected = checksum;
+        if (expected.rfind("sha256:", 0) == 0) expected = expected.substr(7);
+
+        if (!VerifyChecksum(tmp_path, expected)) {
+            WindowsService::LogError("UpdateChecker: checksum mismatch for " + name);
+            DeleteFileA(tmp_path.c_str());
+            for (const auto& mb : manifest_binaries) {
+                DeleteFileA(mb["local_temp_path"].get<std::string>().c_str());
+            }
+            return false;
+        }
+
+        json mb;
+        mb["name"] = name;
+        mb["local_temp_path"] = tmp_path;
+        mb["checksum"] = expected;
+        manifest_binaries.push_back(mb);
+    }
+
+    // 4. Write manifest
+    json manifest;
+    manifest["version"] = version;
+    manifest["binaries"] = manifest_binaries;
+    manifest["backup_path"] = BACKUP_PATH;
+    manifest["service_name"] = "PulseAgent";
+
+    std::ofstream f(MANIFEST_PATH);
+    if (!f.is_open()) {
+        WindowsService::LogError("UpdateChecker: failed to open manifest path for writing");
+        for (const auto& mb : manifest_binaries) {
+            DeleteFileA(mb["local_temp_path"].get<std::string>().c_str());
+        }
+        return false;
+    }
+    f << manifest.dump(2);
+    f.close();
+
+    // 5. Launch updater
+    return LaunchUpdater("", version);
 }
 
 } // namespace pulse

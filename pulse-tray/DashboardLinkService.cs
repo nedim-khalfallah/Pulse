@@ -11,7 +11,7 @@ namespace PulseTray
 {
     public static class DashboardLinkService
     {
-        private const string ConfigPath = @"C:\ProgramData\MediteraSec\Pulse\agent_config.json";
+        private const string ConfigPath = @"C:\ProgramData\MediteraSec\Pulse\tray_info.json";
         private static readonly HttpClient _httpClient = new HttpClient();
 
         static DashboardLinkService()

@@ -236,7 +236,11 @@ CREATE TABLE sensors (
     
     -- Timestamps
     created_at          TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMP NOT NULL DEFAULT NOW()
+    updated_at          TIMESTAMP NOT NULL DEFAULT NOW(),
+    
+    -- Config system
+    config_overrides    JSONB NOT NULL DEFAULT '{}',
+    proposed_config     JSONB NULL
 );
 
 -- Sensor metadata (flexible JSONB for diverse sensor types)

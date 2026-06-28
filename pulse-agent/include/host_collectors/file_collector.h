@@ -20,7 +20,8 @@ public:
     ~FileCollector();
 
     void Start(const std::vector<std::string>& monitored_dirs,
-               const std::vector<std::string>& exclude_patterns);
+               const std::vector<std::string>& exclude_patterns,
+               int max_pending_events = 10000);
     void Stop();
     bool IsRunning() const { return running_; }
 
@@ -35,6 +36,7 @@ private:
 
     mutable std::mutex      events_mutex_;
     std::vector<FileEvent>  pending_events_;
+    int                     max_pending_events_ = 10000;
 
     void WatchDirectory(const std::string& dir_path);
     bool IsExcluded(const std::string& path) const;

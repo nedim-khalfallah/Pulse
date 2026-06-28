@@ -91,7 +91,11 @@ describe('Silent Onboarding & Provision Flow (e2e)', () => {
         expect(provisionData).toHaveProperty('agent_id');
         expect(provisionData).toHaveProperty('mqtt_username');
         expect(provisionData).toHaveProperty('mqtt_password');
-
+        expect(provisionData).toHaveProperty('config_hmac_secret');
+        expect(provisionData).toHaveProperty('queue_encryption_key');
+        expect(provisionData.config_hmac_secret).toMatch(/^[0-9a-f]{64}$/);
+        expect(provisionData.queue_encryption_key).toMatch(/^[0-9a-f]{64}$/);
+ 
         const agentId = provisionData.agent_id;
 
         // 3.5. Simulate setup wizard auto-registration (registers/updates host details)

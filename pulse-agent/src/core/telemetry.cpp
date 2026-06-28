@@ -156,15 +156,15 @@ nlohmann::json TcpConnectionEvent::ToJson() const {
     j["protocol"]      = protocol;
     
     // ML flow features
-    j["duration"]      = duration;
-    j["src_bytes"]     = src_bytes;
-    j["dst_bytes"]     = dst_bytes;
-    j["src_pkts"]      = src_pkts;
-    j["dst_pkts"]      = dst_pkts;
-    j["pkt_len_mean"]  = pkt_len_mean;
-    j["pkt_len_std"]   = pkt_len_std;
-    j["iat_mean"]      = iat_mean;
-    j["iat_std"]       = iat_std;
+    j["duration"]      = duration ? nlohmann::json(*duration) : nlohmann::json(nullptr);
+    j["src_bytes"]     = src_bytes ? nlohmann::json(*src_bytes) : nlohmann::json(nullptr);
+    j["dst_bytes"]     = dst_bytes ? nlohmann::json(*dst_bytes) : nlohmann::json(nullptr);
+    j["src_pkts"]      = src_pkts ? nlohmann::json(*src_pkts) : nlohmann::json(nullptr);
+    j["dst_pkts"]      = dst_pkts ? nlohmann::json(*dst_pkts) : nlohmann::json(nullptr);
+    j["pkt_len_mean"]  = pkt_len_mean ? nlohmann::json(*pkt_len_mean) : nlohmann::json(nullptr);
+    j["pkt_len_std"]   = pkt_len_std ? nlohmann::json(*pkt_len_std) : nlohmann::json(nullptr);
+    j["iat_mean"]      = iat_mean ? nlohmann::json(*iat_mean) : nlohmann::json(nullptr);
+    j["iat_std"]       = iat_std ? nlohmann::json(*iat_std) : nlohmann::json(nullptr);
     
     return j;
 }

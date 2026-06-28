@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, AlertTriangle, Radio, FileText, BookOpen, HelpCircle, Flame, ShieldAlert, Activity, Users, CreditCard, Palette } from 'lucide-react';
+import { LayoutDashboard, AlertTriangle, Radio, FileText, BookOpen, HelpCircle, Flame, ShieldAlert, Activity, Users, CreditCard, Palette, Compass } from 'lucide-react';
 import styles from './ScrollSidebar.module.css';
 
 export default function ScrollSidebar() {
@@ -40,15 +40,12 @@ export default function ScrollSidebar() {
         { href: '/', icon: <LayoutDashboard size={20} />, label: 'Dashboard' },
         { href: '/alerts', icon: <AlertTriangle size={20} />, label: 'Alerts' },
         { href: '/sensors', icon: <Radio size={20} />, label: 'Sensors' },
+        { href: '/health', icon: <Activity size={20} />, label: 'Security Health' },
+        { href: '/threats', icon: <Compass size={20} />, label: 'Threat Intel' },
         { href: '/exclusions', icon: <ShieldAlert size={20} />, label: 'Exclusions' },
-        { href: '/health', icon: <Activity size={20} />, label: 'Health' },
         { href: '/logs', icon: <FileText size={20} />, label: 'Logs' },
         { href: '/reports', icon: <BookOpen size={20} />, label: 'Reports' },
         { href: '/simulator', icon: <Flame size={20} />, label: 'Fire Drill' },
-        { href: '/users', icon: <Users size={20} />, label: 'Users' },
-        { href: '/settings', icon: <CreditCard size={20} />, label: 'Settings' },
-        { href: '/help', icon: <HelpCircle size={20} />, label: 'Help' },
-        { href: '/design-system', icon: <Palette size={20} />, label: 'Design System' },
     ];
 
     return (

@@ -69,13 +69,9 @@ static bool CheckDefenderRegistry() {
 
 static bool CheckFirewallCOM() {
     bool enabled = false;
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    // If COM was already initialized, it might return RPC_E_CHANGED_MODE or S_FALSE.
-    // We only uninitialize if we successfully initialized it here.
-    bool comInitialized = SUCCEEDED(hr);
 
     INetFwPolicy2* pNetFwPolicy2 = nullptr;
-    hr = CoCreateInstance(
+    HRESULT hr = CoCreateInstance(
         __uuidof(NetFwPolicy2),
         nullptr,
         CLSCTX_INPROC_SERVER,
@@ -99,19 +95,14 @@ static bool CheckFirewallCOM() {
         pNetFwPolicy2->Release();
     }
 
-    if (comInitialized) {
-        CoUninitialize();
-    }
     return enabled;
 }
 
 static bool CheckBitLockerWMI() {
     bool enabled = false;
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    bool comInitialized = SUCCEEDED(hr);
 
     IWbemLocator* pLoc = nullptr;
-    hr = CoCreateInstance(
+    HRESULT hr = CoCreateInstance(
         CLSID_WbemLocator,
         0,
         CLSCTX_INPROC_SERVER,
@@ -178,9 +169,6 @@ static bool CheckBitLockerWMI() {
         pLoc->Release();
     }
 
-    if (comInitialized) {
-        CoUninitialize();
-    }
     return enabled;
 }
 
@@ -218,6 +206,12 @@ nlohmann::json PostureAuditor::GetPostureJson() {
 }
 
 void PostureAuditor::RunLoop() {
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    bool comInitialized = SUCCEEDED(hr);
+    if (!comInitialized) {
+        WindowsService::LogError("[PostureAuditor] CoInitializeEx failed: " + std::to_string(hr));
+    }
+
     // Run immediate audit on start
     AuditSystem();
 
@@ -229,6 +223,10 @@ void PostureAuditor::RunLoop() {
         if (running_) {
             AuditSystem();
         }
+    }
+
+    if (comInitialized) {
+        CoUninitialize();
     }
 }
 

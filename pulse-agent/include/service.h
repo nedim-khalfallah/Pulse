@@ -31,6 +31,16 @@ public:
     static void LogInfo   (const std::string& message);
     static void LogWarning(const std::string& message);
     static void LogError  (const std::string& message);
+    
+    static void InitializeLogger(const std::string& log_file_path,
+                                 const std::string& level,
+                                 bool log_to_file,
+                                 int max_file_size_mb,
+                                 int max_files);
+    static void ShutdownLogger();
+
+    static WindowsService* GetInstance() { return instance_; }
+    void StopService();
 
 private:
     std::string service_name_;

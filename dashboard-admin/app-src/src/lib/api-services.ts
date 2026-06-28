@@ -263,6 +263,22 @@ export const sensorsService = {
     },
 
     /**
+     * Generate provision token for onboarding wizard
+     */
+    async generateProvisionToken(): Promise<{ token: string; expiresAt: string }> {
+        const response = await apiClient.post('/agents/provision-tokens/my-tenant');
+        return response.data;
+    },
+
+    /**
+     * Get agent binary update status
+     */
+    async getAgentUpdateStatus(agentId: string | number): Promise<any> {
+        const response = await apiClient.get(`/agents/${agentId}/update-status`);
+        return response.data;
+    },
+
+    /**
      * Get sensor by ID with metadata
      */
     async getSensorById(id: string | number): Promise<Sensor> {
@@ -378,6 +394,46 @@ export const sensorsService = {
             `/sensors/${id}/command`,
             { command, params }
         );
+        return response.data;
+    },
+
+    /**
+     * Get effective agent config
+     */
+    async getAgentConfig(agentId: string | number): Promise<any> {
+        const response = await apiClient.get(`/agents/${agentId}/config`);
+        return response.data;
+    },
+
+    /**
+     * Update agent config overrides (Admin only)
+     */
+    async updateAgentConfig(agentId: string | number, overrides: any): Promise<any> {
+        const response = await apiClient.patch(`/agents/${agentId}/config`, overrides);
+        return response.data;
+    },
+
+    /**
+     * Propose agent config changes (Analyst or Admin)
+     */
+    async proposeAgentConfig(agentId: string | number, proposed: any): Promise<any> {
+        const response = await apiClient.post(`/agents/${agentId}/config/propose`, proposed);
+        return response.data;
+    },
+
+    /**
+     * Get proposed agent config changes
+     */
+    async getProposedAgentConfig(agentId: string | number): Promise<any> {
+        const response = await apiClient.get(`/agents/${agentId}/config/proposed`);
+        return response.data;
+    },
+
+    /**
+     * Approve proposed agent config changes (Admin only)
+     */
+    async approveAgentConfig(agentId: string | number): Promise<any> {
+        const response = await apiClient.post(`/agents/${agentId}/config/approve`);
         return response.data;
     },
 };
@@ -638,6 +694,30 @@ export const reportsService = {
      */
     async getIncidentReport(alertId: number | string): Promise<any> {
         const response = await apiClient.get(`/reports/incident/${alertId}`);
+        return response.data;
+    },
+
+    /**
+     * Get all system wide reports (SuperAdmin)
+     */
+    async getSystemReports(params?: any): Promise<any[]> {
+        const response = await apiClient.get('/superadmin/reports', { params });
+        return response.data;
+    },
+
+    /**
+     * Create/generate a new system wide report (SuperAdmin)
+     */
+    async createSystemReport(data: { name: string; type: string; format: string; parameters?: any }): Promise<any> {
+        const response = await apiClient.post('/superadmin/reports', data);
+        return response.data;
+    },
+
+    /**
+     * Delete a system wide report (SuperAdmin)
+     */
+    async deleteSystemReport(id: number | string): Promise<any> {
+        const response = await apiClient.delete(`/superadmin/reports/${id}`);
         return response.data;
     },
 };
@@ -921,6 +1001,22 @@ export const accountService = {
         const response = await apiClient.post('/account/generate-installer-link');
         return response.data;
     },
+};
+
+// Threat Intelligence Service
+export const threatIntelService = {
+    async getStats(): Promise<any> {
+        const response = await apiClient.get('/threat-intel/stats');
+        return response.data;
+    },
+    async triggerSync(): Promise<any> {
+        const response = await apiClient.post('/threat-intel/sync');
+        return response.data;
+    },
+    async checkIndicator(indicator: string): Promise<{ indicator: string; isBlocked: boolean }> {
+        const response = await apiClient.get('/threat-intel/check', { params: { indicator } });
+        return response.data;
+    }
 };
 
 

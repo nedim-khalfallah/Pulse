@@ -4,6 +4,8 @@
 #include <sstream>
 #include <fstream>
 #include <thread>
+#include <mutex>
+#include <filesystem>
 
 namespace pulse {
 
@@ -128,6 +130,51 @@ void WindowsService::ReportStatus(DWORD state, DWORD exit_code, DWORD wait_hint)
 
 // ── Logging to Windows Event Log ─────────────────────────────────────────────
 
+static std::mutex g_log_mutex;
+static std::ofstream g_log_file;
+static std::string g_log_file_path;
+static std::string g_log_level = "WARNING";
+static bool g_log_to_file = true;
+static int g_log_max_size_mb = 10;
+static int g_log_max_files = 5;
+
+static int LogLevelToInt(const std::string& level) {
+    if (level == "DEBUG") return 0;
+    if (level == "INFO") return 1;
+    if (level == "WARNING") return 2;
+    if (level == "ERROR") return 3;
+    return 1;
+}
+
+static int MessageTypeToLogLevel(WORD type) {
+    if (type == EVENTLOG_ERROR_TYPE) return 3;
+    if (type == EVENTLOG_WARNING_TYPE) return 2;
+    return 1;
+}
+
+static void RotateLogs() {
+    if (g_log_file.is_open()) {
+        g_log_file.close();
+    }
+
+    for (int i = g_log_max_files - 1; i >= 1; --i) {
+        std::string old_name = g_log_file_path + "." + std::to_string(i);
+        std::string new_name = g_log_file_path + "." + std::to_string(i + 1);
+        if (std::filesystem::exists(old_name)) {
+            std::error_code ec;
+            std::filesystem::rename(old_name, new_name, ec);
+        }
+    }
+
+    std::string backup_1 = g_log_file_path + ".1";
+    if (std::filesystem::exists(g_log_file_path)) {
+        std::error_code ec;
+        std::filesystem::rename(g_log_file_path, backup_1, ec);
+    }
+
+    g_log_file.open(g_log_file_path, std::ios::app);
+}
+
 static void WriteEventLog(WORD type, const std::string& message) {
     // 1. Write to Event Log
     HANDLE h = RegisterEventSourceA(nullptr, "PulseAgent");
@@ -137,20 +184,80 @@ static void WriteEventLog(WORD type, const std::string& message) {
         DeregisterEventSource(h);
     }
 
+    // Filter by configured log level
+    if (MessageTypeToLogLevel(type) < LogLevelToInt(g_log_level)) {
+        return;
+    }
+
     // 2. Write to File Log
-    std::ofstream f("C:\\ProgramData\\MediteraSec\\Pulse\\agent.log", std::ios::app);
-    if (f.is_open()) {
-        if (type == EVENTLOG_ERROR_TYPE) f << "[ERROR] ";
-        else if (type == EVENTLOG_WARNING_TYPE) f << "[WARN] ";
-        else f << "[INFO] ";
-        f << message << "\n";
-        f.close();
+    if (!g_log_to_file) return;
+
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    
+    if (!g_log_file_path.empty() && !g_log_file.is_open()) {
+        try {
+            std::filesystem::path p(g_log_file_path);
+            std::filesystem::create_directories(p.parent_path());
+            g_log_file.open(g_log_file_path, std::ios::app);
+        } catch (...) {}
+    }
+
+    if (!g_log_file.is_open()) {
+        std::string fallback_path = "C:\\ProgramData\\MediteraSec\\Pulse\\agent.log";
+        try {
+            std::filesystem::path p(fallback_path);
+            std::filesystem::create_directories(p.parent_path());
+            g_log_file.open(fallback_path, std::ios::app);
+        } catch (...) {}
+    }
+
+    if (g_log_file.is_open()) {
+        g_log_file.seekp(0, std::ios::end);
+        long long current_size = g_log_file.tellp();
+        if (current_size >= static_cast<long long>(g_log_max_size_mb) * 1024 * 1024) {
+            RotateLogs();
+        }
+
+        if (type == EVENTLOG_ERROR_TYPE) g_log_file << "[ERROR] ";
+        else if (type == EVENTLOG_WARNING_TYPE) g_log_file << "[WARN] ";
+        else g_log_file << "[INFO] ";
+        g_log_file << message << "\n";
+        g_log_file.flush();
     }
 }
 
 void WindowsService::LogInfo   (const std::string& m) { WriteEventLog(EVENTLOG_INFORMATION_TYPE, m); }
 void WindowsService::LogWarning(const std::string& m) { WriteEventLog(EVENTLOG_WARNING_TYPE, m); }
 void WindowsService::LogError  (const std::string& m) { WriteEventLog(EVENTLOG_ERROR_TYPE, m); }
+
+void WindowsService::InitializeLogger(const std::string& log_file_path,
+                                     const std::string& level,
+                                     bool log_to_file,
+                                     int max_file_size_mb,
+                                     int max_files) {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    if (g_log_file.is_open()) {
+        g_log_file.close();
+    }
+    g_log_file_path = log_file_path;
+    g_log_level = level;
+    g_log_to_file = log_to_file;
+    g_log_max_size_mb = max_file_size_mb;
+    g_log_max_files = max_files;
+
+    try {
+        std::filesystem::path p(g_log_file_path);
+        std::filesystem::create_directories(p.parent_path());
+        g_log_file.open(g_log_file_path, std::ios::app);
+    } catch (...) {}
+}
+
+void WindowsService::ShutdownLogger() {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    if (g_log_file.is_open()) {
+        g_log_file.close();
+    }
+}
 
 // ── SCM callbacks (must be static WINAPI) ────────────────────────────────────
 
@@ -190,20 +297,22 @@ void WINAPI WindowsService::ServiceMain(DWORD, LPSTR*) {
     }
 }
 
+void WindowsService::StopService() {
+    ReportStatus(SERVICE_STOP_PENDING, NO_ERROR, 30000);
+    if (stop_func_) stop_func_();
+    if (shutdown_evt_) {
+        SetEvent(shutdown_evt_);
+    }
+    ReportStatus(SERVICE_STOPPED, NO_ERROR, 0);
+    LogInfo("PulseAgent stopped");
+}
+
 void WINAPI WindowsService::ServiceCtrlHandler(DWORD ctrl) {
     if (!instance_) return;
     switch (ctrl) {
     case SERVICE_CONTROL_STOP:
     case SERVICE_CONTROL_SHUTDOWN:
-        instance_->ReportStatus(SERVICE_STOP_PENDING, NO_ERROR, 30000);
-        if (instance_->stop_func_) instance_->stop_func_();
-        
-        if (instance_->shutdown_evt_) {
-            SetEvent(instance_->shutdown_evt_);
-        }
-        
-        instance_->ReportStatus(SERVICE_STOPPED, NO_ERROR, 0);
-        LogInfo("PulseAgent stopped");
+        instance_->StopService();
         break;
     case SERVICE_CONTROL_INTERROGATE:
     default:

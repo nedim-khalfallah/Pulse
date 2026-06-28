@@ -6,6 +6,62 @@
 #include <openssl/sha.h>
 #include <openssl/rand.h>
 #include <iostream>
+#include <fstream>
+#include <windows.h>
+#include <bcrypt.h>
+
+static std::string ComputeFileHMAC(const std::string& filepath, const std::string& key) {
+    std::ifstream f(filepath, std::ios::binary);
+    if (!f.is_open()) return "";
+
+    BCRYPT_ALG_HANDLE hAlg = NULL;
+    BCRYPT_HASH_HANDLE hHash = NULL;
+    DWORD cbCmd = 0, cbHash = 0, cbHashObject = 0;
+    PBYTE pbHashObject = NULL;
+    PBYTE pbHash = NULL;
+    std::string hexResult = "";
+
+    NTSTATUS status = BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, NULL, BCRYPT_ALG_HANDLE_HMAC_FLAG);
+    if (status < 0) return "";
+
+    if (BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, (PBYTE)&cbHashObject, sizeof(DWORD), &cbCmd, 0) < 0 ||
+        BCryptGetProperty(hAlg, BCRYPT_HASH_LENGTH, (PBYTE)&cbHash, sizeof(DWORD), &cbCmd, 0) < 0) {
+        BCryptCloseAlgorithmProvider(hAlg, 0);
+        return "";
+    }
+
+    pbHashObject = (PBYTE)HeapAlloc(GetProcessHeap(), 0, cbHashObject);
+    pbHash = (PBYTE)HeapAlloc(GetProcessHeap(), 0, cbHash);
+
+    if (pbHashObject && pbHash) {
+        status = BCryptCreateHash(hAlg, &hHash, pbHashObject, cbHashObject, (PUCHAR)key.data(), (ULONG)key.size(), 0);
+        if (status >= 0) {
+            char buffer[4096];
+            while (f.good()) {
+                f.read(buffer, sizeof(buffer));
+                std::streamsize bytes_read = f.gcount();
+                if (bytes_read > 0) {
+                    BCryptHashData(hHash, (PUCHAR)buffer, (ULONG)bytes_read, 0);
+                }
+            }
+            status = BCryptFinishHash(hHash, pbHash, cbHash, 0);
+            if (status >= 0) {
+                char hex[3]{};
+                for (DWORD i = 0; i < cbHash; ++i) {
+                    sprintf_s(hex, "%02x", pbHash[i]);
+                    hexResult += hex;
+                }
+            }
+            BCryptDestroyHash(hHash);
+        }
+    }
+
+    if (pbHashObject) HeapFree(GetProcessHeap(), 0, pbHashObject);
+    if (pbHash) HeapFree(GetProcessHeap(), 0, pbHash);
+    BCryptCloseAlgorithmProvider(hAlg, 0);
+
+    return hexResult;
+}
 
 namespace pulse {
 
@@ -19,13 +75,42 @@ OfflineQueue::~OfflineQueue() {
     }
 }
 
-bool OfflineQueue::Init(const std::string& db_path, const std::string& api_key) {
+bool OfflineQueue::Init(const std::string& db_path, const std::string& queue_key, const std::string& api_key, const std::string& hmac_key) {
     std::lock_guard<std::mutex> lock(mutex_);
     db_path_ = db_path;
+    hmac_key_ = hmac_key;
 
-    // Derive 256-bit encryption key using SHA256 of the API key
-    encryption_key_.resize(SHA256_DIGEST_LENGTH);
-    SHA256(reinterpret_cast<const unsigned char*>(api_key.data()), api_key.size(), encryption_key_.data());
+    if (!hmac_key_.empty()) {
+        std::ifstream db_check(db_path_, std::ios::binary);
+        if (db_check.is_open()) {
+            db_check.close();
+
+            std::string sig_path = db_path_ + ".sig";
+            std::string expected_sig = "";
+            std::ifstream sig_file(sig_path);
+            if (sig_file.is_open()) {
+                sig_file >> expected_sig;
+                sig_file.close();
+            }
+
+            std::string computed_sig = ComputeFileHMAC(db_path_, hmac_key_);
+            if (expected_sig.empty() || computed_sig.empty() || expected_sig != computed_sig) {
+                WindowsService::LogWarning("[OfflineQueue] Database integrity check failed! Re-creating database to prevent tampering.");
+                DeleteFileA(db_path_.c_str());
+                DeleteFileA(sig_path.c_str());
+            } else {
+                WindowsService::LogInfo("[OfflineQueue] Database integrity check passed.");
+            }
+        }
+    }
+
+    if (!queue_key.empty()) {
+        encryption_key_.assign(queue_key.begin(), queue_key.end());
+    } else {
+        // Derive 256-bit encryption key using SHA256 of the API key
+        encryption_key_.resize(SHA256_DIGEST_LENGTH);
+        SHA256(reinterpret_cast<const unsigned char*>(api_key.data()), api_key.size(), encryption_key_.data());
+    }
 
     int rc = sqlite3_open_v2(db_path_.c_str(), &db_, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
     if (rc != SQLITE_OK) {
@@ -40,6 +125,8 @@ bool OfflineQueue::Init(const std::string& db_path, const std::string& api_key) 
     if (!CreateSchema()) {
         return false;
     }
+
+    UpdateSignature();
 
     WindowsService::LogInfo("[OfflineQueue] Initialized database at: " + db_path_);
     return true;
@@ -97,70 +184,114 @@ bool OfflineQueue::Enqueue(const std::string& topic, const std::vector<uint8_t>&
     }
 
     EvictOldOrExcess();
+    UpdateSignature();
     return true;
 }
 
 bool OfflineQueue::Drain(PulseMqttClient* mqtt_client) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!db_) return false;
+    if (!mqtt_client) return false;
 
     WindowsService::LogInfo("[OfflineQueue] Draining offline queue...");
 
-    const char* sql = "SELECT id, topic, payload, iv, tag FROM queue ORDER BY queued_at ASC;";
-    sqlite3_stmt* stmt = nullptr;
-    int rc = sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr);
-    if (rc != SQLITE_OK) {
-        WindowsService::LogError("[OfflineQueue] Failed to prepare select stmt: " + std::string(sqlite3_errmsg(db_)));
-        return false;
-    }
-
-    bool success = true;
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        long long id = sqlite3_column_int64(stmt, 0);
-        std::string topic = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
-        
-        const void* payload_data = sqlite3_column_blob(stmt, 2);
-        int payload_bytes = sqlite3_column_bytes(stmt, 2);
-        std::vector<uint8_t> ciphertext(reinterpret_cast<const uint8_t*>(payload_data), reinterpret_cast<const uint8_t*>(payload_data) + payload_bytes);
-
-        const void* iv_data = sqlite3_column_blob(stmt, 3);
-        int iv_bytes = sqlite3_column_bytes(stmt, 3);
-        std::vector<uint8_t> iv(reinterpret_cast<const uint8_t*>(iv_data), reinterpret_cast<const uint8_t*>(iv_data) + iv_bytes);
-
-        const void* tag_data = sqlite3_column_blob(stmt, 4);
-        int tag_bytes = sqlite3_column_bytes(stmt, 4);
-        std::vector<uint8_t> tag(reinterpret_cast<const uint8_t*>(tag_data), reinterpret_cast<const uint8_t*>(tag_data) + tag_bytes);
-
+    struct OfflineItem {
+        long long id;
+        std::string topic;
         std::vector<uint8_t> plaintext;
-        if (!Decrypt(ciphertext, iv, tag, plaintext)) {
-            WindowsService::LogError("[OfflineQueue] Decryption failed for queued message id=" + std::to_string(id) + ". Evicting corrupted record.");
-            // Delete corrupted entry
-            sqlite3_stmt* del_stmt = nullptr;
-            if (sqlite3_prepare_v2(db_, "DELETE FROM queue WHERE id = ?;", -1, &del_stmt, nullptr) == SQLITE_OK) {
-                sqlite3_bind_int64(del_stmt, 1, id);
-                sqlite3_step(del_stmt);
-                sqlite3_finalize(del_stmt);
+    };
+
+    const int chunk_size = 50;
+    bool success = true;
+
+    while (true) {
+        std::vector<OfflineItem> chunk;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!db_) return false;
+
+            const char* sql = "SELECT id, topic, payload, iv, tag FROM queue ORDER BY queued_at ASC LIMIT ?;";
+            sqlite3_stmt* stmt = nullptr;
+            int rc = sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr);
+            if (rc != SQLITE_OK) {
+                WindowsService::LogError("[OfflineQueue] Failed to prepare select stmt: " + std::string(sqlite3_errmsg(db_)));
+                return false;
             }
-            continue;
+
+            sqlite3_bind_int(stmt, 1, chunk_size);
+
+            while (sqlite3_step(stmt) == SQLITE_ROW) {
+                long long id = sqlite3_column_int64(stmt, 0);
+                std::string topic = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+                
+                const void* payload_data = sqlite3_column_blob(stmt, 2);
+                int payload_bytes = sqlite3_column_bytes(stmt, 2);
+                std::vector<uint8_t> ciphertext(reinterpret_cast<const uint8_t*>(payload_data), reinterpret_cast<const uint8_t*>(payload_data) + payload_bytes);
+
+                const void* iv_data = sqlite3_column_blob(stmt, 3);
+                int iv_bytes = sqlite3_column_bytes(stmt, 3);
+                std::vector<uint8_t> iv(reinterpret_cast<const uint8_t*>(iv_data), reinterpret_cast<const uint8_t*>(iv_data) + iv_bytes);
+
+                const void* tag_data = sqlite3_column_blob(stmt, 4);
+                int tag_bytes = sqlite3_column_bytes(stmt, 4);
+                std::vector<uint8_t> tag(reinterpret_cast<const uint8_t*>(tag_data), reinterpret_cast<const uint8_t*>(tag_data) + tag_bytes);
+
+                std::vector<uint8_t> plaintext;
+                if (!Decrypt(ciphertext, iv, tag, plaintext)) {
+                    WindowsService::LogError("[OfflineQueue] Decryption failed for queued message id=" + std::to_string(id) + ". Evicting corrupted record.");
+                    
+                    // Delete corrupted entry immediately
+                    sqlite3_stmt* del_stmt = nullptr;
+                    if (sqlite3_prepare_v2(db_, "DELETE FROM queue WHERE id = ?;", -1, &del_stmt, nullptr) == SQLITE_OK) {
+                        sqlite3_bind_int64(del_stmt, 1, id);
+                        sqlite3_step(del_stmt);
+                        sqlite3_finalize(del_stmt);
+                    }
+                    UpdateSignature();
+                    continue;
+                }
+
+                chunk.push_back({id, topic, std::move(plaintext)});
+            }
+
+            sqlite3_finalize(stmt);
         }
 
-        // Attempt to publish
-        if (mqtt_client->Publish(topic, plaintext, 1)) {
-            // Delete from queue on success
-            sqlite3_stmt* del_stmt = nullptr;
-            if (sqlite3_prepare_v2(db_, "DELETE FROM queue WHERE id = ?;", -1, &del_stmt, nullptr) == SQLITE_OK) {
-                sqlite3_bind_int64(del_stmt, 1, id);
-                sqlite3_step(del_stmt);
-                sqlite3_finalize(del_stmt);
+        if (chunk.empty()) {
+            break; // No more items to drain
+        }
+
+        // Publish outside the lock
+        std::vector<long long> successful_ids;
+        for (auto& item : chunk) {
+            if (mqtt_client->Publish(item.topic, item.plaintext, 1)) {
+                successful_ids.push_back(item.id);
+            } else {
+                WindowsService::LogWarning("[OfflineQueue] Failed to publish message id=" + std::to_string(item.id) + " during drain. Stopping drain operation.");
+                success = false;
+                break;
             }
-        } else {
-            WindowsService::LogWarning("[OfflineQueue] Failed to publish message id=" + std::to_string(id) + " during drain. Stopping drain operation.");
-            success = false;
+        }
+
+        // Delete successful publishes under lock
+        if (!successful_ids.empty()) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (db_) {
+                for (long long id : successful_ids) {
+                    sqlite3_stmt* del_stmt = nullptr;
+                    if (sqlite3_prepare_v2(db_, "DELETE FROM queue WHERE id = ?;", -1, &del_stmt, nullptr) == SQLITE_OK) {
+                        sqlite3_bind_int64(del_stmt, 1, id);
+                        sqlite3_step(del_stmt);
+                        sqlite3_finalize(del_stmt);
+                    }
+                }
+                UpdateSignature();
+            }
+        }
+
+        if (!success) {
             break;
         }
     }
 
-    sqlite3_finalize(stmt);
     return success;
 }
 
@@ -184,13 +315,31 @@ void OfflineQueue::EvictOldOrExcess() {
     // 1. Evict files older than 24 hours
     sqlite3_exec(db_, "DELETE FROM queue WHERE queued_at < datetime('now', '-24 hours');", nullptr, nullptr, nullptr);
 
-    // 2. Check DB size (PRAGMA page_count * page_size)
-    long long db_size = 0;
+    // 2. Check event count
+    int event_count = 0;
     sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, "SELECT COUNT(*) FROM queue;", -1, &stmt, nullptr) == SQLITE_OK) {
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            event_count = sqlite3_column_int(stmt, 0);
+        }
+        sqlite3_finalize(stmt);
+        stmt = nullptr;
+    }
+
+    if (event_count > 50000) {
+        int excess = event_count - 50000;
+        WindowsService::LogWarning("[OfflineQueue] Queue event count (" + std::to_string(event_count) + ") exceeds 50,000 limit. Evicting oldest " + std::to_string(excess) + " records.");
+        std::string delete_sql = "DELETE FROM queue WHERE id IN (SELECT id FROM queue ORDER BY queued_at ASC LIMIT " + std::to_string(excess) + ");";
+        sqlite3_exec(db_, delete_sql.c_str(), nullptr, nullptr, nullptr);
+    }
+
+    // 3. Check DB size (PRAGMA page_count * page_size)
+    long long db_size = 0;
     if (sqlite3_prepare_v2(db_, "PRAGMA page_count;", -1, &stmt, nullptr) == SQLITE_OK) {
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             long long pages = sqlite3_column_int64(stmt, 0);
             sqlite3_finalize(stmt);
+            stmt = nullptr;
             if (sqlite3_prepare_v2(db_, "PRAGMA page_size;", -1, &stmt, nullptr) == SQLITE_OK) {
                 if (sqlite3_step(stmt) == SQLITE_ROW) {
                     long long page_size = sqlite3_column_int64(stmt, 0);
@@ -206,6 +355,19 @@ void OfflineQueue::EvictOldOrExcess() {
         WindowsService::LogWarning("[OfflineQueue] Database size (" + std::to_string(db_size) + " bytes) exceeds 50MB limit. Evicting oldest records.");
         sqlite3_exec(db_, "DELETE FROM queue WHERE id IN (SELECT id FROM queue ORDER BY queued_at ASC LIMIT 100);", nullptr, nullptr, nullptr);
         sqlite3_exec(db_, "VACUUM;", nullptr, nullptr, nullptr);
+    }
+}
+
+void OfflineQueue::UpdateSignature() {
+    if (hmac_key_.empty() || db_path_.empty()) return;
+
+    std::string computed_sig = ComputeFileHMAC(db_path_, hmac_key_);
+    if (!computed_sig.empty()) {
+        std::ofstream sig_file(db_path_ + ".sig");
+        if (sig_file.is_open()) {
+            sig_file << computed_sig;
+            sig_file.close();
+        }
     }
 }
 

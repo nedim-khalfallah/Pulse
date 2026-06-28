@@ -14,6 +14,7 @@ namespace pulse {
 
 struct AdapterDnsInfo {
     std::wstring friendly_name;
+    std::wstring adapter_guid;
     bool is_dhcp = true;
     std::vector<std::string> dns_servers;
 };
@@ -29,6 +30,9 @@ public:
 
     std::vector<DnsQueryEvent> GetEvents();
     void InjectSimulatedBlock(const std::string& domain);
+
+    static void CheckAndRestoreBackupDNS();
+    static void NotifyDnsChange(const std::wstring& adapterGuid);
 
 private:
     void RunServer();

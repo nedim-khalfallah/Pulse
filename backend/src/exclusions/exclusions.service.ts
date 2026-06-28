@@ -139,8 +139,6 @@ export class ExclusionsService {
     async findAll(clientId: number): Promise<ClientExclusion[]> {
         return this.exclusionsRepository.createQueryBuilder('exclusion')
             .where('exclusion.clientId = :clientId OR exclusion.clientId IS NULL', { clientId })
-            .andWhere('exclusion.isEnabled = true')
-            .andWhere('(exclusion.expiresAt IS NULL OR exclusion.expiresAt > NOW())')
             .orderBy('CASE WHEN exclusion.clientId IS NULL THEN 0 ELSE 1 END', 'ASC')
             .addOrderBy('exclusion.id', 'ASC')
             .getMany();
@@ -176,6 +174,8 @@ export class ExclusionsService {
         const revalidateAfter = new Date();
         revalidateAfter.setDate(revalidateAfter.getDate() + revalidateDays);
 
+        const expiresAt = (dto as any).expiresAt ? new Date((dto as any).expiresAt) : null;
+
         const exclusion = this.exclusionsRepository.create({
             clientId: dto.clientId || null,
             sensorId: dto.sensorId || null,
@@ -188,6 +188,7 @@ export class ExclusionsService {
             shadowUntil: shadowUntil,
             autoApproved: source === 'manual',
             revalidateAfter: ['api_circl', 'api_virustotal'].includes(source) ? revalidateAfter : null,
+            expiresAt: expiresAt,
             isEnabled: source !== 'from_alert',
             createdBy: userId,
         });

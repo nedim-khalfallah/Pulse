@@ -3,27 +3,33 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { User, LogOut, ChevronDown, HelpCircle } from 'lucide-react';
+import { User, LogOut, ChevronDown, HelpCircle, Settings, Bell } from 'lucide-react';
 import Image from 'next/image';
 import LanguageSwitcher from '../common/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useTranslation } from '@/i18n/provider';
 import { useAuth } from '@/lib/auth-context';
 import styles from './Navbar.module.css';
+import NotificationsMenu from '../common/NotificationsMenu';
 
 export default function Navbar() {
     const pathname = usePathname();
     const router = useRouter();
     const { user, logout } = useAuth();
     const [showUserMenu, setShowUserMenu] = useState(false);
+    const [showNotifications, setShowNotifications] = useState(false);
     const { t } = useTranslation();
 
     const menuRef = useRef<HTMLDivElement>(null);
+    const notificationsRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
                 setShowUserMenu(false);
+            }
+            if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
+                setShowNotifications(false);
             }
         };
 
@@ -68,6 +74,27 @@ export default function Navbar() {
                     <LanguageSwitcher />
 
                     <ThemeToggle />
+
+                    <Link href="/settings" className={styles.settingsLink} title="Settings" aria-label="Settings">
+                        <Settings size={18} />
+                    </Link>
+
+                    <div style={{ position: 'relative' }} ref={notificationsRef}>
+                        <button
+                            className={styles.settingsLink}
+                            onClick={() => setShowNotifications(!showNotifications)}
+                            title="Notifications"
+                            aria-label="Notifications"
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                        >
+                            <Bell size={18} />
+                        </button>
+                        {showNotifications && (
+                            <div className={styles.notificationsPopup}>
+                                <NotificationsMenu onClose={() => setShowNotifications(false)} />
+                            </div>
+                        )}
+                    </div>
 
                     <div className={styles.userMenu} ref={menuRef}>
                         <button

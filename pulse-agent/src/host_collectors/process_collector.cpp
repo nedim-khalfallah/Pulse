@@ -7,6 +7,7 @@
 
 #include <windows.h>
 #include <winevt.h>
+#include <ntsecapi.h>
 
 #pragma comment(lib, "wevtapi.lib")
 
@@ -174,7 +175,6 @@ static uint32_t GetSafeHexVal(PEVT_VARIANT pValues, DWORD count, DWORD index) {
 
 static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEvent) {
     EVT_HANDLE hContext = NULL;
-    DWORD dwBufferSize = 0;
     DWORD dwBufferUsed = 0;
     DWORD dwPropertyCount = 0;
 
@@ -230,11 +230,8 @@ static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEve
                     ev.username = WStringToString(wUsername);
                     ev.process_id = GetSafeHexVal(pRenderedValues, dwPropertyCount, 4);
                     ev.parent_process_id = GetSafeHexVal(pRenderedValues, dwPropertyCount, 5);
-                    ev.process_hash = CalculateFileSHA256(ev.executable_path);
-                    ev.process_signature_valid = IsFileSignatureValid(ev.executable_path);
-                    ev.process_publisher = GetFileCompanyName(ev.executable_path);
                     
-                    WindowsService::LogInfo("[ProcessCollector] Process Create: " + ev.executable_path + " cmd: " + ev.command_line + " hash: " + ev.process_hash);
+                    WindowsService::LogInfo("[ProcessCollector] Process Create: " + ev.executable_path + " cmd: " + ev.command_line);
                 } else if (eventId == 4689) {
                     std::wstring wExePath = GetSafeStringVal(pRenderedValues, dwPropertyCount, 6);
                     std::wstring wUsername = GetSafeStringVal(pRenderedValues, dwPropertyCount, 3);
@@ -246,7 +243,7 @@ static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEve
                     WindowsService::LogInfo("[ProcessCollector] Process Terminate: " + ev.executable_path);
                 }
 
-                collector->OnProcessEvent(ev);
+                collector->EnqueueEvent(ev);
             }
         } else {
             WindowsService::LogError("[ProcessCollector] EvtRender failed: " + std::to_string(GetLastError()));
@@ -258,11 +255,40 @@ static void HandleSubscriptionEvent(ProcessCollector* collector, EVT_HANDLE hEve
     if (hContext) EvtClose(hContext);
 }
 
+static bool IsProcessTrackingEnabled() {
+    GUID subcat = { 0x0cce922b, 0x69ae, 0x11d9, { 0xbe, 0xd3, 0x50, 0x50, 0x54, 0x50, 0x30, 0x30 } };
+    PAUDIT_POLICY_INFORMATION pPolicy = nullptr;
+    if (AuditQuerySystemPolicy(&subcat, 1, &pPolicy)) {
+        bool enabled = false;
+        if (pPolicy) {
+            if (pPolicy->AuditingInformation & 1) { // 1 = SUCCESS
+                enabled = true;
+            }
+            AuditFree(pPolicy);
+        }
+        return enabled;
+    } else {
+        WindowsService::LogWarning("[ProcessCollector] AuditQuerySystemPolicy failed with error: " + std::to_string(GetLastError()));
+    }
+    return false;
+}
+
 ProcessCollector::ProcessCollector() = default;
 ProcessCollector::~ProcessCollector() { Stop(); }
 
 void ProcessCollector::Start() {
     if (running_) return;
+
+    if (!IsProcessTrackingEnabled()) {
+        WindowsService::LogWarning("[ProcessCollector] Audit Process Creation is disabled. Collector is DEGRADED.");
+        status_ = "degraded";
+        return;
+    }
+
+    running_ = true;
+
+    // Spawn background worker thread
+    worker_thread_ = std::make_unique<std::thread>(&ProcessCollector::WorkerLoop, this);
 
     subscription_ = EvtSubscribe(
         NULL,
@@ -283,20 +309,42 @@ void ProcessCollector::Start() {
 
     if (!subscription_) {
         WindowsService::LogError("[ProcessCollector] EvtSubscribe failed: " + std::to_string(GetLastError()));
+        running_ = false;
+        
+        // Terminate worker thread
+        queue_cv_.notify_all();
+        if (worker_thread_ && worker_thread_->joinable()) {
+            worker_thread_->join();
+        }
+        worker_thread_.reset();
+
+        status_ = "degraded";
         return;
     }
 
-    running_ = true;
+    status_ = "running";
 }
 
 void ProcessCollector::Stop() {
     if (!running_) return;
     running_ = false;
+    status_ = "stopped";
 
     if (subscription_) {
         EvtClose(static_cast<EVT_HANDLE>(subscription_));
         subscription_ = nullptr;
     }
+
+    // Wake up and stop worker thread
+    queue_cv_.notify_all();
+    if (worker_thread_ && worker_thread_->joinable()) {
+        worker_thread_->join();
+    }
+    worker_thread_.reset();
+
+    // Clear queues
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    queue_.clear();
 }
 
 std::vector<ProcessEvent> ProcessCollector::GetEvents() {
@@ -307,6 +355,39 @@ std::vector<ProcessEvent> ProcessCollector::GetEvents() {
 void ProcessCollector::OnProcessEvent(const ProcessEvent& ev) {
     std::lock_guard<std::mutex> lk(events_mutex_);
     pending_events_.push_back(ev);
+}
+
+void ProcessCollector::EnqueueEvent(const ProcessEvent& ev) {
+    {
+        std::lock_guard<std::mutex> lock(queue_mutex_);
+        queue_.push_back(ev);
+    }
+    queue_cv_.notify_one();
+}
+
+void ProcessCollector::WorkerLoop() {
+    while (running_) {
+        ProcessEvent ev;
+        {
+            std::unique_lock<std::mutex> lock(queue_mutex_);
+            queue_cv_.wait(lock, [this]() { return !queue_.empty() || !running_; });
+            if (!running_ && queue_.empty()) {
+                break;
+            }
+            ev = std::move(queue_.front());
+            queue_.erase(queue_.begin());
+        }
+
+        if (ev.type == HostEventType::HOST_PROCESS_CREATE) {
+            ev.process_hash = CalculateFileSHA256(ev.executable_path);
+            ev.process_signature_valid = IsFileSignatureValid(ev.executable_path);
+            ev.process_publisher = GetFileCompanyName(ev.executable_path);
+            
+            WindowsService::LogInfo("[ProcessCollector] Background worker processed hash for: " + ev.executable_path + " hash: " + ev.process_hash);
+        }
+
+        OnProcessEvent(ev);
+    }
 }
 
 } // namespace pulse
