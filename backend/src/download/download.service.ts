@@ -211,8 +211,11 @@ export class DownloadService {
         for (const file of files) {
             const filePath = path.join(binaryDir, file);
             if (fs.statSync(filePath).isFile()) {
-                // Skip debug symbols (.pdb) and text instruction sidecars (.txt)
-                if (!file.endsWith('.pdb') && !file.endsWith('.txt')) {
+                // Skip debug symbols (.pdb), text instruction sidecars (.txt), zip files, and setup installers
+                if (!file.endsWith('.pdb') && 
+                    !file.endsWith('.txt') && 
+                    !file.endsWith('.zip') && 
+                    !file.toLowerCase().includes('setup')) {
                     archive.file(filePath, { name: file });
                 }
             }
