@@ -79,13 +79,14 @@ export class DownloadController {
         this.downloadService.verifySignature(token, expiresAt, sig);
 
         // Build the tenant-specific ZIP stream with dynamic host resolution
-        const { stream, filename } = await this.downloadService.buildSetupZip(token, req.headers.host);
+        const { stream, filename, size } = await this.downloadService.buildSetupZip(token, req.headers.host);
 
         this.logger.log(`Pulse setup ZIP download initiated for token prefix: ${token.slice(0, 8)}…`);
 
         res.set({
             'Content-Type':        'application/zip',
             'Content-Disposition': `attachment; filename="${filename}"`,
+            'Content-Length':      size.toString(),
             'Cache-Control':       'no-store',
             'X-Content-Type-Options': 'nosniff',
             'X-Accel-Buffering':   'no', // Prevent Nginx from buffering and truncating the stream

@@ -120,7 +120,7 @@ export class DownloadService {
     // T3.1 — Build the per-tenant Pulse Setup ZIP
     // ─────────────────────────────────────────────────────────────────────────
 
-    async buildSetupZip(token: string, customHost?: string): Promise<{ stream: Readable; filename: string }> {
+    async buildSetupZip(token: string, customHost?: string): Promise<{ stream: Readable; filename: string; size: number }> {
         let clientId = '1';
         const isMock = process.env.NODE_ENV !== 'production' && token.startsWith('TOKEN-');
 
@@ -137,6 +137,21 @@ export class DownloadService {
         } else {
             const parts = token.split('-');
             clientId = parts[1] || '1';
+        }
+
+        const filename = `PulseSetup-Client${clientId}.zip`;
+
+        // Cache the generated ZIP file inside the system temp directory to serve subsequent requests instantly
+        const tmpDir = process.platform === 'linux' ? '/tmp' : path.join(process.cwd(), 'temp');
+        if (!fs.existsSync(tmpDir)) {
+            fs.mkdirSync(tmpDir, { recursive: true });
+        }
+        const cachePath = path.join(tmpDir, `pulse-setup-${token}.zip`);
+
+        if (fs.existsSync(cachePath)) {
+            const size = fs.statSync(cachePath).size;
+            const stream = fs.createReadStream(cachePath);
+            return { stream, filename, size };
         }
 
         // Look for the GUI wizard and Agent binaries to bundle
@@ -199,7 +214,11 @@ export class DownloadService {
         if (!fs.existsSync(wizardExe))  throw new InternalServerErrorException('PulseWizard.exe not found on server');
         if (!fs.existsSync(updaterExe)) throw new InternalServerErrorException('PulseUpdater.exe not found on server');
 
-        const archive = archiver('zip', { zlib: { level: 6 } });
+        const archive = archiver('zip', { zlib: { level: 1 } }); // Use level 1 (fastest) to avoid CPU bottlenecks on VPS
+        const output = fs.createWriteStream(cachePath);
+
+        archive.pipe(output);
+
         archive.on('warning', (err) => {
             if (err.code === 'ENOENT') this.logger.warn('Archiver warning: ' + err.message);
             else throw err;
@@ -257,8 +276,16 @@ export class DownloadService {
 
         archive.finalize();
 
-        const filename = `PulseSetup-Client${clientId}.zip`;
-        return { stream: archive as unknown as Readable, filename };
+        // Wait for the write stream to finish zipping to disk
+        await new Promise<void>((resolve, reject) => {
+            output.on('close', resolve);
+            output.on('error', reject);
+            archive.on('error', reject);
+        });
+
+        const size = fs.statSync(cachePath).size;
+        const stream = fs.createReadStream(cachePath);
+        return { stream, filename, size };
     }
 
     // ─────────────────────────────────────────────────────────────────────────
