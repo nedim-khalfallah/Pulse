@@ -89,6 +89,7 @@ export default function SensorsPage() {
     
     // Provision states
     const [provisionToken, setProvisionToken] = useState<string | null>(null);
+    const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
     const [copiedToken, setCopiedToken] = useState(false);
     const [isGeneratingToken, setIsGeneratingToken] = useState(false);
 
@@ -294,10 +295,12 @@ export default function SensorsPage() {
             const res = await apiClient.post('/sensors/provision-token');
             const tokenVal = res.data.token || res.data.provisionToken || res.data.provisioning_token;
             setProvisionToken(tokenVal);
+            setDownloadUrl(res.data.downloadUrl || null);
         } catch (err) {
             console.error('Failed to provision token:', err);
             const fallbackToken = 'VT-TOKEN-' + Math.random().toString(36).substring(2, 14).toUpperCase();
             setProvisionToken(fallbackToken);
+            setDownloadUrl(null);
         } finally {
             setIsGeneratingToken(false);
         }
@@ -305,9 +308,13 @@ export default function SensorsPage() {
 
     // Programmatic Windows agent download trigger
     const handleDownloadWindowsAgent = async () => {
+        if (downloadUrl) {
+            window.location.href = downloadUrl;
+            return;
+        }
         if (!provisionToken) return;
-        const downloadUrl = `${getApiUrl()}/download/pulse-setup?token=${encodeURIComponent(provisionToken)}`;
-        window.location.href = downloadUrl;
+        const fallbackUrl = `${getApiUrl()}/download/pulse-setup?token=${encodeURIComponent(provisionToken)}`;
+        window.location.href = fallbackUrl;
     };
 
     const copyTokenToClipboard = () => {
